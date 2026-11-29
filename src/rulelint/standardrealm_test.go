@@ -111,7 +111,7 @@ func TestStandardRealm_EachCode(t *testing.T) {
 			return r
 		}, "RL036"},
 		{"implemented", func(r []entity.Rule) []entity.Rule {
-			r[0].State = entity.StateImplemented
+			r[1].State = entity.StateImplemented
 			return r
 		}, "RL037"},
 		{"fix changes the clause", func(r []entity.Rule) []entity.Rule {
@@ -127,6 +127,16 @@ func TestStandardRealm_EachCode(t *testing.T) {
 		{"fix of an abandoned rule", func(r []entity.Rule) []entity.Rule {
 			return append(r, stdRule("STD-008", entity.StateDraft, "X", nil, strp("STD-007")))
 		}, "RL040"},
+		{"draft fix of a draft rule", func(r []entity.Rule) []entity.Rule {
+			return append(r, stdRule("STD-008", entity.StateDraft, "V1.3.1", []string{"L2"}, strp("STD-005")))
+		}, "RL040"},
+		{"draft fix of a retired rule", func(r []entity.Rule) []entity.Rule {
+			r[1].State = entity.StateRetired
+			return append(r, stdRule("STD-008", entity.StateDraft, "V1.1.1", []string{"L1"}, strp("STD-002")))
+		}, "RL040"},
+		{"published fix of an abandoned rule: RL041, not RL040", func(r []entity.Rule) []entity.Rule {
+			return append(r, stdRule("STD-008", entity.StatePublished, "X", []string{"L1"}, strp("STD-007")))
+		}, "RL041"},
 		{"published fix, target not terminated", func(r []entity.Rule) []entity.Rule {
 			r[2].State = entity.StatePublished
 			return r

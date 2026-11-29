@@ -216,9 +216,10 @@ func TestCompareRealms_RealmNotes(t *testing.T) {
 	})
 }
 
-// STDRLM-017 when a fix is drafted: only the history shows whether its target
-// was live then.
-func TestCompareRealms_SupersedesOnlyLiveRules(t *testing.T) {
+// STDRLM-017 r2: a Draft rule supersedes only a Published rule. A fix that
+// leaves Draft must have superseded a rule Published before the change; only
+// the history shows that.
+func TestCompareRealms_SupersedesOnlyPublishedRules(t *testing.T) {
 	rule := func(id, state, supersedes string) entity.Rule {
 		r := entity.Rule{ID: id, State: state, Clause: "1.1"}
 		if supersedes != "" {
@@ -241,6 +242,12 @@ func TestCompareRealms_SupersedesOnlyLiveRules(t *testing.T) {
 		{"fix of a fix published in this change", []entity.Rule{live, rule("STD-002", "D", "STD-001")}, []entity.Rule{dead, rule("STD-002", "P", "STD-001"), rule("STD-003", "D", "STD-002")}, false},
 		{"published long ago", []entity.Rule{dead, rule("STD-002", "P", "STD-001")}, []entity.Rule{dead, rule("STD-002", "P", "STD-001"), rule("STD-003", "D", "")}, false},
 		{"fix abandoned", []entity.Rule{dead, rule("STD-002", "D", "STD-001")}, []entity.Rule{dead, rule("STD-002", "A", "STD-001")}, false},
+		{"new fix of a Draft rule", []entity.Rule{rule("STD-001", "D", "")}, []entity.Rule{rule("STD-001", "D", ""), rule("STD-002", "D", "STD-001")}, true},
+		{"new fix of a Retired rule", []entity.Rule{rule("STD-001", "R", "")}, []entity.Rule{rule("STD-001", "R", ""), rule("STD-002", "D", "STD-001")}, true},
+		{"new fix of an Implemented rule", []entity.Rule{rule("STD-001", "I", "")}, []entity.Rule{rule("STD-001", "I", ""), rule("STD-002", "D", "STD-001")}, true},
+		{"published over a Draft rule terminated with it", []entity.Rule{rule("STD-001", "D", ""), rule("STD-002", "D", "STD-001")}, []entity.Rule{dead, rule("STD-002", "P", "STD-001")}, true},
+		{"published over a Retired rule terminated with it", []entity.Rule{rule("STD-001", "R", ""), rule("STD-002", "D", "STD-001")}, []entity.Rule{dead, rule("STD-002", "P", "STD-001")}, true},
+		{"new fix of a rule published in this change", []entity.Rule{rule("STD-001", "D", "")}, []entity.Rule{live, rule("STD-002", "D", "STD-001")}, false},
 		{"target missing", nil, []entity.Rule{rule("STD-002", "D", "STD-001")}, false},
 	} {
 		for _, kind := range []string{"standard", ""} {

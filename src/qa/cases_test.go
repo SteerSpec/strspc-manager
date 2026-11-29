@@ -290,7 +290,17 @@ var goCases = []goCase{
 		},
 	},
 	{
-		name: "rule-diff reports a fix of a rule that was not live",
+		name: "rule-diff reports a Draft fix of an Implemented rule (STDRLM-017 r2)",
+		want: []string{"RD030 error"},
+		run: func(t *testing.T) *result.Result {
+			const manifest = `{"realm":{"id":"dev.qa.r","kind":"standard"}}`
+			return compareRealms(t,
+				map[string]string{"realm.json": manifest, "STD.json": `{"entity":{"id":"STD"},"rules":[{"id":"STD-001","state":"I"}]}`},
+				map[string]string{"realm.json": manifest, "STD.json": `{"entity":{"id":"STD"},"rules":[{"id":"STD-001","state":"I"},{"id":"STD-002","state":"D","supersedes":"STD-001"}]}`})
+		},
+	},
+	{
+		name: "rule-diff reports a fix of a rule that was not Published",
 		want: []string{"RD030 error"},
 		run: func(t *testing.T) *result.Result {
 			const manifest = `{"realm":{"id":"dev.qa.r","kind":"standard"}}`

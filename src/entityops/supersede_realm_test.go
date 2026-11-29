@@ -2,6 +2,7 @@ package entityops
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/SteerSpec/strspc-manager/src/entity"
@@ -56,6 +57,30 @@ func TestSupersedeRuleWith(t *testing.T) {
 			}
 			if old := f.Rules[0]; old.Clause != "V1.1.1" || len(old.Profiles) != 2 {
 				t.Errorf("the superseded rule lost its clause or profiles: %+v", old)
+			}
+		})
+	}
+	// STDRLM-017 r2: a Draft rule of a Standard Realm supersedes only a
+	// Published rule. A code Realm still supersedes an Implemented or a
+	// Retired one.
+	for _, state := range []string{entity.StateImplemented, entity.StateRetired} {
+		t.Run("Standard Realm refuses a "+state+" rule", func(t *testing.T) {
+			f := publishedWith(t)
+			f.Rules[0].State = state
+			version := f.RuleSet.Version
+			_, err := SupersedeRuleWith(f, "V01S01-001", "x", "github:alice", SupersedeOptions{Realm: asvs()})
+			if err == nil || !strings.Contains(err.Error(), "STDRLM-017") {
+				t.Fatalf("error %v, want one citing STDRLM-017", err)
+			}
+			if len(f.Rules) != 1 || f.RuleSet.Version != version {
+				t.Errorf("a refusal changed the file: %d rules, version %s", len(f.Rules), f.RuleSet.Version)
+			}
+		})
+		t.Run("code Realm supersedes a "+state+" rule", func(t *testing.T) {
+			f := publishedWith(t)
+			f.Rules[0].State = state
+			if _, err := SupersedeRuleWith(f, "V01S01-001", "x", "github:alice", SupersedeOptions{Realm: code}); err != nil {
+				t.Fatal(err)
 			}
 		})
 	}

@@ -331,9 +331,9 @@ var codeTable = []CodeInfo{
 		Code:     "RL040",
 		Module:   "rule-lint",
 		Severity: "Error",
-		Title:    "Fix supersedes a rule that is not live",
-		Summary:  "A rule of a Standard Realm that is not Abandoned supersedes an Abandoned rule, or is Draft and supersedes a rule that is not live (STDRLM-017). Whether the target was live when a fix that is now past Draft was drafted is not checked here.",
-		Fix:      "Supersede the live rule that transcribes the clause, not a Draft fix or an Abandoned, Retired or Terminated rule.",
+		Title:    "Draft fix supersedes a rule that is not Published",
+		Summary:  "A Draft rule of a Standard Realm supersedes a rule that is not Published (STDRLM-017). Whether the target was Published when a fix that is now past Draft left Draft is not checked here.",
+		Fix:      "Supersede the Published rule that transcribes the clause, not a Draft, Implemented, Retired, Terminated or Abandoned rule.",
 	},
 	{
 		Code:     "RL041",
@@ -620,8 +620,8 @@ var codeTable = []CodeInfo{
 		Code:     "RD030",
 		Module:   "rule-diff",
 		Severity: "Error",
-		Title:    "Supersedes a rule that was not live",
-		Summary:  "A rule of a Standard Realm came to supersede a rule, or left Draft superseding one, that was live neither before the change nor after it (STDRLM-017).",
+		Title:    "Supersedes a rule that was not Published",
+		Summary:  "A Draft rule of a Standard Realm came to supersede a rule that is not Published after the change, or a rule left Draft superseding one that was not Published before it (STDRLM-017).",
 		Fix:      "Supersede the live rule of the clause instead, or abandon the fix.",
 	},
 	{
