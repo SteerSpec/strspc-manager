@@ -481,6 +481,21 @@ type Citation struct {
 	ID string
 }
 
+// InTree reports whether c can name a rule of a Realm tree whose Realms are
+// realmIDs and whose manifests depend on depIDs: bare, qualified with one of
+// its Realms, or with a qualifier that has no dot and names neither one of
+// them nor a dependency, which is a label in prose, such as see:RUL-004, as
+// CheckText reads it. A realm ID may have one component, such as core.
+func (c Citation) InTree(realmIDs, depIDs map[string]bool) bool {
+	switch {
+	case c.Realm == "" || realmIDs[c.Realm]:
+		return true
+	case depIDs[c.Realm]:
+		return false
+	}
+	return !strings.Contains(c.Realm, ".")
+}
+
 // Citations returns the distinct citations in text, in the order they first
 // appear, as CheckText finds them in the stored form: outside URLs, and not
 // part of a longer hyphenated token. It resolves none of them, and it doesn't

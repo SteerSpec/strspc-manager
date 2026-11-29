@@ -573,6 +573,7 @@ RL031, RL033–RL041 and RL045 need the Realm's manifest, so they run in `LintRe
 | RL043 | Error | A rule holds more than one `structured` note (NTE-040). |
 | RL044 | Error | An `override_ack` note is on a rule that declares no `overrides` (NTE-043). |
 | RL045 | Error | A live rule of a Standard Realm whose manifest declares `profiles` declares no `profiles` (STDRLM-018). |
+| RL046 | Error | The body of a Published or Implemented rule cites, in the stored form `<EUID>-<NNN>`, a Draft rule of its Realm tree (RULST-013). Text in backticks, the rule's own ID and citations qualified with a Realm outside the tree, such as a dependency, are ignored. Qualified citations resolve only in `LintRealm`, which knows the tree. |
 
 #### `rule-diff` (RD)
 
@@ -819,6 +820,7 @@ github://<owner>/<repo>@<ref>[/<path>]
 27. Each `entity.standards` entry is valid and its `id` unique (STDREF-002 to STDREF-004, STDREF-008).
 28. Each `standard` note holds `<id>:<clause>`, and no rule holds the same one twice (NTE-014, NTE-015).
 29. Each `standard` note's `<id>` resolves to a declared reference (NTE-016). This needs the manifests, so it runs in `strspc realm validate` and only for a Realm with a `realm.json`, not in `strspc lint`. A sub-realm linted alone reads its parent from `../realm.json`.
+30. Bodies of `P` and `I` rules cite no Draft rule of their Realm tree outside backticks (RULST-013, RL046). A rule never returns to Draft and its body is final once Published, so the citer entered Published citing a Draft rule. Citations qualified with a dependency are allowed (RULST-013/02).
 
 **Output:** GitHub Actions annotations inline on PR files, plus a summary check.
 

@@ -873,6 +873,15 @@
     "retired": false
   },
   {
+    "code": "RL046",
+    "module": "rule-lint",
+    "severity": "Error",
+    "title": "Published rule cites a Draft rule",
+    "summary": "The body of a Published or Implemented rule cites, in the stored form `<EUID>-<NNN>`, a Draft rule of its Realm tree (RULST-013). Text in backticks, the rule's own ID and citations qualified with a Realm outside the tree, such as a dependency, are ignored. Qualified citations resolve only in `LintRealm`, which knows the tree.",
+    "fix": "Publish the cited rule. A Published body can't be edited (RUL-007): if it shouldn't cite the rule, supersede it with a rule whose body doesn't.",
+    "retired": false
+  },
+  {
     "code": "RM001",
     "module": "realm-lint",
     "severity": "Error",
