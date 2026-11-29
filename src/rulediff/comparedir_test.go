@@ -157,3 +157,32 @@ func TestCompareDir_ContributorsOfEachFilesRealm(t *testing.T) {
 		})
 	}
 }
+
+// A root that is a link is walked as the directory it names, as before.
+func TestCompareDir_LinkedRoots(t *testing.T) {
+	base, head := makeBase(), makeHead(makeBase())
+	head.Rules[1].Body = "Edited published body" // RD002
+	b := tree{"realm.json": codeParent, "TSTENT.json": entityJSON(t, base), "app/realm.json": codeChild, "app/APP.json": entityJSON(t, base)}.write(t)
+	h := tree{"realm.json": codeParent, "TSTENT.json": entityJSON(t, head), "app/realm.json": codeChild, "app/APP.json": entityJSON(t, head)}.write(t)
+	links := t.TempDir()
+	link(t, links, "base", b)
+	link(t, links, "head", h)
+	if n := countCode(CompareDir(filepath.Join(links, "base"), filepath.Join(links, "head")), "RD002"); n != 2 {
+		t.Errorf("got %d RD002 through linked roots, want 2", n)
+	}
+}
+
+// The root Realm's contributors in base apply to the files it holds, at the
+// top and in directories that are no Realm, as for its Realm Notes.
+func TestCompareDir_RootRealmContributors(t *testing.T) {
+	base := makeBase()
+	head := makeHead(base)
+	head.Rules = append(head.Rules, entity.Rule{ID: "TSTENT-004", State: "D", Body: "New rule", AddedBy: "github:other", AddedAt: "2026-03-24"})
+	root := `{"realm":{"id":"a.b","contributors":[{"id":"github:own"}]}}`
+	for _, rel := range []string{"TSTENT.json", "other/TSTENT.json"} {
+		t.Run(rel, func(t *testing.T) {
+			res := CompareDir(tree{"realm.json": root, rel: entityJSON(t, base)}.write(t), tree{"realm.json": root, rel: entityJSON(t, head)}.write(t))
+			assertHasCode(t, res, "RD023")
+		})
+	}
+}

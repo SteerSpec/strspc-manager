@@ -246,7 +246,7 @@ func CompareNew(head []byte, opts ...Option) *result.Result {
 // is an empty path or a dangling link for either.
 // Entity files are compared in the whole tree of the directories, outside
 // _schema directories, as the evaluator reads them, and matched by their path:
-// a file moved to another directory is deleted and new. Those of a Realm below
+// a file moved to another directory is deleted and new. Those of a Realm in
 // the directories that declares contributors in base, or whose parent does for
 // a sub-realm (CTRB-006), are checked against base's list for RD023; those of
 // other Realms against the WithContributors list.
@@ -354,8 +354,8 @@ func CompareDir(baseDir, headDir string, opts ...Option) *result.Result {
 }
 
 // fileOpts returns opts for the entity file at the slash path rel: with the
-// contributors of the nearest Realm at or above it below baseDir, when base
-// declares any for it (entity.RealmContributors). The list is base's, as for
+// contributors of the nearest Realm at or above it, up to baseDir itself, when
+// base declares any for it (entity.RealmContributors). The list is base's, as for
 // Realm Notes (CompareRealms), so a change can't list its own author. A Realm
 // base doesn't hold, or a manifest that can't be read, keeps opts: CompareRealms
 // reports the latter.
@@ -363,18 +363,19 @@ func fileOpts(baseDir, rel string, opts []Option) []Option {
 	if baseDir == "" {
 		return opts
 	}
-	for dir := path.Dir(rel); dir != "."; dir = path.Dir(dir) {
+	for dir := path.Dir(rel); ; dir = path.Dir(dir) {
 		full := filepath.Join(baseDir, filepath.FromSlash(dir))
-		if _, err := os.Lstat(filepath.Join(full, "realm.json")); err != nil {
-			continue
+		if _, err := os.Lstat(filepath.Join(full, "realm.json")); err == nil {
+			list, err := entity.RealmContributors(full)
+			if err != nil || len(list) == 0 {
+				return opts
+			}
+			return append(slices.Clip(opts), WithContributors(list))
 		}
-		list, err := entity.RealmContributors(full)
-		if err != nil || len(list) == 0 {
+		if dir == "." {
 			return opts
 		}
-		return append(slices.Clip(opts), WithContributors(list))
 	}
-	return opts
 }
 
 // baseLinkMessage explains RD000 for a link in base at path.
@@ -419,15 +420,20 @@ func scanJSONFiles(dir string, base bool) (files map[string]string, links []stri
 	if dir == "" {
 		return nil, nil
 	}
-	if _, err := os.ReadDir(dir); err != nil {
+	// WalkDir doesn't follow a root that is a link, which CheckRoot allows.
+	root, err := realmfs.Root(dir)
+	if err != nil {
+		return nil, nil
+	}
+	if _, err := os.ReadDir(root); err != nil {
 		return nil, nil
 	}
 	files = map[string]string{}
-	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || path == dir {
+	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || path == root {
 			return nil
 		}
-		rel, relErr := filepath.Rel(dir, path)
+		rel, relErr := filepath.Rel(root, path)
 		if relErr != nil {
 			return nil
 		}
