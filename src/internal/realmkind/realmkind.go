@@ -46,7 +46,7 @@ func New(root string) *Finder {
 //     (RR009) and declares no sub-realm of its own (RR010).
 //
 // Each manifest is a regular file that loads, has an ID and declares a valid
-// kind or none (RLMMNFST-008), and each sub_realms entry is a directory name,
+// kind or none (RLMMNFST-008, RLMMNFST-015), and each sub_realms entry is a directory name,
 // listed once in any case. The root is
 // the top of the tree being resolved, so every caller sees the same manifests.
 func (f *Finder) KindOf(path string) string {

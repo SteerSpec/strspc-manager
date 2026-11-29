@@ -905,6 +905,14 @@ var codeTable = []CodeInfo{
 		Fix:      "Write the contributor identifier, such as `github:<login>`.",
 	},
 	{
+		Code:     "RM031",
+		Module:   "realm-lint",
+		Severity: "Error",
+		Title:    "License not an identifier",
+		Summary:  "A `realm.json` declares a `license` that is neither an SPDX license identifier, made of letters, digits, dots and hyphens, nor `LicenseRef-` followed by one or more of those characters (RLMMNFST-016). Only the form is checked, not the SPDX License List. In a Realm of any kind.",
+		Fix:      "Write the SPDX identifier of the license, such as `Apache-2.0` or `CC-BY-SA-4.0`, or name a custom license `LicenseRef-<name>`.",
+	},
+	{
 		Code:     "RR000",
 		Module:   "realm-resolve",
 		Severity: "Error",

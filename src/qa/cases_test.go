@@ -178,6 +178,18 @@ var goCases = []goCase{
 		},
 	},
 	{
+		name: "realm-lint reports a license that is not an identifier",
+		// RM002, RM003 and RM005 fire because the Realm has no _schema/.
+		want: []string{"RM002 info", "RM003 error", "RM005 info", "RM031 error"},
+		run: func(t *testing.T) *result.Result {
+			dir := t.TempDir()
+			writeQAJSON(t, filepath.Join(dir, "realm.json"), entity.RealmFile{Realm: entity.RealmMeta{
+				ID: "dev.qa.lic", Title: "L", Version: "1.0.0", License: "All rights reserved",
+			}})
+			return realmlint.New().Lint(t.Context(), dir)
+		},
+	},
+	{
 		name: "realm-lint reports a bad contributor and a sub-realm declaring contributors",
 		// RM002, RM003 and RM005 fire for the parent and the sub-realm, which
 		// have no _schema/.
