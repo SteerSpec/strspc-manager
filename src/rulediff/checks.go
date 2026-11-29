@@ -89,49 +89,39 @@ func checkOverrideAcks(baseMap map[string]entity.Rule, head *entity.File, res *r
 
 // checkExistingRule runs RD001, RD002, RD003, RD006 for a rule present in both versions.
 func checkExistingRule(b, h entity.Rule, headMap map[string]entity.Rule, res *result.Result, path string) {
-	// RD001: body edited in Draft — revision must increment, state must stay D.
-	if b.State == entity.StateDraft && h.Body != b.Body {
-		if h.Revision != b.Revision+1 {
-			res.Add(result.Diagnostic{
-				Module:   module,
-				Code:     "RD001",
-				Severity: result.Error,
-				Message:  fmt.Sprintf("draft body edited but revision not incremented: expected %d, got %d", b.Revision+1, h.Revision),
-				Path:     path,
-			})
-		}
-		if h.State != entity.StateDraft {
-			res.Add(result.Diagnostic{
-				Module:   module,
-				Code:     "RD001",
-				Severity: result.Error,
-				Message:  fmt.Sprintf("draft body edited but state changed to %q: body edits and state transitions must be separate", h.State),
-				Path:     path,
-			})
-		}
+	// RD001: an edit of a Draft rule moves its revision by exactly one, however
+	// many of its body, `overrides`, `supersedes`, `clause` and `profiles` it
+	// changes, so the revision counts its edits: an override_ack names one
+	// (RUL-022).
+	if edited := draftEdits(b, h); len(edited) > 0 && h.Revision != b.Revision+1 {
+		res.Add(result.Diagnostic{
+			Module:   module,
+			Code:     "RD001",
+			Severity: result.Error,
+			Message:  fmt.Sprintf("draft %s edited but revision not incremented: expected %d, got %d", strings.Join(edited, ", "), b.Revision+1, h.Revision),
+			Path:     path,
+		})
 	}
 
-	// RD001: `overrides` edited in Draft — the same, so that the revision an
-	// override_ack names fixes the rule it acknowledges replacing (RUL-022).
-	if b.State == entity.StateDraft && !sameRef(b.Overrides, h.Overrides) {
-		if h.Revision != b.Revision+1 {
-			res.Add(result.Diagnostic{
-				Module:   module,
-				Code:     "RD001",
-				Severity: result.Error,
-				Message:  fmt.Sprintf("draft overrides changed from %s to %s but revision not incremented: expected %d, got %d", refString(b.Overrides), refString(h.Overrides), b.Revision+1, h.Revision),
-				Path:     path,
-			})
-		}
-		if h.State != entity.StateDraft {
-			res.Add(result.Diagnostic{
-				Module:   module,
-				Code:     "RD001",
-				Severity: result.Error,
-				Message:  fmt.Sprintf("draft overrides changed but state changed to %q: overrides edits and state transitions must be separate", h.State),
-				Path:     path,
-			})
-		}
+	// RD001: the body and `overrides` don't change with a state change.
+	// `supersedes`, `clause` and `profiles` are RD024, RD026 and RD027's.
+	if b.State == entity.StateDraft && h.Body != b.Body && h.State != entity.StateDraft {
+		res.Add(result.Diagnostic{
+			Module:   module,
+			Code:     "RD001",
+			Severity: result.Error,
+			Message:  fmt.Sprintf("draft body edited but state changed to %q: body edits and state transitions must be separate", h.State),
+			Path:     path,
+		})
+	}
+	if b.State == entity.StateDraft && !sameRef(b.Overrides, h.Overrides) && h.State != entity.StateDraft {
+		res.Add(result.Diagnostic{
+			Module:   module,
+			Code:     "RD001",
+			Severity: result.Error,
+			Message:  fmt.Sprintf("draft overrides changed but state changed to %q: overrides edits and state transitions must be separate", h.State),
+			Path:     path,
+		})
 	}
 
 	// RD002: body is immutable once a rule has left Draft.
@@ -160,13 +150,18 @@ func checkExistingRule(b, h entity.Rule, headMap map[string]entity.Rule, res *re
 
 	// RD024: supersedes is immutable once a rule has left Draft (RUL-007);
 	// adding, removing or retargeting it would rewrite which rule this one
-	// replaces without a new rule.
-	if b.State != entity.StateDraft && !sameRef(b.Supersedes, h.Supersedes) {
+	// replaces without a new rule. Nor does it change as the rule leaves
+	// Draft, as for the body (RD001).
+	if !sameRef(b.Supersedes, h.Supersedes) && (b.State != entity.StateDraft || h.State != entity.StateDraft) {
+		msg := fmt.Sprintf("rule supersedes is immutable in state %q: changed from %s to %s; add a new rule to supersede a different one (RUL-007)", b.State, refString(b.Supersedes), refString(h.Supersedes))
+		if b.State == entity.StateDraft {
+			msg = fmt.Sprintf("rule supersedes changed from %s to %s with the move to state %q: edit it and change the state in separate changes (RUL-007)", refString(b.Supersedes), refString(h.Supersedes), h.State)
+		}
 		res.Add(result.Diagnostic{
 			Module:   module,
 			Code:     "RD024",
 			Severity: result.Error,
-			Message:  fmt.Sprintf("rule supersedes is immutable in state %q: changed from %s to %s; add a new rule to supersede a different one", b.State, refString(b.Supersedes), refString(h.Supersedes)),
+			Message:  msg,
 			Path:     path,
 		})
 	}
@@ -267,6 +262,32 @@ func validateTransition(b, h entity.Rule, headMap map[string]entity.Rule) error 
 		return entity.ValidateSupersededTermination(h.ID, maps.Values(headMap))
 	}
 	return entity.ValidateTransition(b.State, h.State)
+}
+
+// draftEdits names the fields of the Draft rule b that h edits: its body,
+// `overrides`, `supersedes`, `clause` and `profiles`. It is empty for a rule
+// that has left Draft, which RD002, RD018, RD024, RD026 and RD027 cover.
+func draftEdits(b, h entity.Rule) []string {
+	if b.State != entity.StateDraft {
+		return nil
+	}
+	var edited []string
+	if h.Body != b.Body {
+		edited = append(edited, "body")
+	}
+	if !sameRef(b.Overrides, h.Overrides) {
+		edited = append(edited, "overrides")
+	}
+	if !sameRef(b.Supersedes, h.Supersedes) {
+		edited = append(edited, "supersedes")
+	}
+	if h.Clause != b.Clause {
+		edited = append(edited, "clause")
+	}
+	if !slices.Equal(b.Profiles, h.Profiles) {
+		edited = append(edited, "profiles")
+	}
+	return edited
 }
 
 // isDraftFieldEdit reports whether h is one edit of the Draft rule b's

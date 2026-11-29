@@ -361,10 +361,9 @@ The PR validator enforces consistency: if a rule declares `supersedes` and reach
 ### 3.4 Revision Semantics
 
 - **Revision** is a simple integer starting at `0`.
-- An edit to the body or to `overrides` increments it by exactly `+1` (RD001): an `override_ack` note names the revision it acknowledges (RUL-022).
-- An edit to `supersedes`, `clause` or `profiles` may increment it by `+1` or leave it unchanged.
+- An edit to the body, `overrides`, `supersedes`, `clause` or `profiles` increments it by exactly `+1`, once per change however many of them it edits (RD001): an `override_ack` note names the revision it acknowledges (RUL-022).
 - It moves only with one of these edits, and never by more than `+1` (RD021).
-- Revisions only change while the rule is in Draft state (since non-Draft rules are immutable); an edit to the body, `overrides`, `clause` or `profiles` and a state change are separate changes (RD001, RD026, RD027).
+- Revisions only change while the rule is in Draft state (since non-Draft rules are immutable); an edit to the body, `overrides`, `supersedes`, `clause` or `profiles` and a state change are separate changes (RD001, RD024, RD026, RD027; RUL-007).
 - State transitions do not increment the revision — they change the `state` field only.
 - Nothing else moves it: a `standard` note leaves it unchanged (NTE-018).
 - Notes carry their own revision counter with the same semantics, independent of the rule's (§2.5).
@@ -580,7 +579,7 @@ RL031, RL033–RL041 and RL045 need the Realm's manifest, so they run in `LintRe
 | Code | Severity | When it fires |
 |------|----------|---------------|
 | RD000 | Error | The base or head entity file is nil, cannot be read, or cannot be parsed, or a Realm comparison cannot read a directory or manifest it compares. |
-| RD001 | Error | A Draft rule's body or `overrides` was edited without incrementing the revision, or together with a state change. An `override_ack` note names the revision it acknowledges (RUL-022), so the target can't change under it. |
+| RD001 | Error | A Draft rule's body, `overrides`, `supersedes`, `clause` or `profiles` was edited without incrementing the revision by exactly 1, however many of them changed, or its body or `overrides` together with a state change. An `override_ack` note names the revision it acknowledges (RUL-022), so the target can't change under it. |
 | RD002 | Error | The body of a rule that has left Draft was edited. |
 | RD003 | Error | A state transition is not allowed by the state machine (§3.2), or a Published rule went to `T` while no rule that supersedes it is Published or later (RULST-012). |
 | RD004 | Error | A new rule has revision ≠ 0 or state ≠ `D`, or new rule numbers are not consecutive. |
@@ -603,7 +602,7 @@ RL031, RL033–RL041 and RL045 need the Realm's manifest, so they run in `LintRe
 | RD021 | Error | A rule's `revision` changed with no edit to it: an edit is a change to the body, or one to the `overrides`, `supersedes`, `clause` or `profiles` of a Draft rule, by one revision (NTE-018). |
 | RD022 | Error | A note changed to or from type `standard` other than through `reference`, or a withdrawal to `reference` changed its content (NTE-017, NTE-019). |
 | RD023 | Error | The Realm declares `contributors` and the `added_by` of a new rule, new note or new Realm Note names none of them (CTRB-005). A sub-realm uses its parent's list (CTRB-006). A value that is not a contributor identifier is left to RL032 or RM030. For Realm Notes, `CompareRealms` takes the lists from base only, by realm ID: the ID base declares at the manifest's path, or head's for a new manifest; a sub-realm is one its parent lists in base, or a Realm base doesn't hold under a parent it does; a Realm that declares none, or whose base manifest doesn't parse, uses the `WithContributors` list; when the change sets another ID, the author must be listed for both Realms. |
-| RD024 | Error | `supersedes` was added, removed or retargeted on a rule that has left Draft. |
+| RD024 | Error | `supersedes` was added, removed or retargeted on a rule that has left Draft or leaves it in the same change (RUL-007). |
 | RD025 | Error | A `structured` note was added, changed or retyped on a rule that has left Draft (NTE-041). |
 | RD026 | Error | `clause` was added, removed or changed on a rule that has left Draft or leaves it in the same change, whatever the kind of its Realm (RUL-007). |
 | RD027 | Error | `profiles` was added, removed, reordered or changed on a rule that has left Draft or leaves it in the same change, whatever the kind of its Realm (RUL-007). |
@@ -835,7 +834,7 @@ github://<owner>/<repo>@<ref>[/<path>]
 
 For each changed entity file, the validator compares the before and after states:
 
-1. **Draft rule edited:** When the body or `overrides` changes, the revision must equal `previous_revision + 1` and the state must remain `D`.
+1. **Draft rule edited:** When the body, `overrides`, `supersedes`, `clause` or `profiles` changes, the revision must equal `previous_revision + 1`, once however many of them change, and the state must remain `D`.
 2. **Non-draft rule body edited:** Reject. The rule is immutable. The author must supersede it with a new rule.
 3. **State transition:** Must follow the state machine (§3.2). No skipping states, no backward transitions; the one skip is P→T for a superseded Published rule whose successor is Published or later in head (RULST-012).
 4. **New rule added:** Must have `revision: 0`, `state: "D"`, and the next sequential number for that entity.
@@ -850,7 +849,7 @@ For each changed entity file, the validator compares the before and after states
 13. **Note edited:** When a note's content or type changes, its revision must equal `previous_revision + 1`. A revision change without a content or type change is rejected.
 14. **New note added:** Must have `revision: 0`.
 15. **Inheritance is stable:** Once an entity has a rule beyond Draft, its `inherits` may not change, and may not be removed while a rule is Published or Implemented; adding it where there was none is allowed.
-16. **Overrides and supersedes are immutable:** Once a rule has left Draft, its `overrides` and its `supersedes` may not be added, removed or retargeted (RD018, RD024); to change either, add a new rule instead.
+16. **Overrides and supersedes are immutable:** Once a rule has left Draft, its `overrides` and its `supersedes` may not be added, removed or retargeted (RD018, RD024); to change either, add a new rule instead. Neither changes in the change that moves the rule out of Draft (RD001, RD024).
 17. **Revision moves only with an edit:** A rule's `revision` may not change unless its body does, or the `overrides`, `supersedes`, `clause` or `profiles` of a Draft rule, by one. A `standard` note never moves it.
 18. **`standard` notes are retyped through `reference`:** A note changes to or from type `standard` only by way of `reference`, and a withdrawal to `reference` keeps its content.
 19. **Visibility changes are reported:** A new or changed `visibility` is reported as Info, naming the `realm.version` bump it needs. Removing the key is rejected: set `public` explicitly. An `inherits` change that RD017 allows, on an entity that declares no `visibility`, is reported as Info too, as its visibility follows the inherited entity (ENT-011).
