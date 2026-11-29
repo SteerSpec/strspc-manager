@@ -61,6 +61,7 @@ RL042 active structured-note-malformed
 RL043 active structured-note-duplicate
 RL044 active override-ack-without-overrides
 RL045 active live-standard-rule-without-profiles
+RL046 active published-body-cites-draft
 RD000 active entity-unreadable
 RD001 active draft-body-edit-without-revision
 RD002 active non-draft-body-edited
@@ -172,6 +173,7 @@ RF006 active citation-draft
 RF007 active copied-rule-body
 RF008 active uncited-rule
 RM030 active realm-note-added-by-format
+RM031 active realm-license-form
 RD031 active dependency-source-changed
 RD032 active override-published-unacknowledged
 RD033 active override-ack-changed

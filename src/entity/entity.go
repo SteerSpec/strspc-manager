@@ -198,7 +198,7 @@ type RuleIdentifierFormat struct {
 }
 
 // KindStandard is the kind of a Standard Realm, the only value a manifest may
-// declare (RLMMNFST-008).
+// declare (RLMMNFST-015).
 const KindStandard = "standard"
 
 // RealmMeta holds the identity and versioning for a Realm.
@@ -209,7 +209,8 @@ type RealmMeta struct {
 	Title string `json:"title"`
 	// Version is the semantic version of the Realm.
 	Version string `json:"version"`
-	// Language is the Realm's natural language as a BCP 47 tag (RLMMNFST-006).
+	// Language is the Realm's natural language (RLMMNFST-006), whose only
+	// value is `en` (RLMMNFST-017).
 	// Empty means `en` for a top-level Realm (RLM-021), and the parent's
 	// language for a sub-realm (RLM-018), which leaves it out (RLM-022). It stays
 	// omitted when empty, because the schema rejects an empty value.
@@ -218,11 +219,11 @@ type RealmMeta struct {
 	// It stays omitted when empty, so a manifest declaring none keeps its
 	// bytes.
 	Standards []StandardRef `json:"standards,omitempty"`
-	// Kind is the Realm's kind (RLMMNFST-008): KindStandard, or empty for a
-	// code Realm (RLMMNFST-009).
+	// Kind is the Realm's kind (RLMMNFST-008): KindStandard (RLMMNFST-015), or
+	// empty for a code Realm (RLMMNFST-009).
 	Kind string `json:"kind,omitempty"`
-	// License is the SPDX license identifier of the Realm's content
-	// (RLMMNFST-010).
+	// License is the license of the Realm's content (RLMMNFST-010): an SPDX
+	// license identifier or a LicenseRef- identifier (RLMMNFST-016, RM031).
 	License string `json:"license,omitempty"`
 	// Attribution credits the source of the Realm's content (RLMMNFST-011);
 	// nil when the manifest has none.

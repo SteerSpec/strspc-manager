@@ -309,7 +309,7 @@ var codeTable = []CodeInfo{
 		Severity: "Error",
 		Title:    "Implemented standard rule",
 		Summary:  "A rule of a Standard Realm is Implemented (STDRLM-010).",
-		Fix:      "Leave a Standard Realm's rules Published: they transcribe a standard and are never enforced on code. A project implements a standard with its own rules, mapped by `standard` notes.",
+		Fix:      "Leave a Standard Realm's rules Published: they transcribe a standard and are never enforced on code. A project implements a standard with its own rules, mapped by `standard` notes. `entityops.PromoteRuleWith`, given the Standard Realm, refuses the move.",
 	},
 	{
 		Code:     "RL038",
@@ -331,9 +331,9 @@ var codeTable = []CodeInfo{
 		Code:     "RL040",
 		Module:   "rule-lint",
 		Severity: "Error",
-		Title:    "Fix supersedes a rule that is not live",
-		Summary:  "A rule of a Standard Realm that is not Abandoned supersedes an Abandoned rule, or is Draft and supersedes a rule that is not live (STDRLM-017). Whether the target was live when a fix that is now past Draft was drafted is not checked here.",
-		Fix:      "Supersede the live rule that transcribes the clause, not a Draft fix or an Abandoned, Retired or Terminated rule.",
+		Title:    "Draft fix supersedes a rule that is not Published",
+		Summary:  "A Draft rule of a Standard Realm supersedes a rule that is not Published (STDRLM-017). Whether the target was Published when a fix that is now past Draft left Draft is not checked here.",
+		Fix:      "Supersede the Published rule that transcribes the clause, not a Draft, Implemented, Retired, Terminated or Abandoned rule.",
 	},
 	{
 		Code:     "RL041",
@@ -341,7 +341,7 @@ var codeTable = []CodeInfo{
 		Severity: "Error",
 		Title:    "Superseded standard rule not Terminated",
 		Summary:  "A rule of a Standard Realm that supersedes another is past Draft and not Abandoned, while the rule it supersedes is not Terminated (STDRLM-013).",
-		Fix:      "Move the superseded rule to Terminated in the change that publishes the fix.",
+		Fix:      "Move the superseded rule to Terminated in the change that publishes the fix: `entityops.PromoteRuleWith`, given the Standard Realm, does both.",
 	},
 	{
 		Code:     "RL042",
@@ -374,6 +374,14 @@ var codeTable = []CodeInfo{
 		Title:    "Live Standard Realm rule without profiles",
 		Summary:  "A live rule of a Standard Realm whose manifest declares `profiles` declares no `profiles` (STDRLM-018).",
 		Fix:      "Give a Draft rule the profiles of the Realm its clause belongs to. A Published rule can't be edited (RUL-007): supersede it with a rule that declares them, then terminate it once the fix is Published (STDRLM-013).",
+	},
+	{
+		Code:     "RL046",
+		Module:   "rule-lint",
+		Severity: "Error",
+		Title:    "Published rule cites a Draft rule",
+		Summary:  "The body of a Published or Implemented rule cites, in the stored form `<EUID>-<NNN>`, a Draft rule of its Realm tree (RULST-013). Text in backticks, the rule's own ID and citations qualified with a Realm outside the tree, such as a dependency, are ignored. Qualified citations resolve only in `LintRealm`, which knows the tree.",
+		Fix:      "Publish the cited rule. A Published body can't be edited (RUL-007): if it shouldn't cite the rule, supersede it with a rule whose body doesn't.",
 	},
 	{
 		Code:     "RD000",
@@ -620,9 +628,9 @@ var codeTable = []CodeInfo{
 		Code:     "RD030",
 		Module:   "rule-diff",
 		Severity: "Error",
-		Title:    "Supersedes a rule that was not live",
-		Summary:  "A rule of a Standard Realm came to supersede a rule, or left Draft superseding one, that was live neither before the change nor after it (STDRLM-017).",
-		Fix:      "Supersede the live rule of the clause instead, or abandon the fix.",
+		Title:    "Supersedes a rule that was not Published",
+		Summary:  "A Draft rule of a Standard Realm came to supersede a rule that is not Published after the change, or a rule left Draft superseding one that was not Published before it (STDRLM-017).",
+		Fix:      "Supersede the Published rule of the clause instead, or abandon the fix.",
 	},
 	{
 		Code:     "RD031",
@@ -895,6 +903,14 @@ var codeTable = []CodeInfo{
 		Title:    "Realm Note attribution",
 		Summary:  "The `added_by` of a Realm Note is not a contributor identifier `<idp>:<subject>` (CTRB-003).",
 		Fix:      "Write the contributor identifier, such as `github:<login>`.",
+	},
+	{
+		Code:     "RM031",
+		Module:   "realm-lint",
+		Severity: "Error",
+		Title:    "License not an identifier",
+		Summary:  "A `realm.json` declares a `license` that is neither an SPDX license identifier, made of letters, digits, dots and hyphens, nor `LicenseRef-` followed by one or more of those characters (RLMMNFST-016). Only the form is checked, not the SPDX License List. In a Realm of any kind.",
+		Fix:      "Write the SPDX identifier of the license, such as `Apache-2.0` or `CC-BY-SA-4.0`, or name a custom license `LicenseRef-<name>`.",
 	},
 	{
 		Code:     "RR000",

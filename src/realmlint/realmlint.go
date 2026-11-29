@@ -173,7 +173,8 @@ func (l *RealmLinter) Lint(ctx context.Context, dir string) *result.Result {
 	// RM007: Realm field validation.
 	checkRealmFields(rf, realmPath, res)
 
-	// RM021–RM025: Standard Realm fields, Realm Notes and the manifest hash.
+	// RM021–RM025, RM030 and RM031: Standard Realm fields, Realm Notes, the
+	// manifest hash, Realm Note authors and the license form.
 	checkManifestNotesAndHash(rf, data, realmPath, res)
 
 	// RM003 + RM004: Directory structure.
@@ -820,9 +821,9 @@ func (l *RealmLinter) checkSubRealms(ctx context.Context, dir string, rf *entity
 
 		// A sub-realm is a Realm in its own right (RLM-003, RLM-004,
 		// RLMMNFST-002), so its manifest and layout get the same checks as
-		// the parent: RM002 schema, RM007 fields, RM021–RM025 Standard Realm
-		// fields, notes and hash, RM003/RM004 _schema/, RM014–RM016
-		// dependencies.
+		// the parent: RM002 schema, RM007 fields, RM021–RM025, RM030 and RM031
+		// Standard Realm fields, notes, hash, note authors and license form,
+		// RM003/RM004 _schema/, RM014–RM016 dependencies.
 		sub := l.forSubRealm(srDir, srRF)
 		sub.checkRealmSchema(ctx, srData, srRealmPath, res)
 		checkRealmFields(srRF, srRealmPath, res)

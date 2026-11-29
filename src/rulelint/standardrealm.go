@@ -192,16 +192,16 @@ func checkTranscriptionFixes(ef *entity.File, path string, res *result.Result) {
 				Path:     path,
 			})
 		}
-		// Only the static form of STDRLM-017: while the fix is Draft its
-		// target must be live, and an Abandoned rule never is again. Whether
-		// the target was live when a later fix was drafted is left to
-		// rule-diff.
-		if target.State == entity.StateAbandoned || (r.State == entity.StateDraft && !entity.IsLiveStandardRule(*target)) {
+		// Only the static form of STDRLM-017: a Draft fix supersedes only a
+		// Published rule. Whether the target was Published when a fix that
+		// is now past Draft left Draft is left to rule-diff; that its target
+		// is now Terminated is RL041.
+		if r.State == entity.StateDraft && target.State != entity.StatePublished {
 			res.Add(result.Diagnostic{
 				Module:   module,
 				Code:     "RL040",
 				Severity: result.Error,
-				Message:  fmt.Sprintf("rule %s supersedes %s, which is not live (STDRLM-017)", r.ID, target.ID),
+				Message:  fmt.Sprintf("rule %s is Draft and supersedes %s, which is in state %s, not Published (STDRLM-017)", r.ID, target.ID, target.State),
 				Path:     path,
 			})
 		}

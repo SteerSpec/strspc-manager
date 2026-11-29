@@ -21,19 +21,10 @@ type realmTree struct {
 	notes    []string        // manifests, in walk order, for Realm Notes
 }
 
-// resolves reports whether cit can name a rule of the tree: bare, qualified
-// with one of its Realms, or with a qualifier that has no dot and names
-// neither one of them nor a dependency, which is a label in prose, such as
-// see:RUL-004, as rule-refs reads it. A realm ID may have one component, such
-// as core.
+// resolves reports whether cit can name a rule of the tree (see
+// rulerefs.Citation.InTree).
 func (tr *realmTree) resolves(cit rulerefs.Citation) bool {
-	switch {
-	case cit.Realm == "" || tr.realmIDs[cit.Realm]:
-		return true
-	case tr.depIDs[cit.Realm]:
-		return false
-	}
-	return !strings.Contains(cit.Realm, ".")
+	return cit.InTree(tr.realmIDs, tr.depIDs)
 }
 
 // citedRules is what one side of a tree holds, by rule and note ID.

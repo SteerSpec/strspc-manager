@@ -148,6 +148,24 @@ var goCases = []goCase{
 		},
 	},
 	{
+		name: "rule-lint reports a Published rule citing a Draft rule",
+		want: []string{"RL002 info", "RL046 error"},
+		run: func(t *testing.T) *result.Result {
+			dir := t.TempDir()
+			writeQAJSON(t, filepath.Join(dir, "realm.json"), entity.RealmFile{Realm: entity.RealmMeta{ID: "dev.qa.r", Title: "R", Version: "1.0.0"}})
+			writeQAJSON(t, filepath.Join(dir, "CIT.json"), entity.File{
+				Entity:  entity.Entity{ID: "CIT", Title: "C"},
+				RuleSet: entity.RuleSet{Version: "0.1.0", Timestamp: "2026-01-01T00:00:00Z"},
+				Rules: []entity.Rule{
+					{ID: "CIT-001", Revision: 0, State: "P", Body: "The system MUST apply dev.qa.r:CIT-002.", AddedBy: "github:a", AddedAt: "2026-01-01"},
+					{ID: "CIT-002", Revision: 0, State: "D", Body: "The system MUST log.", AddedBy: "github:a", AddedAt: "2026-01-01"},
+				},
+				Notes: []entity.Note{},
+			})
+			return rulelint.New().LintRealm(t.Context(), dir)
+		},
+	},
+	{
 		name: "realm-lint reports a bad realm standards entry",
 		want: []string{"RM002 info", "RM003 error", "RM005 info", "RM018 error"},
 		run: func(t *testing.T) *result.Result {
@@ -155,6 +173,18 @@ var goCases = []goCase{
 			writeQAJSON(t, filepath.Join(dir, "realm.json"), entity.RealmFile{Realm: entity.RealmMeta{
 				ID: "dev.qa.std", Title: "S", Version: "1.0.0",
 				Standards: []entity.StandardRef{{ID: "owasp", Relation: entity.RelationImplements}},
+			}})
+			return realmlint.New().Lint(t.Context(), dir)
+		},
+	},
+	{
+		name: "realm-lint reports a license that is not an identifier",
+		// RM002, RM003 and RM005 fire because the Realm has no _schema/.
+		want: []string{"RM002 info", "RM003 error", "RM005 info", "RM031 error"},
+		run: func(t *testing.T) *result.Result {
+			dir := t.TempDir()
+			writeQAJSON(t, filepath.Join(dir, "realm.json"), entity.RealmFile{Realm: entity.RealmMeta{
+				ID: "dev.qa.lic", Title: "L", Version: "1.0.0", License: "All rights reserved",
 			}})
 			return realmlint.New().Lint(t.Context(), dir)
 		},
@@ -290,7 +320,17 @@ var goCases = []goCase{
 		},
 	},
 	{
-		name: "rule-diff reports a fix of a rule that was not live",
+		name: "rule-diff reports a Draft fix of an Implemented rule (STDRLM-017 r2)",
+		want: []string{"RD030 error"},
+		run: func(t *testing.T) *result.Result {
+			const manifest = `{"realm":{"id":"dev.qa.r","kind":"standard"}}`
+			return compareRealms(t,
+				map[string]string{"realm.json": manifest, "STD.json": `{"entity":{"id":"STD"},"rules":[{"id":"STD-001","state":"I"}]}`},
+				map[string]string{"realm.json": manifest, "STD.json": `{"entity":{"id":"STD"},"rules":[{"id":"STD-001","state":"I"},{"id":"STD-002","state":"D","supersedes":"STD-001"}]}`})
+		},
+	},
+	{
+		name: "rule-diff reports a fix of a rule that was not Published",
 		want: []string{"RD030 error"},
 		run: func(t *testing.T) *result.Result {
 			const manifest = `{"realm":{"id":"dev.qa.r","kind":"standard"}}`

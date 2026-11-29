@@ -14,7 +14,7 @@ import (
 // (STDRLM-009). Outside a Standard Realm a rule has neither (RUL-017); use
 // SupersedeRuleWith to replace one of a code Realm that has them.
 func SupersedeRule(f *entity.File, ruleID, body, addedBy string) (string, error) {
-	return supersede(f, ruleID, body, addedBy, true)
+	return supersede(f, ruleID, body, addedBy, true, false)
 }
 
 // SupersedeOptions holds the Realm a rule is superseded in.
@@ -28,15 +28,16 @@ type SupersedeOptions struct {
 // clause and profiles of the rule it supersedes only when opts.Realm is a
 // Standard Realm. Elsewhere it has neither (RUL-017), so a code Realm's rule
 // that has them is repaired by superseding it: the old rule keeps them, which
-// RUL-017 allows once it is Retired or Terminated.
+// RUL-017 allows once it is Retired or Terminated. In a Standard Realm the
+// superseded rule must be Published (STDRLM-017).
 func SupersedeRuleWith(f *entity.File, ruleID, body, addedBy string, opts SupersedeOptions) (string, error) {
 	standard := opts.Realm != nil && opts.Realm.Kind == entity.KindStandard
-	return supersede(f, ruleID, body, addedBy, standard)
+	return supersede(f, ruleID, body, addedBy, standard, standard)
 }
 
 // supersede adds the superseding rule, with the clause and profiles of the old
-// one when keep is set.
-func supersede(f *entity.File, ruleID, body, addedBy string, keep bool) (string, error) {
+// one when keep is set. When standard is set the old rule must be Published.
+func supersede(f *entity.File, ruleID, body, addedBy string, keep, standard bool) (string, error) {
 	old, err := findRule(f, ruleID)
 	if err != nil {
 		return "", err
@@ -53,6 +54,9 @@ func supersede(f *entity.File, ruleID, body, addedBy string, keep bool) (string,
 		// allowed
 	default:
 		return "", fmt.Errorf("rule %q is in state %q: only Published, Implemented, or Retired rules can be superseded", ruleID, old.State)
+	}
+	if standard && old.State != entity.StatePublished {
+		return "", fmt.Errorf("rule %q is in state %q: a Draft rule of a Standard Realm supersedes only a Published rule (STDRLM-017)", ruleID, old.State)
 	}
 
 	if err := ValidateEUID(f.Entity.ID); err != nil {

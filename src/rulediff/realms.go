@@ -32,8 +32,9 @@ const manifestName = "realm.json"
 //     evaluated (STDRLM-011), so this is how evaluation would be switched off.
 //   - RD029, and RD011, RD013, RD014 and RD015: Realm Notes (NTE-035, NTE-008,
 //     NTE-009).
-//   - RD030: a rule of a Standard Realm came to supersede a rule that was live
-//     neither before the change nor after it (STDRLM-017).
+//   - RD030: a Draft rule of a Standard Realm came to supersede a rule that is
+//     not Published after the change, or a rule left Draft superseding one
+//     that was not Published before it (STDRLM-017).
 //   - RD034, as Info: the unchanged notes, Realm Notes and rule bodies of a
 //     Realm tree that cite a rule the change moved (gh #434).
 //
@@ -750,15 +751,17 @@ func (c *realmComparison) checkSupersession(rel string, existed bool, root strin
 			base = parsed
 		}
 	}
-	checkSupersedesLive(base, head, c.res, rel, root)
+	checkSupersedesPublished(base, head, c.res, rel, root)
 }
 
-// checkSupersedesLive runs RD030 on one entity and its sub-entities: when a
-// rule's `supersedes` is set or changed, or the rule leaves Draft, its target
-// must have been live before the change or be live after it (STDRLM-017). The
-// first covers a fix that terminates its target in the change that publishes
-// it (STDRLM-013), the second a target published in this change.
-func checkSupersedesLive(base, head *entity.File, res *result.Result, path, root string) {
+// checkSupersedesPublished runs RD030 on one entity and its sub-entities
+// (STDRLM-017: a Draft rule supersedes only a Published rule). A Draft rule
+// whose `supersedes` is set or changed must supersede a rule Published after
+// the change. A rule that leaves Draft, or is added past it, must supersede a
+// rule that was Published before the change: it was a Draft fix of it until
+// then, and its target enters Terminated with it (STDRLM-013). A rule past
+// Draft that changes `supersedes` is RD024's.
+func checkSupersedesPublished(base, head *entity.File, res *result.Result, path, root string) {
 	before := map[string]entity.Rule{}
 	oldSubs := map[string]*entity.File{}
 	if base != nil {
@@ -773,8 +776,10 @@ func checkSupersedesLive(base, head *entity.File, res *result.Result, path, root
 		if h.Supersedes == nil || h.State == entity.StateAbandoned {
 			continue
 		}
-		if b, ok := before[h.ID]; ok && sameRef(b.Supersedes, h.Supersedes) &&
-			(b.State != entity.StateDraft || h.State == entity.StateDraft) {
+		b, existed := before[h.ID]
+		leaves := h.State != entity.StateDraft && (!existed || b.State == entity.StateDraft)
+		retargets := h.State == entity.StateDraft && (!existed || !sameRef(b.Supersedes, h.Supersedes))
+		if !leaves && !retargets {
 			continue
 		}
 		was, inBase := before[*h.Supersedes]
@@ -782,20 +787,27 @@ func checkSupersedesLive(base, head *entity.File, res *result.Result, path, root
 		if !inBase && !inHead {
 			continue // No such rule: RL012 reports it.
 		}
-		if (inBase && entity.IsLiveStandardRule(was)) || (inHead && entity.IsLiveStandardRule(now)) {
+		target, when := now, "after this change"
+		if leaves {
+			target, when = was, "before this change"
+			if !inBase {
+				target.State = "" // A new rule: it wasn't Published.
+			}
+		}
+		if target.State == entity.StatePublished {
 			continue
 		}
 		res.Add(result.Diagnostic{
 			Module:   module,
 			Code:     "RD030",
 			Severity: result.Error,
-			Message:  fmt.Sprintf("rule %s supersedes %s, which was live neither before this change nor after it%s: supersede the live rule (STDRLM-017)", h.ID, *h.Supersedes, forRoot(root)),
+			Message:  fmt.Sprintf("rule %s supersedes %s, which was not Published %s%s: a Draft rule of a Standard Realm supersedes only a Published rule (STDRLM-017)", h.ID, *h.Supersedes, when, forRoot(root)),
 			Path:     path + "/" + h.ID,
 		})
 	}
 	for i := range head.SubEntities {
 		sub := &head.SubEntities[i]
-		checkSupersedesLive(oldSubs[sub.Entity.ID], sub, res, path+" > "+sub.Entity.ID, root)
+		checkSupersedesPublished(oldSubs[sub.Entity.ID], sub, res, path+" > "+sub.Entity.ID, root)
 	}
 }
 
