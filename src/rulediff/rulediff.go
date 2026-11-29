@@ -246,9 +246,9 @@ func CompareNew(head []byte, opts ...Option) *result.Result {
 // Entity files are compared in the whole tree of the directories, outside
 // _schema directories, as the evaluator reads them, and matched by their path:
 // a file moved to another directory is deleted and new. RD023 checks each
-// file against the contributors of its Realm, chosen from base as for that
-// Realm's Realm Notes, and against those of both when base and head put it in
-// Realms at different paths.
+// file against the contributors of its Realm in base and in head, chosen from
+// base as for that Realm's Realm Notes, or the WithContributors list on a side
+// where no Realm holds it (fileContributors).
 // File I/O errors are reported as RD000 diagnostics and processing continues.
 func CompareDir(baseDir, headDir string, opts ...Option) *result.Result {
 	res := &result.Result{}

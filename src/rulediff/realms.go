@@ -365,43 +365,32 @@ func (c *realmComparison) listAt(base, head *entity.RealmFile, baseData []byte) 
 }
 
 // fileContributors returns the contributors RD023 checks the entity file at
-// the slash path rel below head against: those of its Realm, the nearest
-// manifest at or above it, chosen as for that Realm's Realm Notes (listAt).
-// When base and head put the file in Realms at different paths, as when a
-// change adds, removes or moves a manifest, the author must be listed for
-// both. A file in no Realm uses the WithContributors list, as does one in a
-// Realm base doesn't hold above it, besides that Realm's own.
+// the slash path rel below head against. Base and head each give one list:
+// that of the file's Realm on that side, the nearest manifest at or above it,
+// chosen as for that Realm's Realm Notes (listAt), or the WithContributors
+// list when no Realm holds the file there. When the two differ, as when a
+// change adds, removes or moves a manifest, the author must be in both.
 func (c *realmComparison) fileContributors(rel string) []entity.Contributor {
-	var list []entity.Contributor
-	found, inBase := false, false
+	var lists [][]entity.Contributor
 	seen := map[string]bool{}
 	for _, root := range []string{c.head, c.base} {
 		at, ok := c.nearestManifest(root, rel)
-		if ok && root == c.base {
-			inBase = true
+		switch {
+		case !ok:
+			lists = append(lists, c.contributors)
+		case !seen[at]:
+			seen[at] = true
+			baseData, _ := c.readIn(c.base, at)
+			var base *entity.RealmFile
+			if baseData != nil {
+				base, _ = entity.ParseRealm(baseData)
+			}
+			lists = append(lists, c.listAt(base, c.manifestIn(c.head, at), baseData))
 		}
-		if !ok || seen[at] {
-			continue
-		}
-		seen[at] = true
-		baseData, _ := c.readIn(c.base, at)
-		var base *entity.RealmFile
-		if baseData != nil {
-			base, _ = entity.ParseRealm(baseData)
-		}
-		l := c.listAt(base, c.manifestIn(c.head, at), baseData)
-		if found {
-			l = bothLists(list, l)
-		}
-		list, found = l, true
 	}
-	if !found {
-		return c.contributors
-	}
-	if !inBase {
-		// No Realm of base holds the file, so the ID head sets doesn't choose
-		// the list alone: the caller's applies too.
-		return bothLists(list, c.contributors)
+	list := lists[0]
+	for _, l := range lists[1:] {
+		list = bothLists(list, l)
 	}
 	return list
 }

@@ -241,3 +241,16 @@ func TestCompareDir_ContributorsFailClosed(t *testing.T) {
 		})
 	}
 }
+
+// A file a change takes out of every Realm is checked against the caller's
+// list too, not only its base Realm's.
+func TestCompareDir_FileLeavingAllRealms(t *testing.T) {
+	base := makeBase()
+	head := makeHead(base)
+	head.Rules = append(head.Rules, entity.Rule{ID: "TSTENT-004", State: "D", Body: "New rule", AddedBy: "github:own", AddedAt: "2026-03-24"})
+	given := WithContributors([]entity.Contributor{{ID: "github:given"}})
+	app := `{"realm":{"id":"x.y","contributors":[{"id":"github:own"}]}}`
+	res := CompareDir(tree{"app/realm.json": app, "app/TSTENT.json": entityJSON(t, base)}.write(t),
+		tree{"app/TSTENT.json": entityJSON(t, head)}.write(t), given)
+	assertHasCode(t, res, "RD023")
+}
