@@ -228,6 +228,23 @@ func TestManifest_SubRealm(t *testing.T) {
 	}
 }
 
+// A sub-realm's manifest gets RM031 too, whatever its kind.
+func TestManifest_SubRealmLicenseForm(t *testing.T) {
+	dir := t.TempDir()
+	writeManifest(t, dir, &entity.RealmFile{
+		Schema:    "./_schema/realm.v1.schema.json",
+		Realm:     entity.RealmMeta{ID: "dev.test.code", Title: "C", Version: "1.0.0"},
+		SubRealms: []string{"lib"},
+	}, true)
+	writeManifest(t, filepath.Join(dir, "lib"), &entity.RealmFile{
+		Schema: "./_schema/realm.v1.schema.json",
+		Realm:  entity.RealmMeta{ID: "dev.test.code.lib", Title: "L", Version: "1.0.0", License: "All rights reserved"},
+	}, true)
+	if got, want := countCodes(New().Lint(t.Context(), dir), manifestCodes...), map[string]int{"RM031": 1}; !maps.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
 // realm-lint runs the rule checks that depend on the Realm's kind when it is
 // given a rule linter, and leaves them to LintRealm otherwise, so they are
 // reported once either way.
