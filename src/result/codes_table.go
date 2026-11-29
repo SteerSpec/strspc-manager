@@ -622,7 +622,7 @@ var codeTable = []CodeInfo{
 		Severity: "Error",
 		Title:    "Supersedes a rule that was not Published",
 		Summary:  "A Draft rule of a Standard Realm came to supersede a rule that is not Published after the change, or a rule left Draft superseding one that was not Published before it (STDRLM-017).",
-		Fix:      "Supersede the live rule of the clause instead, or abandon the fix.",
+		Fix:      "Supersede the Published rule of the clause instead, or abandon the fix.",
 	},
 	{
 		Code:     "RD031",

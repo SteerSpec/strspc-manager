@@ -284,7 +284,7 @@
     "severity": "Error",
     "title": "Supersedes a rule that was not Published",
     "summary": "A Draft rule of a Standard Realm came to supersede a rule that is not Published after the change, or a rule left Draft superseding one that was not Published before it (STDRLM-017).",
-    "fix": "Supersede the live rule of the clause instead, or abandon the fix.",
+    "fix": "Supersede the Published rule of the clause instead, or abandon the fix.",
     "retired": false
   },
   {
