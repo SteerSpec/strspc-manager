@@ -16,9 +16,8 @@ var realmNoteIDRe = regexp.MustCompile(`^REALM/(\d{3})$`)
 
 // checkManifestNotesAndHash runs the manifest checks core 1.21.0 adds that the
 // schema can't express: RM021 (STDRLM-002, STDRLM-003, STDRLM-015), RM022
-// (NTE-030), RM023 (NTE-034), RM024 (NTE-035), RM025 (RLMMNFST-013) and RM030
-// (CTRB-003). data
-// is the manifest as read, which RM025 hashes. The schema (RM002) already
+// (NTE-030), RM023 (NTE-034), RM024 (NTE-035), RM025 (RLMMNFST-013), RM030
+// (CTRB-003) and RM031 (RLMMNFST-016). data is the manifest as read, which RM025 hashes. The schema (RM002) already
 // checks the kind, the shape of attribution and profiles, the form of a note
 // id, the note types and the form of a hash. It checks the form of a ref too,
 // and RM023 checks it again on an exclusion, through the same

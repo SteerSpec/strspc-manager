@@ -660,7 +660,7 @@ RM999 is not emitted by `realm-lint`; it appears only as a placeholder in its st
 | RM028 | Error | With a dependency fetcher: the `profile` of a Standard Reference names none of the `profiles` of the Standard Realm its `realm` names (STDREF-027). |
 | RM029 | Error | With a dependency fetcher: a `standard` note whose Standard Reference has a `realm` maps a clause that is not in that Realm's clause list, the distinct `clause` values of its live rules, matched exactly (STDREF-021). |
 | RM030 | Error | The `added_by` of a Realm Note is not a contributor identifier `<idp>:<subject>` (CTRB-003). |
-| RM031 | Error | A `realm.json` declares a `license` that is neither an SPDX license identifier, letters, digits, dots and hyphens, nor `LicenseRef-` followed by them (RLMMNFST-016). Only the form is checked, not the SPDX License List. In a Realm of any kind. |
+| RM031 | Error | A `realm.json` declares a `license` that is neither an SPDX license identifier, made of letters, digits, dots and hyphens, nor `LicenseRef-` followed by one or more of those characters (RLMMNFST-016). Only the form is checked, not the SPDX License List. In a Realm of any kind. |
 
 #### `realm-resolve` (RR)
 
