@@ -585,6 +585,20 @@ var goCases = []goCase{
 		},
 	},
 	{
+		name: "rule-diff reports an entity file deleted from a sub-realm",
+		want: []string{"RD005 error"},
+		run: func(t *testing.T) *result.Result {
+			base := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(base, "app"), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(base, "app", "SOURCED.json"), readFixture(t, sound), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			return rulediff.CompareDir(base, t.TempDir())
+		},
+	},
+	{
 		name: "rule-eval reports a failing provider",
 		want: []string{"RE002 warning"},
 		run: func(t *testing.T) *result.Result {

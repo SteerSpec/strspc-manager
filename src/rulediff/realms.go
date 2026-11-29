@@ -53,6 +53,12 @@ func CompareRealms(baseDir, headDir string, opts ...Option) *result.Result {
 
 // compareRealms is CompareRealms, with an empty baseDir for no base.
 func compareRealms(baseDir, headDir string, opts ...Option) *result.Result {
+	return runRealms(baseDir, headDir, opts...).res
+}
+
+// runRealms runs compareRealms and returns the comparison, which also gives
+// the contributors of each entity file (fileContributors).
+func runRealms(baseDir, headDir string, opts ...Option) *realmComparison {
 	cfg := New(opts...).cfg
 	c := &realmComparison{
 		res:          &result.Result{},
@@ -69,7 +75,7 @@ func compareRealms(baseDir, headDir string, opts ...Option) *result.Result {
 	if cfg.Strict {
 		promoteWarnings(c.res)
 	}
-	return c.res
+	return c
 }
 
 // realmComparison holds one CompareRealms.
@@ -333,23 +339,77 @@ func (c *realmComparison) compareManifest(rel string) {
 			Path:     rel,
 		})
 	}
-	// The Realm base declares at this path decides, as head's ID is the
-	// change's to set. When the change sets another ID, the notes belong to
-	// that Realm too, so the author must be listed for both.
-	var list []entity.Contributor
+	checkRealmNotes(baseNotes, headNotes, c.listAt(base, head, baseData), c.res, rel)
+}
+
+// listAt returns the contributors RD023 checks against for the Realm whose
+// manifest is base in base and head in head at one path, baseData being base's
+// bytes. The Realm base declares at the path decides, as head's ID is the
+// change's to set. When the change sets another ID, the Realm is that one too,
+// so the author must be listed for both.
+func (c *realmComparison) listAt(base, head *entity.RealmFile, baseData []byte) []entity.Contributor {
 	switch {
 	case base != nil && head != nil && base.Realm.ID != head.Realm.ID:
-		list = bothLists(c.realmContributors(base.Realm.ID), c.realmContributors(head.Realm.ID))
+		return bothLists(c.realmContributors(base.Realm.ID), c.realmContributors(head.Realm.ID))
 	case base != nil:
-		list = c.realmContributors(base.Realm.ID)
+		return c.realmContributors(base.Realm.ID)
 	case head != nil && baseData != nil && len(c.contributors) > 0:
 		// Base is there but broken, so the ID head sets can't be trusted to
 		// choose: the caller's list decides.
-		list = c.contributors
+		return c.contributors
 	case head != nil:
-		list = c.realmContributors(head.Realm.ID)
+		return c.realmContributors(head.Realm.ID)
 	}
-	checkRealmNotes(baseNotes, headNotes, list, c.res, rel)
+	// Neither can be read: the caller's list, so RD023 isn't turned off.
+	return c.contributors
+}
+
+// fileContributors returns the contributors RD023 checks the entity file at
+// the slash path rel below head against. Base and head each give one list:
+// that of the file's Realm on that side, the nearest manifest at or above it,
+// chosen as for that Realm's Realm Notes (listAt), or the WithContributors
+// list when no Realm holds the file there. When the two differ, as when a
+// change adds, removes or moves a manifest, the author must be in both.
+func (c *realmComparison) fileContributors(rel string) []entity.Contributor {
+	var lists [][]entity.Contributor
+	seen := map[string]bool{}
+	for _, root := range []string{c.head, c.base} {
+		at, ok := c.nearestManifest(root, rel)
+		switch {
+		case !ok:
+			lists = append(lists, c.contributors)
+		case !seen[at]:
+			seen[at] = true
+			baseData, _ := c.readIn(c.base, at)
+			var base *entity.RealmFile
+			if baseData != nil {
+				base, _ = entity.ParseRealm(baseData)
+			}
+			lists = append(lists, c.listAt(base, c.manifestIn(c.head, at), baseData))
+		}
+	}
+	list := lists[0]
+	for _, l := range lists[1:] {
+		list = bothLists(list, l)
+	}
+	return list
+}
+
+// nearestManifest returns the slash path of the manifest nearest the file rel
+// in root, at or above it, or false when there is none.
+func (c *realmComparison) nearestManifest(root, rel string) (string, bool) {
+	if root == "" {
+		return "", false
+	}
+	for dir := path.Dir(rel); ; dir = path.Dir(dir) {
+		at := path.Join(dir, manifestName)
+		if data, err := c.readIn(root, at); err != nil || data != nil {
+			return at, true // One that can't be read is there too.
+		}
+		if dir == "." {
+			return "", false
+		}
+	}
 }
 
 // realmContributors returns the contributors new Realm Notes of the Realm id
