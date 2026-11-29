@@ -1,0 +1,136 @@
+package rulediff
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/SteerSpec/strspc-manager/src/entity"
+	"github.com/SteerSpec/strspc-manager/src/result"
+)
+
+// entityJSON returns f as JSON.
+func entityJSON(t *testing.T, f *entity.File) string {
+	t.Helper()
+	data, err := json.Marshal(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// CompareDir compares the entity files of the whole tree, sub-realms and
+// other directories included, as `strspc diff` and its Realm checks do.
+func TestCompareDir_ComparesFilesInSubdirectories(t *testing.T) {
+	base := makeBase()
+	head := makeHead(base)
+	head.Rules[1].Body = "Edited published body" // RD002
+	for _, dir := range []string{"app", "app/deeper", "notarealm"} {
+		t.Run(dir, func(t *testing.T) {
+			b := tree{"realm.json": codeParent, "app/realm.json": codeChild, dir + "/TSTENT.json": entityJSON(t, base)}
+			h := tree{"realm.json": codeParent, "app/realm.json": codeChild, dir + "/TSTENT.json": entityJSON(t, head)}
+			assertCodeSeverity(t, CompareDir(b.write(t), h.write(t)), "RD002", result.Error)
+		})
+	}
+}
+
+func TestCompareDir_NewFileInSubdirectory(t *testing.T) {
+	head := makeBase() // its rules are past Draft: RD004 for a new file
+	res := CompareDir(tree{"realm.json": codeParent}.write(t),
+		tree{"realm.json": codeParent, "app/realm.json": codeChild, "app/TSTENT.json": entityJSON(t, head)}.write(t))
+	assertHasCode(t, res, "RD004")
+}
+
+func TestCompareDir_DeletedFileInSubdirectory(t *testing.T) {
+	baseDir := tree{"realm.json": codeParent, "app/realm.json": codeChild, "app/TSTENT.json": entityJSON(t, makeBase())}.write(t)
+	res := CompareDir(baseDir, tree{"realm.json": codeParent, "app/realm.json": codeChild}.write(t))
+	var found bool
+	for _, d := range res.Diagnostics {
+		if d.Code == "RD005" {
+			found = true
+			if !strings.HasSuffix(d.Message, "app/TSTENT.json") || d.Path != filepath.Join(baseDir, "app", "TSTENT.json") {
+				t.Errorf("RD005 names %q at %q", d.Message, d.Path)
+			}
+		}
+	}
+	if !found {
+		t.Errorf("no RD005: %v", res.Diagnostics)
+	}
+}
+
+// Files are matched by their path, so a file moved to another directory is a
+// deletion and a new file, as in `strspc diff`.
+func TestCompareDir_MovedFileIsDeletedAndNew(t *testing.T) {
+	data := entityJSON(t, makeBase())
+	res := CompareDir(tree{"realm.json": codeParent, "app/realm.json": codeChild, "TSTENT.json": data}.write(t),
+		tree{"realm.json": codeParent, "app/realm.json": codeChild, "app/TSTENT.json": data}.write(t))
+	assertHasCode(t, res, "RD005")
+	assertHasCode(t, res, "RD004")
+}
+
+// _schema directories hold no entity files, at any depth.
+func TestCompareDir_SkipsSchemaDirectories(t *testing.T) {
+	base, head := makeBase(), makeHead(makeBase())
+	head.Rules[1].Body = "Edited published body"
+	for _, dir := range []string{"_schema", "app/_schema"} {
+		t.Run(dir, func(t *testing.T) {
+			res := CompareDir(tree{"realm.json": codeParent, "app/realm.json": codeChild, dir + "/TSTENT.json": entityJSON(t, base)}.write(t),
+				tree{"realm.json": codeParent, "app/realm.json": codeChild, dir + "/TSTENT.json": entityJSON(t, head)}.write(t))
+			if !res.OK() {
+				t.Errorf("a file under %s was compared: %v", dir, res.Diagnostics)
+			}
+		})
+	}
+}
+
+// A base index.json holding rules in a subdirectory is compared too.
+func TestCompareDir_BaseIndexHoldingRulesInSubdirectory(t *testing.T) {
+	const acc = `{"entity":{"id":"ACC"},"rule_set":{"version":"1.0.0","timestamp":"2026-01-01T00:00:00Z","hash":null},"rules":[{"id":"ACC-001","revision":0,"state":"I","body":"MUST hold","added_by":"github:a","added_at":"2026-01-01"}]}`
+	res := CompareDir(tree{"realm.json": codeParent, "app/realm.json": codeChild, "app/index.json": acc}.write(t),
+		tree{"realm.json": codeParent, "app/realm.json": codeChild}.write(t))
+	assertHasCode(t, res, "RD005")
+}
+
+// A link in head below the root is refused once.
+func TestCompareDir_NestedLinkIsOneRD000(t *testing.T) {
+	headDir := tree{"realm.json": codeParent, "app/realm.json": codeChild}.write(t)
+	link(t, headDir, "app/TSTENT.json", filepath.Join(headDir, "realm.json"))
+	res := CompareDir(tree{"realm.json": codeParent, "app/realm.json": codeChild}.write(t), headDir)
+	if n := countCode(res, "RD000"); n != 1 {
+		t.Errorf("got %d RD000, want 1: %v", n, res.Diagnostics)
+	}
+}
+
+// RD023 checks a nested Realm's new rules against its own contributors, or
+// its parent's for a sub-realm (CTRB-006), and the WithContributors list for a
+// Realm that declares none.
+func TestCompareDir_ContributorsOfEachFilesRealm(t *testing.T) {
+	newRule := func(addedBy string) string {
+		base := makeBase()
+		head := makeHead(base)
+		head.Rules = append(head.Rules, entity.Rule{ID: "TSTENT-009", State: "D", Body: "New rule", AddedBy: addedBy, AddedAt: "2026-03-24"})
+		return entityJSON(t, head)
+	}
+	baseData := entityJSON(t, makeBase())
+	given := WithContributors([]entity.Contributor{{ID: "github:given"}})
+	for _, tc := range []struct {
+		name, parent, child, addedBy string
+		want                         bool
+	}{
+		{"own list, listed", codeRealm, `{"realm":{"id":"x.y","contributors":[{"id":"github:own"}]}}`, "github:own", false},
+		{"own list, not listed", codeRealm, `{"realm":{"id":"x.y","contributors":[{"id":"github:own"}]}}`, "github:given", true},
+		{"sub-realm uses the parent's", `{"realm":{"id":"a.b","contributors":[{"id":"github:parent"}]},"sub_realms":["app"]}`, `{"realm":{"id":"a.b.app","contributors":[{"id":"github:own"}]}}`, "github:parent", false},
+		{"none declared uses the given list", codeRealm, `{"realm":{"id":"x.y"}}`, "github:given", false},
+		{"none declared, not in the given list", codeRealm, `{"realm":{"id":"x.y"}}`, "github:other", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := tree{"realm.json": tc.parent, "app/realm.json": tc.child, "app/TSTENT.json": baseData}
+			h := tree{"realm.json": tc.parent, "app/realm.json": tc.child, "app/TSTENT.json": newRule(tc.addedBy)}
+			res := CompareDir(b.write(t), h.write(t), given)
+			if got := countCode(res, "RD023") > 0; got != tc.want {
+				t.Errorf("RD023 = %v, want %v: %v", got, tc.want, res.Diagnostics)
+			}
+		})
+	}
+}
