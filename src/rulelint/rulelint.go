@@ -294,14 +294,15 @@ type dirEntry struct {
 // The Realm kind is the one dir/realm.json declares, when there is one.
 // ctx bounds the JSON Schema fetch (RL002).
 func (l *Linter) LintDir(ctx context.Context, dir string) *result.Result {
-	return l.lintDir(ctx, dir, l.realmKindOf(dir), entity.WithRecursive(false))
+	return l.lintDir(ctx, dir, l.realmKindOf(dir), citeScope{}, entity.WithRecursive(false))
 }
 
 // LintRealm validates all entity JSON files in a realm directory tree recursively
 // and runs cross-entity reference checks (RL012, RL014) and, given a manifest,
 // the check of `standard` notes against declarations (RL031) and the checks
-// that depend on the Realm's kind (RL033 to RL041, RL045). ctx bounds the
-// JSON Schema fetch (RL002).
+// that depend on the Realm's kind (RL033 to RL041, RL045), and RL046 with
+// citations qualified with the tree's Realms resolved. ctx bounds the JSON
+// Schema fetch (RL002).
 // When the realm declares sub_realms, each sub-realm directory is linted
 // separately, and cross-references are validated globally across the
 // parent realm and all sub-realms.
@@ -310,12 +311,12 @@ func (l *Linter) LintRealm(ctx context.Context, dir string) *result.Result {
 	rf, err := entity.LoadRealm(filepath.Join(dir, "realm.json"))
 	if err != nil {
 		// No realm.json: fall back to recursive walk.
-		return l.lintDir(ctx, dir, l.cfg.RealmKind)
+		return l.lintDir(ctx, dir, l.cfg.RealmKind, citeScope{})
 	}
 
 	var res *result.Result
 	if len(rf.SubRealms) == 0 {
-		res = l.lintDir(ctx, dir, rf.Realm.Kind)
+		res = l.lintDir(ctx, dir, rf.Realm.Kind, treeScope(dir, rf))
 	} else {
 		// Sub-realm-aware linting: lint parent excluding sub-realm dirs,
 		// then lint each sub-realm dir, and validate cross-refs globally.
@@ -357,8 +358,10 @@ func (l *Linter) lintRealmWithSubs(ctx context.Context, dir string, rf *entity.R
 	inherits := collectInherits(allParsed)
 	superseded := collectSuperseded(allParsed)
 	states := collectRuleStates(allParsed)
+	scope := treeScope(dir, rf)
 	for _, de := range allParsed {
 		checkCrossRefs(de.file, de.path, allRuleIDs, inherits, superseded, states, res, l.cfg.Strict)
+		checkDraftCitations(de.file, de.path, states, scope, res)
 	}
 
 	return res
@@ -437,7 +440,7 @@ func (l *Linter) lintDirCollect(ctx context.Context, dir string, standard bool, 
 // lintDir is the internal implementation used by LintDir and LintRealm; recursion
 // behavior is controlled via the provided entity.WalkOption values. kind is the
 // kind of the Realm the files belong to.
-func (l *Linter) lintDir(ctx context.Context, dir, kind string, walkOpts ...entity.WalkOption) *result.Result {
+func (l *Linter) lintDir(ctx context.Context, dir, kind string, scope citeScope, walkOpts ...entity.WalkOption) *result.Result {
 	res := &result.Result{}
 	allRuleIDs := make(map[string]string)
 	var parsed []dirEntry
@@ -451,6 +454,7 @@ func (l *Linter) lintDir(ctx context.Context, dir, kind string, walkOpts ...enti
 	states := collectRuleStates(parsed)
 	for _, de := range parsed {
 		checkCrossRefs(de.file, de.path, allRuleIDs, inherits, superseded, states, res, l.cfg.Strict)
+		checkDraftCitations(de.file, de.path, states, scope, res)
 	}
 
 	return res

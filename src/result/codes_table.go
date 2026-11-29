@@ -376,6 +376,14 @@ var codeTable = []CodeInfo{
 		Fix:      "Give a Draft rule the profiles of the Realm its clause belongs to. A Published rule can't be edited (RUL-007): supersede it with a rule that declares them, then terminate it once the fix is Published (STDRLM-013).",
 	},
 	{
+		Code:     "RL046",
+		Module:   "rule-lint",
+		Severity: "Error",
+		Title:    "Published rule cites a Draft rule",
+		Summary:  "The body of a Published or Implemented rule cites, in the stored form `<EUID>-<NNN>`, a Draft rule of its Realm tree (RULST-013). Text in backticks, the rule's own ID and citations qualified with a Realm outside the tree, such as a dependency, are ignored. Qualified citations resolve only in `LintRealm`, which knows the tree.",
+		Fix:      "Publish the cited rule. A Published body can't be edited (RUL-007): if it shouldn't cite the rule, supersede it with a rule whose body doesn't.",
+	},
+	{
 		Code:     "RD000",
 		Module:   "rule-diff",
 		Severity: "Error",
