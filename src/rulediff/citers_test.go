@@ -154,6 +154,36 @@ func TestCompareRealms_CitersOfChangedRule(t *testing.T) {
 			wantMessages: []string{"note NTE-001/01 cites RUL-001, which RUL-002 supersedes: check that it still reads right"},
 		},
 		{
+			name: "Realm Notes are matched by manifest, as their IDs repeat",
+			base: func(t *testing.T) tree {
+				return tree{
+					"realm.json":  `{"realm":{"id":"a.b"},"sub_realms":["app"],"notes":[{"id":"REALM/001","type":"rationale","content":"No citation.","added_by":"github:test","revision":0}]}`,
+					childManifest: `{"realm":{"id":"a.b.app"},"notes":[{"id":"REALM/001","type":"rationale","content":"Mind RUL-001.","added_by":"github:test","revision":0}]}`,
+					"RUL.json":    baseRUL(t),
+				}
+			},
+			head: func(t *testing.T) tree {
+				return tree{
+					"realm.json":  `{"realm":{"id":"a.b"},"sub_realms":["app"],"notes":[{"id":"REALM/001","type":"rationale","content":"No citation.","added_by":"github:test","revision":0}]}`,
+					childManifest: `{"realm":{"id":"a.b.app"},"notes":[{"id":"REALM/001","type":"rationale","content":"Mind RUL-001.","added_by":"github:test","revision":0}]}`,
+					"RUL.json":    citeFile(t, "RUL", []entity.Rule{citeRule(cited, "D", 1, "New.")}),
+				}
+			},
+			wantMessages: []string{"Realm Note REALM/001 cites RUL-001, whose body changed (r0 to r1): check that it still reads right"},
+		},
+		{
+			name: "a Draft that comes to supersede the rule moves it",
+			base: func(t *testing.T) tree {
+				return tree{"realm.json": codeRealm, "RUL.json": citeFile(t, "RUL", []entity.Rule{citeRule(cited, "P", 0, "x"), citeRule("RUL-002", "D", 0, "y")}), "NTE.json": citer(t, "No citation.", "See RUL-001.")}
+			},
+			head: func(t *testing.T) tree {
+				next := citeRule("RUL-002", "D", 0, "y")
+				next.Supersedes = new(cited)
+				return tree{"realm.json": codeRealm, "RUL.json": citeFile(t, "RUL", []entity.Rule{citeRule(cited, "P", 0, "x"), next}), "NTE.json": citer(t, "No citation.", "See RUL-001.")}
+			},
+			wantMessages: []string{"note NTE-001/01 cites RUL-001, which RUL-002 supersedes: check that it still reads right"},
+		},
+		{
 			name: "a dotless qualifier naming a dependency is left out",
 			base: func(t *testing.T) tree {
 				return tree{"realm.json": `{"realm":{"id":"a.b"},"dependencies":[{"realm_id":"core","version":"1.0.0","source":"../core"}]}`, "RUL.json": baseRUL(t), "NTE.json": citer(t, "As core:RUL-001 says.", "No citation.")}

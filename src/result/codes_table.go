@@ -653,7 +653,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-diff",
 		Severity: "Info",
 		Title:    "Unchanged text cites a changed rule",
-		Summary:  "A note, Realm Note or rule body that the change left as it was cites, in the stored form `<EUID>-<NNN>`, a rule of its Realm tree whose body changed, that a new rule supersedes, or that became Retired or Terminated. A reading list for the reviewer, never an error, also under `--strict`. Abandoned, Retired and Terminated citers, and citations qualified with a Realm outside the tree, such as a dependency, are left out. `CompareRealms` only, with a base.",
+		Summary:  "A note, Realm Note or rule body that the change left as it was cites, in the stored form `<EUID>-<NNN>`, a rule of its Realm tree whose body changed, that a rule comes to supersede, or that became Retired or Terminated. A reading list for the reviewer, never an error, also under `--strict`. Abandoned, Retired and Terminated citers, and citations qualified with a Realm outside the tree, such as a dependency, are left out. `CompareRealms` only, with a base.",
 		Fix:      "Reread the citing text against the cited rule. Most citations stay correct; edit the note (moving its revision) or the Draft rule only if it no longer reads right.",
 	},
 	{

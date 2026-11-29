@@ -40,11 +40,11 @@ func (tr *realmTree) resolves(cit rulerefs.Citation) bool {
 type citedRules struct {
 	rules      map[string]entity.Rule
 	notes      map[string]entity.Note
-	realmNotes map[string]entity.RealmNote
+	realmNotes map[string]entity.RealmNote // by manifest path and ID: IDs repeat across manifests
 }
 
 // compareCiters runs RD034: for each rule the change moved, by a body edit,
-// a new superseder, or retirement or termination, it lists as Info each note,
+// a rule that comes to supersede it (a new rule, or a Draft that gains or retargets `supersedes`), or retirement or termination, it lists as Info each note,
 // Realm Note and rule body of the same Realm tree that cites the rule in the
 // stored form and that the change left as it was. A citation qualified with a
 // Realm outside the tree, such as a dependency, is not resolved, nor a rule
@@ -85,7 +85,7 @@ func (c *realmComparison) compareCiters(manifests, files []string) {
 				continue
 			}
 			for _, n := range rf.Notes {
-				if b, ok := base.realmNotes[n.ID]; ok && b.Content == n.Content {
+				if b, ok := base.realmNotes[rel+"\x00"+n.ID]; ok && b.Content == n.Content {
 					report("Realm Note "+n.ID, n.Content, "", rel+"/notes/"+n.ID)
 				}
 			}
@@ -232,8 +232,8 @@ func (c *realmComparison) collectCited(root string, tr *realmTree) citedRules {
 	for _, rel := range tr.notes {
 		if rf := c.manifestIn(root, rel); rf != nil {
 			for _, n := range rf.Notes {
-				if _, dup := out.realmNotes[n.ID]; !dup {
-					out.realmNotes[n.ID] = n
+				if key := rel + "\x00" + n.ID; out.realmNotes[key].ID == "" {
+					out.realmNotes[key] = n
 				}
 			}
 		}
