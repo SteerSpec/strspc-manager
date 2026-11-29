@@ -46,6 +46,7 @@ func TestCompareRealms_CitersOfChangedRule(t *testing.T) {
 		name         string
 		base, head   func(t *testing.T) tree
 		opts         []Option
+		noBase       bool
 		wantMessages []string
 	}{
 		{
@@ -140,10 +141,47 @@ func TestCompareRealms_CitersOfChangedRule(t *testing.T) {
 			opts:         []Option{WithStrict(true)},
 			wantMessages: []string{"Realm Note REALM/001 cites RUL-001, whose body changed (r0 to r1): check that it still reads right"},
 		},
+		{
+			name: "a prose label is no Realm, and a body citing its own rule is left out",
+			base: func(t *testing.T) tree {
+				return tree{"realm.json": codeRealm, "RUL.json": citeFile(t, "RUL", []entity.Rule{citeRule(cited, "P", 0, "RUL-001 holds.")}), "NTE.json": citer(t, "No citation.", "see:RUL-001")}
+			},
+			head: func(t *testing.T) tree {
+				next := citeRule("RUL-002", "D", 0, "y")
+				next.Supersedes = new(cited)
+				return tree{"realm.json": codeRealm, "RUL.json": citeFile(t, "RUL", []entity.Rule{citeRule(cited, "P", 0, "RUL-001 holds."), next}), "NTE.json": citer(t, "No citation.", "see:RUL-001")}
+			},
+			wantMessages: []string{"note NTE-001/01 cites RUL-001, which RUL-002 supersedes: check that it still reads right"},
+		},
+		{
+			name: "a sub-entity's citer, in a tree with no manifest",
+			base: func(t *testing.T) tree {
+				return tree{"RUL.json": baseRUL(t), "NTE.json": `{"entity":{"id":"NTE"},"rules":[],"sub_entities":[` + citer(t, "As RUL-001 says.", "No citation.") + `]}`}
+			},
+			head: func(t *testing.T) tree {
+				return tree{"RUL.json": citeFile(t, "RUL", []entity.Rule{citeRule(cited, "D", 1, "New.")}), "NTE.json": `{"entity":{"id":"NTE"},"rules":[],"sub_entities":[` + citer(t, "As RUL-001 says.", "No citation.") + `]}`}
+			},
+			wantMessages: []string{"the body of rule NTE-001 cites RUL-001, whose body changed (r0 to r1): check that it still reads right"},
+		},
+		{
+			name:   "a new tree has nothing that moved",
+			noBase: true,
+			head: func(t *testing.T) tree {
+				return tree{"realm.json": codeRealm, "RUL.json": baseRUL(t), "NTE.json": plainCiter(t)}
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res := compareTrees(t, tt.base(t), tt.head(t), tt.opts...)
+			var res *result.Result
+			if tt.noBase {
+				res = compareRealms("", tt.head(t).write(t), tt.opts...)
+			} else {
+				res = compareTrees(t, tt.base(t), tt.head(t), tt.opts...)
+			}
+			if !res.OK() {
+				t.Errorf("an Info code failed the result: %v", res.Diagnostics)
+			}
 			var got []string
 			for _, d := range res.Diagnostics {
 				if d.Code != "RD034" {
@@ -158,15 +196,5 @@ func TestCompareRealms_CitersOfChangedRule(t *testing.T) {
 				t.Errorf("RD034 messages:\n got %q\nwant %q\nall: %v", got, tt.wantMessages, res.Diagnostics)
 			}
 		})
-	}
-}
-
-// A new tree has nothing that moved.
-func TestCompareRealms_CitersNoBase(t *testing.T) {
-	head := tree{"realm.json": codeRealm, "RUL.json": citeFile(t, "RUL", []entity.Rule{citeRule("RUL-001", "D", 0, "x")}), "NTE.json": citeFile(t, "NTE", nil, citeNote("RUL-001", "01", "See RUL-001."))}
-	for _, d := range compareRealms("", head.write(t)).Diagnostics {
-		if d.Code == "RD034" {
-			t.Errorf("unexpected %v", d)
-		}
 	}
 }

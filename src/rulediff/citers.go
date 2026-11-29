@@ -20,6 +20,14 @@ type realmTree struct {
 	notes    []string        // manifests, in walk order, for Realm Notes
 }
 
+// resolves reports whether cit can name a rule of the tree: bare, qualified
+// with one of its Realms, or with a qualifier that has no dot and names none
+// of them, which is a label in prose, such as see:RUL-004, as rule-refs reads
+// it.
+func (tr *realmTree) resolves(cit rulerefs.Citation) bool {
+	return cit.Realm == "" || tr.realmIDs[cit.Realm] || !strings.Contains(cit.Realm, ".")
+}
+
 // citedRules is what one side of a tree holds, by rule and note ID.
 type citedRules struct {
 	rules      map[string]entity.Rule
@@ -31,7 +39,8 @@ type citedRules struct {
 // a new superseder, or retirement or termination, it lists as Info each note,
 // Realm Note and rule body of the same Realm tree that cites the rule in the
 // stored form and that the change left as it was. A citation qualified with a
-// Realm outside the tree, such as a dependency, is not resolved. A dead citer,
+// Realm outside the tree, such as a dependency, is not resolved, nor a rule
+// body's citation of its own rule. A dead citer,
 // Abandoned, Retired or Terminated, is left out. Files that don't parse are
 // left to RD000. With no base, nothing moved.
 func (c *realmComparison) compareCiters(manifests, files []string) {
@@ -46,7 +55,7 @@ func (c *realmComparison) compareCiters(manifests, files []string) {
 		}
 		report := func(citer, text, self, p string) {
 			for _, cit := range rulerefs.Citations(text) {
-				if cit.Realm != "" && !tr.realmIDs[cit.Realm] {
+				if !tr.resolves(cit) {
 					continue
 				}
 				why, ok := moved[cit.ID]
