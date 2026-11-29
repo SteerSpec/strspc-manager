@@ -13,7 +13,7 @@ import (
 )
 
 // manifestCodes are the codes checkManifestNotesAndHash emits.
-var manifestCodes = []string{"RM021", "RM022", "RM023", "RM024", "RM025", "RM030"}
+var manifestCodes = []string{"RM021", "RM022", "RM023", "RM024", "RM025", "RM030", "RM031"}
 
 // countCodes counts the diagnostics of res with one of the given codes.
 func countCodes(res *result.Result, codes ...string) map[string]int {
@@ -140,6 +140,27 @@ func TestManifest_EachCode(t *testing.T) {
 		{"added_by an @handle", func(rf *entity.RealmFile) {
 			rf.Notes[2].AddedBy = "@alice"
 		}, map[string]int{"RM030": 1}},
+		{"license in prose", func(rf *entity.RealmFile) {
+			rf.Realm.License = "All rights reserved"
+		}, map[string]int{"RM031": 1}},
+		{"license as an SPDX expression", func(rf *entity.RealmFile) {
+			rf.Realm.License = "MIT OR Apache-2.0"
+		}, map[string]int{"RM031": 1}},
+		{"LicenseRef- with a character outside the pattern", func(rf *entity.RealmFile) {
+			rf.Realm.License = "LicenseRef-acme_internal"
+		}, map[string]int{"RM031": 1}},
+		{"empty LicenseRef-", func(rf *entity.RealmFile) {
+			rf.Realm.License = "LicenseRef-"
+		}, map[string]int{"RM031": 1}},
+		{"LicenseRef- custom identifier", func(rf *entity.RealmFile) {
+			rf.Realm.License = "LicenseRef-Acme.Internal-1"
+		}, map[string]int{}},
+		{"SPDX identifier", func(rf *entity.RealmFile) {
+			rf.Realm.License = "Apache-2.0"
+		}, map[string]int{}},
+		{"a code Realm's license is checked too", func(rf *entity.RealmFile) {
+			rf.Realm.Kind, rf.Realm.Edition, rf.Realm.Attribution, rf.Realm.License = "", "", nil, "proprietary, see LICENSE"
+		}, map[string]int{"RM031": 1}},
 		{"ref on an unknown type is the schema's", func(rf *entity.RealmFile) {
 			rf.Notes[2].Type, rf.Notes[2].Ref = "other", "owasp.asvs:V1.1.1"
 		}, map[string]int{}},

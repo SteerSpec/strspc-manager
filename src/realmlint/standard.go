@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/SteerSpec/strspc-manager/src/entity"
 	"github.com/SteerSpec/strspc-manager/src/result"
@@ -24,6 +25,7 @@ var realmNoteIDRe = regexp.MustCompile(`^REALM/(\d{3})$`)
 // entity.CheckExclusionRef that entityops.AddRealmNote uses.
 func checkManifestNotesAndHash(rf *entity.RealmFile, data []byte, realmPath string, res *result.Result) {
 	checkStandardRealmFields(&rf.Realm, realmPath, res)
+	checkLicenseForm(&rf.Realm, realmPath, res)
 	checkRealmNoteIDs(rf.Notes, realmPath, res)
 	checkRealmNoteRefs(rf, realmPath, res)
 	checkRealmNoteAddedBy(rf.Notes, realmPath, res)
@@ -56,6 +58,39 @@ func checkStandardRealmFields(meta *entity.RealmMeta, realmPath string, res *res
 	if meta.Attribution == nil {
 		missing("attribution", "STDRLM-015")
 	}
+}
+
+var (
+	// spdxIDRe is the form of an SPDX license identifier: letters, digits,
+	// dots and hyphens (SPDX idstring), as in Apache-2.0.
+	spdxIDRe = regexp.MustCompile(`^[A-Za-z0-9.-]+$`)
+	// licenseRefRe is the custom identifier RLMMNFST-016 allows.
+	licenseRefRe = regexp.MustCompile(`^LicenseRef-[A-Za-z0-9.-]+$`)
+)
+
+// checkLicenseForm runs RM031: a declared license is an SPDX license
+// identifier or matches ^LicenseRef-[A-Za-z0-9.-]+$ (RLMMNFST-016), in a
+// Realm of any kind. Only the form is checked, not that the identifier is on
+// the SPDX License List. An absent license is left to RM021.
+func checkLicenseForm(meta *entity.RealmMeta, realmPath string, res *result.Result) {
+	v := meta.License
+	if v == "" {
+		return
+	}
+	ok := spdxIDRe.MatchString(v)
+	if strings.HasPrefix(v, "LicenseRef-") {
+		ok = licenseRefRe.MatchString(v)
+	}
+	if ok {
+		return
+	}
+	res.Add(result.Diagnostic{
+		Module:   module,
+		Code:     "RM031",
+		Severity: result.Error,
+		Message:  fmt.Sprintf("Realm %s declares license %q, which is neither an SPDX license identifier nor LicenseRef-<letters, digits, dots, hyphens> (RLMMNFST-016)", meta.ID, v),
+		Path:     realmPath,
+	})
 }
 
 // checkRealmNoteAddedBy runs RM030: the added_by of a Realm Note is a
