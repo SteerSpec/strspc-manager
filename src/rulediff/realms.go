@@ -34,6 +34,8 @@ const manifestName = "realm.json"
 //     NTE-009).
 //   - RD030: a rule of a Standard Realm came to supersede a rule that was live
 //     neither before the change nor after it (STDRLM-017).
+//   - RD034, as Info: the unchanged notes, Realm Notes and rule bodies of a
+//     Realm tree that cite a rule the change moved (gh #434).
 //
 // It doesn't compare entity files otherwise: Compare and CompareNew do. Both
 // directories must exist, so a wrong base fails instead of comparing with
@@ -129,6 +131,7 @@ func (c *realmComparison) run(baseDir, headDir string) {
 	for _, rel := range headFiles {
 		c.compareFile(rel)
 	}
+	c.compareCiters(headManifests, headFiles)
 }
 
 // resolveDir resolves a tree's root, links in the path naming it included, to

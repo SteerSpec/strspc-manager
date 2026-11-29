@@ -448,12 +448,7 @@ func (c *Checker) checkLine(line string, at site, res *result.Result) {
 			c.judge(realm, euid, num, at, res)
 		}
 	}
-	for _, m := range citationRe.FindAllStringSubmatchIndex(line, -1) {
-		if embedded(line, m[0], m[1]) {
-			continue
-		}
-		cite(qualifier(line, m), line[m[4]:m[5]], line[m[6]:m[7]])
-	}
+	storedCitations(line, cite)
 	for _, f := range c.forms {
 		for _, m := range f.re.FindAllStringSubmatchIndex(line, -1) {
 			euid := line[m[2*f.euidGroup]:m[2*f.euidGroup+1]]
@@ -462,6 +457,48 @@ func (c *Checker) checkLine(line string, at site, res *result.Result) {
 			}
 		}
 	}
+}
+
+// storedCitations calls cite for each rule identifier in the stored form on
+// line, whose URLs are already blanked, with its realm qualifier, EUID and
+// number. A match inside a longer hyphenated token is skipped.
+func storedCitations(line string, cite func(realm, euid, num string)) {
+	for _, m := range citationRe.FindAllStringSubmatchIndex(line, -1) {
+		if embedded(line, m[0], m[1]) {
+			continue
+		}
+		cite(qualifier(line, m), line[m[4]:m[5]], line[m[6]:m[7]])
+	}
+}
+
+// Citation is a rule identifier that a text cites in the stored form
+// <EUID>-<NNN>, optionally qualified by a realm.
+type Citation struct {
+	// Realm is the realm qualifier, as in dev.steerspec.core:RUL-004; empty
+	// for a bare identifier.
+	Realm string
+	// ID is the rule identifier, as in RUL-004.
+	ID string
+}
+
+// Citations returns the distinct citations in text, in the order they first
+// appear, as CheckText finds them in the stored form: outside URLs, and not
+// part of a longer hyphenated token. It resolves none of them, and it doesn't
+// read a Realm's rendered form or the ignore marker.
+func Citations(text string) []Citation {
+	var out []Citation
+	seen := make(map[Citation]bool)
+	for _, line := range strings.Split(text, "\n") {
+		line = urlRe.ReplaceAllStringFunc(line, func(u string) string { return strings.Repeat(" ", len(u)) })
+		storedCitations(line, func(realm, euid, num string) {
+			c := Citation{Realm: realm, ID: euid + "-" + num}
+			if !seen[c] {
+				seen[c] = true
+				out = append(out, c)
+			}
+		})
+	}
+	return out
 }
 
 // qualifier returns the realm prefix of a match, if it has one.

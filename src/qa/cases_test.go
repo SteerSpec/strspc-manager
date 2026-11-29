@@ -300,6 +300,18 @@ var goCases = []goCase{
 		},
 	},
 	{
+		name: "rule-diff lists an unchanged note citing a rule whose body changed",
+		want: []string{"RD034 info"},
+		run: func(t *testing.T) *result.Result {
+			const manifest = `{"realm":{"id":"dev.qa.r"}}`
+			const citer = `{"entity":{"id":"NTE"},"rules":[{"id":"NTE-001","state":"P","body":"x"}],"notes":[{"id":"NTE-001/01","rule_ref":"NTE-001","type":"rationale","content":"See RUL-001."}]}`
+			return compareRealms(t,
+				map[string]string{"realm.json": manifest, "NTE.json": citer, "RUL.json": `{"entity":{"id":"RUL"},"rules":[{"id":"RUL-001","state":"D","revision":0,"body":"Old."}]}`},
+				map[string]string{"realm.json": manifest, "NTE.json": citer, "RUL.json": `{"entity":{"id":"RUL"},"rules":[{"id":"RUL-001","state":"D","revision":1,"body":"New."}]}`})
+		},
+	},
+
+	{
 		name: "rule-lint reports a nil file",
 		want: []string{"RL000 error"},
 		run: func(*testing.T) *result.Result {
