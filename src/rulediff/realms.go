@@ -32,8 +32,9 @@ const manifestName = "realm.json"
 //     evaluated (STDRLM-011), so this is how evaluation would be switched off.
 //   - RD029, and RD011, RD013, RD014 and RD015: Realm Notes (NTE-035, NTE-008,
 //     NTE-009).
-//   - RD030: a rule of a Standard Realm came to supersede a rule that was live
-//     neither before the change nor after it (STDRLM-017).
+//   - RD030: a Draft rule of a Standard Realm came to supersede a rule that is
+//     not Published after the change, or a rule left Draft superseding one
+//     that was not Published before it (STDRLM-017).
 //   - RD034, as Info: the unchanged notes, Realm Notes and rule bodies of a
 //     Realm tree that cite a rule the change moved (gh #434).
 //
