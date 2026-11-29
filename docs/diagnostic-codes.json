@@ -21,9 +21,9 @@
     "code": "RD001",
     "module": "rule-diff",
     "severity": "Error",
-    "title": "Invalid Draft body or overrides edit",
-    "summary": "A Draft rule's body or `overrides` was edited without incrementing the revision, or together with a state change. An `override_ack` note names the revision it acknowledges (RUL-022), so the target can't change under it.",
-    "fix": "Change the body or `overrides` in its own change, apart from any state change, and raise the revision by exactly 1. `strspc rule update` does this for the body; the CLI sets `overrides` only on a new rule.",
+    "title": "Invalid Draft rule edit",
+    "summary": "A Draft rule's body, `overrides`, `supersedes`, `clause` or `profiles` was edited without incrementing the revision by exactly 1, however many of them changed, or its body or `overrides` together with a state change. An `override_ack` note names the revision it acknowledges (RUL-022), so the target can't change under it.",
+    "fix": "Edit the rule in its own change, apart from any state change, and raise the revision by exactly 1, once for the change. `strspc rule update` does this for the body; the CLI sets `overrides` only on a new rule.",
     "retired": false
   },
   {
@@ -228,9 +228,9 @@
     "code": "RD024",
     "module": "rule-diff",
     "severity": "Error",
-    "title": "Supersedes changed after Draft",
-    "summary": "`supersedes` was added, removed or retargeted on a rule that has left Draft.",
-    "fix": "Restore `supersedes`. To replace a different rule, add a new rule with `strspc rule supersede`.",
+    "title": "Supersedes changed on or after leaving Draft",
+    "summary": "`supersedes` was added, removed or retargeted on a rule that has left Draft or leaves it in the same change (RUL-007).",
+    "fix": "Restore `supersedes`. On a Draft rule, change it in its own change before the state change. To replace a different rule once it has left Draft, add a new rule with `strspc rule supersede`.",
     "retired": false
   },
   {

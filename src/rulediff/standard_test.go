@@ -129,12 +129,45 @@ func TestDiff_PromotionKeepsClauseAndProfiles(t *testing.T) {
 	assertNoCode(t, res, "RD027")
 }
 
-// The bump is allowed on a Draft edit of either, not required.
-func TestDiff_DraftClauseAndProfilesEditMayKeepRevision(t *testing.T) {
-	base := makeBase()
-	head := makeHead(base)
-	head.Rules[0].Clause, head.Rules[0].Profiles = "1.1", []string{"L1"}
-	if res := New().Diff(base, head); len(res.Diagnostics) != 0 {
-		t.Errorf("an edit of a Draft rule drew %v", res.Diagnostics)
+// Each edit of a Draft rule moves its revision by one, whichever of the five
+// fields it changes, and a change that edits several moves it by one.
+func TestDiff_DraftFieldEditMustMoveRevision(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		edit     func(*entity.Rule)
+		revision int
+		rd001    int
+	}{
+		{"body", func(r *entity.Rule) { r.Body = "Changed body" }, 0, 1},
+		{"overrides", func(r *entity.Rule) { r.Overrides = ptr("OTHER-001") }, 0, 1},
+		{"supersedes", func(r *entity.Rule) { r.Supersedes = ptr("TSTENT-002") }, 0, 1},
+		{"clause", func(r *entity.Rule) { r.Clause = "1.1" }, 0, 1},
+		{"profiles", func(r *entity.Rule) { r.Profiles = []string{"L1"} }, 0, 1},
+		{"clause and profiles", func(r *entity.Rule) { r.Clause, r.Profiles = "1.1", []string{"L1"} }, 0, 1},
+		{"body and overrides", func(r *entity.Rule) { r.Body, r.Overrides = "Changed body", ptr("OTHER-001") }, 0, 1},
+		{"body and clause, by one", func(r *entity.Rule) { r.Body, r.Clause = "Changed body", "1.1" }, 1, 0},
+		{"all five, by one", func(r *entity.Rule) {
+			r.Body, r.Overrides, r.Supersedes, r.Clause, r.Profiles = "Changed body", ptr("OTHER-001"), ptr("TSTENT-002"), "1.1", []string{"L1"}
+		}, 1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := makeBase()
+			head := makeHead(base)
+			tc.edit(&head.Rules[0])
+			head.Rules[0].Revision = tc.revision
+			res := New().Diff(base, head)
+			n := 0
+			for _, d := range res.Diagnostics {
+				if d.Code == "RD001" {
+					n++
+				}
+			}
+			if n != tc.rd001 {
+				t.Errorf("got %d RD001, want %d: %v", n, tc.rd001, res.Diagnostics)
+			}
+			if tc.rd001 == 0 && len(res.Diagnostics) != 0 {
+				t.Errorf("an edit of a Draft rule by one revision drew %v", res.Diagnostics)
+			}
+		})
 	}
 }
