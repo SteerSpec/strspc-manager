@@ -11,7 +11,6 @@ import (
 	"io/fs"
 	"maps"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -246,10 +245,10 @@ func CompareNew(head []byte, opts ...Option) *result.Result {
 // is an empty path or a dangling link for either.
 // Entity files are compared in the whole tree of the directories, outside
 // _schema directories, as the evaluator reads them, and matched by their path:
-// a file moved to another directory is deleted and new. Those of a Realm in
-// the directories that declares contributors in base, or whose parent does for
-// a sub-realm (CTRB-006), are checked against base's list for RD023; those of
-// other Realms against the WithContributors list.
+// a file moved to another directory is deleted and new. RD023 checks each
+// file against the contributors of its Realm, chosen from base as for that
+// Realm's Realm Notes, and against those of both when base and head put it in
+// Realms at different paths.
 // File I/O errors are reported as RD000 diagnostics and processing continues.
 func CompareDir(baseDir, headDir string, opts ...Option) *result.Result {
 	res := &result.Result{}
@@ -287,6 +286,22 @@ func CompareDir(baseDir, headDir string, opts ...Option) *result.Result {
 		})
 	}
 
+	// The Realms are compared first, for each file's contributors, and
+	// reported after the files.
+	var realms *realmComparison
+	var realmRes *result.Result
+	switch {
+	case baseDir == "":
+		realmRes = CompareRealms(baseDir, headDir, opts...)
+	case isAbsent(baseDir, os.Lstat):
+		realms = runRealms("", headDir, opts...) // Nothing to compare with.
+	default:
+		realms = runRealms(baseDir, headDir, opts...)
+	}
+	if realms != nil {
+		realmRes = realms.res
+	}
+
 	for _, name := range slices.Sorted(maps.Keys(headFiles)) {
 		headPath := headFiles[name]
 		headData, err := realmfs.ReadFile(headPath)
@@ -315,23 +330,17 @@ func CompareDir(baseDir, headDir string, opts ...Option) *result.Result {
 			if bytes.Equal(baseData, headData) {
 				continue
 			}
-			for _, d := range Compare(baseData, headData, fileOpts(baseDir, name, opts)...).Diagnostics {
+			for _, d := range Compare(baseData, headData, fileOpts(realms, name, opts)...).Diagnostics {
 				res.Add(d)
 			}
 		} else {
-			for _, d := range CompareNew(headData, fileOpts(baseDir, name, opts)...).Diagnostics {
+			for _, d := range CompareNew(headData, fileOpts(realms, name, opts)...).Diagnostics {
 				res.Add(d)
 			}
 		}
 	}
 
-	realms := CompareRealms
-	if isAbsent(baseDir, os.Lstat) {
-		realms = func(_, head string, opts ...Option) *result.Result {
-			return compareRealms("", head, opts...) // Nothing to compare with.
-		}
-	}
-	for _, d := range realms(baseDir, headDir, opts...).Diagnostics {
+	for _, d := range realmRes.Diagnostics {
 		res.Add(d)
 	}
 
@@ -353,29 +362,13 @@ func CompareDir(baseDir, headDir string, opts ...Option) *result.Result {
 	return res
 }
 
-// fileOpts returns opts for the entity file at the slash path rel: with the
-// contributors of the nearest Realm at or above it, up to baseDir itself, when
-// base declares any for it (entity.RealmContributors). The list is base's, as for
-// Realm Notes (CompareRealms), so a change can't list its own author. A Realm
-// base doesn't hold, or a manifest that can't be read, keeps opts: CompareRealms
-// reports the latter.
-func fileOpts(baseDir, rel string, opts []Option) []Option {
-	if baseDir == "" {
+// fileOpts returns opts for the entity file at the slash path rel, with the
+// contributors c gives for it, or opts when there is no comparison.
+func fileOpts(c *realmComparison, rel string, opts []Option) []Option {
+	if c == nil {
 		return opts
 	}
-	for dir := path.Dir(rel); ; dir = path.Dir(dir) {
-		full := filepath.Join(baseDir, filepath.FromSlash(dir))
-		if _, err := os.Lstat(filepath.Join(full, "realm.json")); err == nil {
-			list, err := entity.RealmContributors(full)
-			if err != nil || len(list) == 0 {
-				return opts
-			}
-			return append(slices.Clip(opts), WithContributors(list))
-		}
-		if dir == "." {
-			return opts
-		}
-	}
+	return append(slices.Clip(opts), WithContributors(c.fileContributors(rel)))
 }
 
 // baseLinkMessage explains RD000 for a link in base at path.

@@ -186,3 +186,34 @@ func TestCompareDir_RootRealmContributors(t *testing.T) {
 		})
 	}
 }
+
+// A Realm the change adds is no Realm of base, so the list of the base Realm
+// above it doesn't apply, unless its ID makes it that Realm's sub-realm
+// (CTRB-006), as for Realm Notes. A file a change moves into another Realm
+// must have its author listed for both.
+func TestCompareDir_ContributorsOfAddedOrChangedRealms(t *testing.T) {
+	base := makeBase()
+	head := makeHead(base)
+	head.Rules = append(head.Rules, entity.Rule{ID: "TSTENT-004", State: "D", Body: "New rule", AddedBy: "github:own", AddedAt: "2026-03-24"})
+	given := WithContributors([]entity.Contributor{{ID: "github:given"}})
+	root := `{"realm":{"id":"a.b","contributors":[{"id":"github:own"}]}}`
+	for _, tc := range []struct {
+		name       string
+		base, head tree
+		want       bool
+	}{
+		{"added Realm", tree{"realm.json": root, "app/TSTENT.json": entityJSON(t, base)},
+			tree{"realm.json": root, "app/realm.json": `{"realm":{"id":"x.y"}}`, "app/TSTENT.json": entityJSON(t, head)}, true},
+		{"added sub-realm", tree{"realm.json": root, "app/TSTENT.json": entityJSON(t, base)},
+			tree{"realm.json": root, "app/realm.json": codeChild, "app/TSTENT.json": entityJSON(t, head)}, false},
+		{"manifest removed", tree{"realm.json": root, "app/realm.json": `{"realm":{"id":"x.y","contributors":[{"id":"github:given"}]}}`, "app/TSTENT.json": entityJSON(t, base)},
+			tree{"realm.json": root, "app/TSTENT.json": entityJSON(t, head)}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res := CompareDir(tc.base.write(t), tc.head.write(t), given)
+			if got := countCode(res, "RD023") > 0; got != tc.want {
+				t.Errorf("RD023 = %v, want %v: %v", got, tc.want, res.Diagnostics)
+			}
+		})
+	}
+}
