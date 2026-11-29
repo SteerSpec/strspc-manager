@@ -16,16 +16,24 @@ import (
 // and the sub-realms it lists, or the files below no manifest.
 type realmTree struct {
 	realmIDs map[string]bool // the IDs a citation may qualify with
+	depIDs   map[string]bool // the realm IDs its manifests depend on
 	files    []string        // entity files, in walk order
 	notes    []string        // manifests, in walk order, for Realm Notes
 }
 
 // resolves reports whether cit can name a rule of the tree: bare, qualified
-// with one of its Realms, or with a qualifier that has no dot and names none
-// of them, which is a label in prose, such as see:RUL-004, as rule-refs reads
-// it.
+// with one of its Realms, or with a qualifier that has no dot and names
+// neither one of them nor a dependency, which is a label in prose, such as
+// see:RUL-004, as rule-refs reads it. A realm ID may have one component, such
+// as core.
 func (tr *realmTree) resolves(cit rulerefs.Citation) bool {
-	return cit.Realm == "" || tr.realmIDs[cit.Realm] || !strings.Contains(cit.Realm, ".")
+	switch {
+	case cit.Realm == "" || tr.realmIDs[cit.Realm]:
+		return true
+	case tr.depIDs[cit.Realm]:
+		return false
+	}
+	return !strings.Contains(cit.Realm, ".")
 }
 
 // citedRules is what one side of a tree holds, by rule and note ID.
@@ -180,7 +188,7 @@ func (c *realmComparison) realmTrees(manifests, files []string) []*realmTree {
 	get := func(key string) *realmTree {
 		tr, ok := trees[key]
 		if !ok {
-			tr = &realmTree{realmIDs: map[string]bool{}}
+			tr = &realmTree{realmIDs: map[string]bool{}, depIDs: map[string]bool{}}
 			trees[key] = tr
 			order = append(order, key)
 		}
@@ -197,6 +205,9 @@ func (c *realmComparison) realmTrees(manifests, files []string) []*realmTree {
 		tr.notes = append(tr.notes, rel)
 		if rf.Realm.ID != "" {
 			tr.realmIDs[rf.Realm.ID] = true
+		}
+		for _, d := range rf.Dependencies {
+			tr.depIDs[d.RealmID] = true
 		}
 	}
 	for _, rel := range files {

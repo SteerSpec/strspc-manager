@@ -154,6 +154,15 @@ func TestCompareRealms_CitersOfChangedRule(t *testing.T) {
 			wantMessages: []string{"note NTE-001/01 cites RUL-001, which RUL-002 supersedes: check that it still reads right"},
 		},
 		{
+			name: "a dotless qualifier naming a dependency is left out",
+			base: func(t *testing.T) tree {
+				return tree{"realm.json": `{"realm":{"id":"a.b"},"dependencies":[{"realm_id":"core","version":"1.0.0","source":"../core"}]}`, "RUL.json": baseRUL(t), "NTE.json": citer(t, "As core:RUL-001 says.", "No citation.")}
+			},
+			head: func(t *testing.T) tree {
+				return tree{"realm.json": `{"realm":{"id":"a.b"},"dependencies":[{"realm_id":"core","version":"1.0.0","source":"../core"}]}`, "RUL.json": citeFile(t, "RUL", []entity.Rule{citeRule(cited, "D", 1, "New.")}), "NTE.json": citer(t, "As core:RUL-001 says.", "No citation.")}
+			},
+		},
+		{
 			name: "a sub-entity's citer, in a tree with no manifest",
 			base: func(t *testing.T) tree {
 				return tree{"RUL.json": baseRUL(t), "NTE.json": `{"entity":{"id":"NTE"},"rules":[],"sub_entities":[` + citer(t, "As RUL-001 says.", "No citation.") + `]}`}
