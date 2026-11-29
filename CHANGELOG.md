@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.64.0](https://github.com/SteerSpec/strspc-manager/compare/v1.63.0...v1.64.0) (2026-11-29)
+
+
+### Features
+
+* **entityops:** promote in a Standard Realm with PromoteRuleWith (STDRLM-010, STDRLM-013) ([#438](https://github.com/SteerSpec/strspc-manager/issues/438)) ([0342a84](https://github.com/SteerSpec/strspc-manager/commit/0342a84438b2dc18ca3530d7fcf74e22a7b2408c))
+* **realmlint:** check a Realm's license form and cite RLMMNFST-015 to 017 (RM031) ([#442](https://github.com/SteerSpec/strspc-manager/issues/442)) ([3ceeceb](https://github.com/SteerSpec/strspc-manager/commit/3ceeceb2ecf80c77641e9793c793faf1a4272021))
+* **rulediff:** a Draft fix in a Standard Realm supersedes only a Published rule (STDRLM-017) ([#439](https://github.com/SteerSpec/strspc-manager/issues/439)) ([a250c15](https://github.com/SteerSpec/strspc-manager/commit/a250c15d121662b1549477cbaab638d771763000))
+* **rulelint:** report a Published rule whose body cites a Draft rule of its Realm tree (RULST-013) ([#440](https://github.com/SteerSpec/strspc-manager/issues/440)) ([d2f5639](https://github.com/SteerSpec/strspc-manager/commit/d2f563950d3f92125e988928289f782dd30a5a62))
+
 ## [1.63.0](https://github.com/SteerSpec/strspc-manager/compare/v1.62.0...v1.63.0) (2026-11-29)
 
 
