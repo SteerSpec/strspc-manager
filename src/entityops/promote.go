@@ -9,8 +9,31 @@ import (
 
 // PromoteRule advances a rule: D→P or P→I. A rule that declares `overrides`
 // enters Published only with an `override_ack` note acknowledging its current
-// revision (RUL-022).
+// revision (RUL-022). It doesn't know the Realm: use PromoteRuleWith for a
+// Standard Realm's rule.
 func PromoteRule(f *entity.File, ruleID string) error {
+	return promote(f, ruleID, false)
+}
+
+// PromoteOptions holds the Realm a rule is promoted in.
+type PromoteOptions struct {
+	// Realm is the manifest of the Realm holding the entity, as for
+	// SupersedeOptions.Realm. Only its kind is read.
+	Realm *entity.RealmMeta
+}
+
+// PromoteRuleWith is PromoteRule knowing the Realm. In a Standard Realm, a
+// rule doesn't enter Implemented (STDRLM-010), as its rules aren't evaluated
+// against code, and a rule that supersedes another enters Published only with
+// the rule it supersedes entering Terminated in the same change (STDRLM-013):
+// a Published or Retired one is terminated, and an Implemented one, which
+// can't go to Terminated, refuses the promotion. Elsewhere it is PromoteRule.
+func PromoteRuleWith(f *entity.File, ruleID string, opts PromoteOptions) error {
+	return promote(f, ruleID, opts.Realm != nil && opts.Realm.Kind == entity.KindStandard)
+}
+
+// promote is PromoteRule, with the Standard Realm checks when standard is set.
+func promote(f *entity.File, ruleID string, standard bool) error {
 	r, err := findRule(f, ruleID)
 	if err != nil {
 		return err
@@ -35,6 +58,25 @@ func PromoteRule(f *entity.File, ruleID string) error {
 			ruleID, *r.Overrides, r.Revision)
 	}
 
+	var superseded *entity.Rule // terminated in the same change (STDRLM-013)
+	if standard {
+		if target == entity.StateImplemented {
+			return fmt.Errorf("rule %q is a Standard Realm's: it stays Published, as a Rule of a Standard Realm MUST NOT enter Implemented (STDRLM-010)", ruleID)
+		}
+		if r.Supersedes != nil && *r.Supersedes != "" {
+			if superseded, err = findRule(f, *r.Supersedes); err != nil {
+				return fmt.Errorf("rule %q supersedes %w", ruleID, err)
+			}
+			switch superseded.State {
+			case entity.StatePublished, entity.StateRetired:
+			case entity.StateTerminated:
+				superseded = nil // Already where STDRLM-013 puts it.
+			default:
+				return fmt.Errorf("rule %q supersedes %q, which is in state %q and can't enter Terminated in the same change, as a Standard Realm's fix needs when it enters Published (STDRLM-013)", ruleID, superseded.ID, superseded.State)
+			}
+		}
+	}
+
 	// Compute the new version first, so that a version that does not parse
 	// fails before anything is edited.
 	v, err := BumpMinor(f.RuleSet.Version)
@@ -43,6 +85,9 @@ func PromoteRule(f *entity.File, ruleID string) error {
 	}
 
 	r.State = target
+	if superseded != nil {
+		superseded.State = entity.StateTerminated
+	}
 	f.RuleSet.Version = v
 	if err := UpdateMeta(f); err != nil {
 		return fmt.Errorf("updating metadata: %w", err)
