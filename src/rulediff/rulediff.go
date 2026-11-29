@@ -247,9 +247,9 @@ func CompareNew(head []byte, opts ...Option) *result.Result {
 // Entity files are compared in the whole tree of the directories, outside
 // _schema directories, as the evaluator reads them, and matched by their path:
 // a file moved to another directory is deleted and new. Those of a Realm below
-// headDir that declares contributors, or whose parent does for a sub-realm
-// (CTRB-006), are checked against its list for RD023; those of other Realms
-// against the WithContributors list.
+// the directories that declares contributors in base, or whose parent does for
+// a sub-realm (CTRB-006), are checked against base's list for RD023; those of
+// other Realms against the WithContributors list.
 // File I/O errors are reported as RD000 diagnostics and processing continues.
 func CompareDir(baseDir, headDir string, opts ...Option) *result.Result {
 	res := &result.Result{}
@@ -315,11 +315,11 @@ func CompareDir(baseDir, headDir string, opts ...Option) *result.Result {
 			if bytes.Equal(baseData, headData) {
 				continue
 			}
-			for _, d := range Compare(baseData, headData, fileOpts(headDir, name, opts)...).Diagnostics {
+			for _, d := range Compare(baseData, headData, fileOpts(baseDir, name, opts)...).Diagnostics {
 				res.Add(d)
 			}
 		} else {
-			for _, d := range CompareNew(headData, fileOpts(headDir, name, opts)...).Diagnostics {
+			for _, d := range CompareNew(headData, fileOpts(baseDir, name, opts)...).Diagnostics {
 				res.Add(d)
 			}
 		}
@@ -353,13 +353,18 @@ func CompareDir(baseDir, headDir string, opts ...Option) *result.Result {
 	return res
 }
 
-// fileOpts returns opts for the entity file at the slash path rel below
-// headDir: with the contributors of the nearest Realm at or above it below
-// headDir, when that Realm has any (entity.RealmContributors). A manifest that
-// can't be read keeps opts: CompareRealms reports it.
-func fileOpts(headDir, rel string, opts []Option) []Option {
+// fileOpts returns opts for the entity file at the slash path rel: with the
+// contributors of the nearest Realm at or above it below baseDir, when base
+// declares any for it (entity.RealmContributors). The list is base's, as for
+// Realm Notes (CompareRealms), so a change can't list its own author. A Realm
+// base doesn't hold, or a manifest that can't be read, keeps opts: CompareRealms
+// reports the latter.
+func fileOpts(baseDir, rel string, opts []Option) []Option {
+	if baseDir == "" {
+		return opts
+	}
 	for dir := path.Dir(rel); dir != "."; dir = path.Dir(dir) {
-		full := filepath.Join(headDir, filepath.FromSlash(dir))
+		full := filepath.Join(baseDir, filepath.FromSlash(dir))
 		if _, err := os.Lstat(filepath.Join(full, "realm.json")); err != nil {
 			continue
 		}

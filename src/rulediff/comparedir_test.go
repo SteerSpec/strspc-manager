@@ -102,6 +102,29 @@ func TestCompareDir_NestedLinkIsOneRD000(t *testing.T) {
 	}
 }
 
+// The list is base's: a change can't list its own author to pass RD023, as
+// for Realm Notes.
+func TestCompareDir_ContributorsComeFromBase(t *testing.T) {
+	base := makeBase()
+	head := makeHead(base)
+	head.Rules = append(head.Rules, entity.Rule{ID: "TSTENT-009", State: "D", Body: "New rule", AddedBy: "github:intruder", AddedAt: "2026-03-24"})
+	given := WithContributors([]entity.Contributor{{ID: "github:given"}})
+	b := tree{"realm.json": codeRealm, "app/realm.json": `{"realm":{"id":"x.y","contributors":[{"id":"github:own"}]}}`, "app/TSTENT.json": entityJSON(t, base)}
+	for name, manifest := range map[string]string{
+		"author added":   `{"realm":{"id":"x.y","contributors":[{"id":"github:own"},{"id":"github:intruder"}]}}`,
+		"list removed":   `{"realm":{"id":"x.y"}}`,
+		"manifest moved": "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := tree{"realm.json": codeRealm, "app/TSTENT.json": entityJSON(t, head)}
+			if manifest != "" {
+				h["app/realm.json"] = manifest
+			}
+			assertHasCode(t, CompareDir(b.write(t), h.write(t), given), "RD023")
+		})
+	}
+}
+
 // RD023 checks a nested Realm's new rules against its own contributors, or
 // its parent's for a sub-realm (CTRB-006), and the WithContributors list for a
 // Realm that declares none.
