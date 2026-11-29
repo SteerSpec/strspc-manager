@@ -217,3 +217,27 @@ func TestCompareDir_ContributorsOfAddedOrChangedRealms(t *testing.T) {
 		})
 	}
 }
+
+// A manifest that can't be parsed doesn't turn RD023 off, and with no Realm
+// above the file in base, the ID a head manifest sets doesn't choose the list
+// alone: the caller's applies too.
+func TestCompareDir_ContributorsFailClosed(t *testing.T) {
+	base := makeBase()
+	head := makeHead(base)
+	head.Rules = append(head.Rules, entity.Rule{ID: "TSTENT-004", State: "D", Body: "New rule", AddedBy: "github:own", AddedAt: "2026-03-24"})
+	given := WithContributors([]entity.Contributor{{ID: "github:given"}})
+	other := `{"realm":{"id":"o.p","contributors":[{"id":"github:own"}]}}`
+	for _, tc := range []struct {
+		name       string
+		base, head tree
+	}{
+		{"broken head manifest", tree{"app/TSTENT.json": entityJSON(t, base)},
+			tree{"app/realm.json": `{`, "app/TSTENT.json": entityJSON(t, head)}},
+		{"head names another base Realm", tree{"other/realm.json": other, "app/TSTENT.json": entityJSON(t, base)},
+			tree{"other/realm.json": other, "app/realm.json": `{"realm":{"id":"o.p"}}`, "app/TSTENT.json": entityJSON(t, head)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assertHasCode(t, CompareDir(tc.base.write(t), tc.head.write(t), given), "RD023")
+		})
+	}
+}
