@@ -62,14 +62,16 @@ func (c *realmComparison) compareCiters(manifests, files []string) {
 			continue
 		}
 		report := func(citer, text, self, p string) {
+			reported := map[string]bool{} // bare and qualified forms of one rule
 			for _, cit := range rulerefs.Citations(text) {
-				if !tr.resolves(cit) {
+				if !tr.resolves(cit) || reported[cit.ID] {
 					continue
 				}
 				why, ok := moved[cit.ID]
 				if !ok || cit.ID == self {
 					continue
 				}
+				reported[cit.ID] = true
 				c.res.Add(result.Diagnostic{
 					Module:   module,
 					Code:     "RD034",

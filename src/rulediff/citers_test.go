@@ -117,14 +117,14 @@ func TestCompareRealms_CitersOfChangedRule(t *testing.T) {
 			base: func(t *testing.T) tree {
 				return tree{
 					"realm.json": codeParent, "RUL.json": baseRUL(t),
-					childManifest: codeChild, "app/NTE.json": citer(t, "As a.b:RUL-001 says.", "See dev.other:RUL-001."),
+					childManifest: codeChild, "app/NTE.json": citer(t, "As a.b:RUL-001 says, and RUL-001 too.", "See dev.other:RUL-001."),
 					"other/realm.json": `{"realm":{"id":"x.y"}}`, "other/NTE.json": plainCiter(t),
 				}
 			},
 			head: func(t *testing.T) tree {
 				return tree{
 					"realm.json": codeParent, "RUL.json": citeFile(t, "RUL", []entity.Rule{citeRule(cited, "D", 1, "New.")}),
-					childManifest: codeChild, "app/NTE.json": citer(t, "As a.b:RUL-001 says.", "See dev.other:RUL-001."),
+					childManifest: codeChild, "app/NTE.json": citer(t, "As a.b:RUL-001 says, and RUL-001 too.", "See dev.other:RUL-001."),
 					"other/realm.json": `{"realm":{"id":"x.y"}}`, "other/NTE.json": plainCiter(t),
 				}
 			},
