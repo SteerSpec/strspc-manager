@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.63.0](https://github.com/SteerSpec/strspc-manager/compare/v1.62.0...v1.63.0) (2026-11-29)
+
+
+### Features
+
+* **rulediff:** list unchanged notes and rule bodies that cite a changed rule (RD034) ([#435](https://github.com/SteerSpec/strspc-manager/issues/435)) ([95af31b](https://github.com/SteerSpec/strspc-manager/commit/95af31bdc4164ea1afffec21b576e19f6019f3c8))
+
 ## [1.62.0](https://github.com/SteerSpec/strspc-manager/compare/v1.61.0...v1.62.0) (2026-11-28)
 
 
