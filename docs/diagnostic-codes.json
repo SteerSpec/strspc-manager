@@ -282,9 +282,9 @@
     "code": "RD030",
     "module": "rule-diff",
     "severity": "Error",
-    "title": "Supersedes a rule that was not live",
-    "summary": "A rule of a Standard Realm came to supersede a rule, or left Draft superseding one, that was live neither before the change nor after it (STDRLM-017).",
-    "fix": "Supersede the live rule of the clause instead, or abandon the fix.",
+    "title": "Supersedes a rule that was not Published",
+    "summary": "A Draft rule of a Standard Realm came to supersede a rule that is not Published after the change, or a rule left Draft superseding one that was not Published before it (STDRLM-017).",
+    "fix": "Supersede the Published rule of the clause instead, or abandon the fix.",
     "retired": false
   },
   {
@@ -822,9 +822,9 @@
     "code": "RL040",
     "module": "rule-lint",
     "severity": "Error",
-    "title": "Fix supersedes a rule that is not live",
-    "summary": "A rule of a Standard Realm that is not Abandoned supersedes an Abandoned rule, or is Draft and supersedes a rule that is not live (STDRLM-017). Whether the target was live when a fix that is now past Draft was drafted is not checked here.",
-    "fix": "Supersede the live rule that transcribes the clause, not a Draft fix or an Abandoned, Retired or Terminated rule.",
+    "title": "Draft fix supersedes a rule that is not Published",
+    "summary": "A Draft rule of a Standard Realm supersedes a rule that is not Published (STDRLM-017). Whether the target was Published when a fix that is now past Draft left Draft is not checked here.",
+    "fix": "Supersede the Published rule that transcribes the clause, not a Draft, Implemented, Retired, Terminated or Abandoned rule.",
     "retired": false
   },
   {

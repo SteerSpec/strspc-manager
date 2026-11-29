@@ -26,9 +26,9 @@ type PromoteOptions struct {
 // rule doesn't enter Implemented (STDRLM-010), as its rules aren't evaluated
 // against code, and a rule that supersedes another enters Published only with
 // the rule it supersedes entering Terminated in the same change (STDRLM-013).
-// That rule must be Published (STDRLM-017): rule-diff's RD030 refuses a fix of
-// a rule that is live neither before the change nor after it, so any other
-// state refuses the promotion. Elsewhere it is PromoteRule.
+// That rule must be Published (STDRLM-017), as rule-diff's RD030 requires of
+// a fix that leaves Draft, so any other state refuses the promotion. Elsewhere
+// it is PromoteRule.
 func PromoteRuleWith(f *entity.File, ruleID string, opts PromoteOptions) error {
 	return promote(f, ruleID, opts.Realm != nil && opts.Realm.Kind == entity.KindStandard)
 }
