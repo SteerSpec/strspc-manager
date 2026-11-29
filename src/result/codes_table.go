@@ -309,7 +309,7 @@ var codeTable = []CodeInfo{
 		Severity: "Error",
 		Title:    "Implemented standard rule",
 		Summary:  "A rule of a Standard Realm is Implemented (STDRLM-010).",
-		Fix:      "Leave a Standard Realm's rules Published: they transcribe a standard and are never enforced on code. A project implements a standard with its own rules, mapped by `standard` notes.",
+		Fix:      "Leave a Standard Realm's rules Published: they transcribe a standard and are never enforced on code. A project implements a standard with its own rules, mapped by `standard` notes. `entityops.PromoteRuleWith`, given the Standard Realm, refuses the move.",
 	},
 	{
 		Code:     "RL038",
@@ -341,7 +341,7 @@ var codeTable = []CodeInfo{
 		Severity: "Error",
 		Title:    "Superseded standard rule not Terminated",
 		Summary:  "A rule of a Standard Realm that supersedes another is past Draft and not Abandoned, while the rule it supersedes is not Terminated (STDRLM-013).",
-		Fix:      "Move the superseded rule to Terminated in the change that publishes the fix.",
+		Fix:      "Move the superseded rule to Terminated in the change that publishes the fix: `entityops.PromoteRuleWith`, given the Standard Realm, does both.",
 	},
 	{
 		Code:     "RL042",

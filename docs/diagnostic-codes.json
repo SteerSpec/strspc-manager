@@ -797,7 +797,7 @@
     "severity": "Error",
     "title": "Implemented standard rule",
     "summary": "A rule of a Standard Realm is Implemented (STDRLM-010).",
-    "fix": "Leave a Standard Realm's rules Published: they transcribe a standard and are never enforced on code. A project implements a standard with its own rules, mapped by `standard` notes.",
+    "fix": "Leave a Standard Realm's rules Published: they transcribe a standard and are never enforced on code. A project implements a standard with its own rules, mapped by `standard` notes. `entityops.PromoteRuleWith`, given the Standard Realm, refuses the move.",
     "retired": false
   },
   {
@@ -833,7 +833,7 @@
     "severity": "Error",
     "title": "Superseded standard rule not Terminated",
     "summary": "A rule of a Standard Realm that supersedes another is past Draft and not Abandoned, while the rule it supersedes is not Terminated (STDRLM-013).",
-    "fix": "Move the superseded rule to Terminated in the change that publishes the fix.",
+    "fix": "Move the superseded rule to Terminated in the change that publishes the fix: `entityops.PromoteRuleWith`, given the Standard Realm, does both.",
     "retired": false
   },
   {

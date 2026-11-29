@@ -2,6 +2,8 @@ package entityops
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -61,19 +63,21 @@ func TestPromoteRuleWith(t *testing.T) {
 			wantState: map[string]string{"V01S01-001": entity.StateTerminated, "V01S01-002": entity.StatePublished},
 		},
 		{
-			name: "Standard Realm: a Retired superseded rule is terminated",
+			name: "Standard Realm: a fix of a Retired rule is refused, and nothing changes",
 			file: func(t *testing.T) *entity.File { return fixed(t, entity.StateRetired) }, rule: "V01S01-002", realm: asvs(),
-			wantState: map[string]string{"V01S01-001": entity.StateTerminated, "V01S01-002": entity.StatePublished},
+			wantErr:   "STDRLM-017",
+			wantState: map[string]string{"V01S01-001": entity.StateRetired, "V01S01-002": entity.StateDraft},
 		},
 		{
-			name: "Standard Realm: a Terminated superseded rule stays so",
+			name: "Standard Realm: a fix of a Terminated rule is refused, and nothing changes",
 			file: func(t *testing.T) *entity.File { return fixed(t, entity.StateTerminated) }, rule: "V01S01-002", realm: asvs(),
-			wantState: map[string]string{"V01S01-001": entity.StateTerminated, "V01S01-002": entity.StatePublished},
+			wantErr:   "STDRLM-017",
+			wantState: map[string]string{"V01S01-001": entity.StateTerminated, "V01S01-002": entity.StateDraft},
 		},
 		{
-			name: "Standard Realm: an Implemented superseded rule can't enter Terminated, so nothing changes",
+			name: "Standard Realm: a fix of a Implemented rule is refused, and nothing changes",
 			file: func(t *testing.T) *entity.File { return fixed(t, entity.StateImplemented) }, rule: "V01S01-002", realm: asvs(),
-			wantErr:   "STDRLM-013",
+			wantErr:   "STDRLM-017",
 			wantState: map[string]string{"V01S01-001": entity.StateImplemented, "V01S01-002": entity.StateDraft},
 		},
 		{
@@ -85,6 +89,8 @@ func TestPromoteRuleWith(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			f := tc.file(t)
+			base := cloneFile(t, f)
+			base.RuleSet.Timestamp = "2000-01-01T00:00:00Z" // RD009 wants it to move
 			version := f.RuleSet.Version
 			err := PromoteRuleWith(f, tc.rule, PromoteOptions{Realm: tc.realm})
 			switch {
@@ -105,32 +111,10 @@ func TestPromoteRuleWith(t *testing.T) {
 			if bumped := f.RuleSet.Version != version; bumped != (err == nil) {
 				t.Errorf("version %s to %s, with error %v: a promotion bumps it once, a refusal leaves it", version, f.RuleSet.Version, err)
 			}
+			if err == nil {
+				checkChangePasses(t, base, f, tc.realm)
+			}
 		})
-	}
-}
-
-// The change PromoteRuleWith makes in a Standard Realm passes rule-diff, and
-// leaves no RL041 or RL037 for rule-lint: the fix enters Published with its
-// target Terminated (STDRLM-013, RULST-012).
-func TestPromoteRuleWith_ChangePasses(t *testing.T) {
-	f := publishedWith(t)
-	if _, err := SupersedeRuleWith(f, "V01S01-001", "The system MUST encode all output.", "github:alice", SupersedeOptions{Realm: asvs()}); err != nil {
-		t.Fatal(err)
-	}
-	base := cloneFile(t, f)
-	base.RuleSet.Timestamp = "2000-01-01T00:00:00Z" // RD009 wants it to move
-	if err := PromoteRuleWith(f, "V01S01-002", PromoteOptions{Realm: asvs()}); err != nil {
-		t.Fatal(err)
-	}
-	for _, d := range rulediff.New().Diff(base, f).Diagnostics {
-		if d.Severity == result.Error {
-			t.Errorf("rule-diff: %v", d)
-		}
-	}
-	for _, d := range rulelint.New(rulelint.WithRealmKind(entity.KindStandard)).LintFile(f).Diagnostics {
-		if d.Code == "RL041" || d.Code == "RL037" {
-			t.Errorf("rule-lint: %v", d)
-		}
 	}
 }
 
@@ -146,4 +130,44 @@ func cloneFile(t *testing.T, f *entity.File) *entity.File {
 		t.Fatal(err)
 	}
 	return &out
+}
+
+// checkChangePasses fails t when rule-diff, on the file and on the whole Realm
+// tree, reports an Error for the change from base to head, or rule-lint
+// reports RL037 or RL041 (STDRLM-010, STDRLM-013) on head.
+func checkChangePasses(t *testing.T, base, head *entity.File, realm *entity.RealmMeta) {
+	t.Helper()
+	diags := rulediff.New().Diff(base, head).Diagnostics
+	manifest := `{"realm":{"id":"dev.test.code"}}`
+	kind := ""
+	if realm != nil && realm.Kind == entity.KindStandard {
+		manifest, kind = `{"realm":{"id":"org.owasp.asvs","kind":"standard"}}`, entity.KindStandard
+	}
+	diags = append(diags, rulediff.CompareRealms(writeTree(t, manifest, base), writeTree(t, manifest, head)).Diagnostics...)
+	for _, d := range diags {
+		if d.Severity == result.Error {
+			t.Errorf("rule-diff: %v", d)
+		}
+	}
+	for _, d := range rulelint.New(rulelint.WithRealmKind(kind)).LintFile(head).Diagnostics {
+		if d.Code == "RL037" || d.Code == "RL041" {
+			t.Errorf("rule-lint: %v", d)
+		}
+	}
+}
+
+// writeTree writes a Realm tree holding manifest and f, and returns its root.
+func writeTree(t *testing.T, manifest string, f *entity.File) string {
+	t.Helper()
+	dir := t.TempDir()
+	data, err := json.Marshal(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string][]byte{"realm.json": []byte(manifest), f.Entity.ID + ".json": data} {
+		if err := os.WriteFile(filepath.Join(dir, name), content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
 }

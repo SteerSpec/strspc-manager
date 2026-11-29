@@ -25,9 +25,10 @@ type PromoteOptions struct {
 // PromoteRuleWith is PromoteRule knowing the Realm. In a Standard Realm, a
 // rule doesn't enter Implemented (STDRLM-010), as its rules aren't evaluated
 // against code, and a rule that supersedes another enters Published only with
-// the rule it supersedes entering Terminated in the same change (STDRLM-013):
-// a Published or Retired one is terminated, and an Implemented one, which
-// can't go to Terminated, refuses the promotion. Elsewhere it is PromoteRule.
+// the rule it supersedes entering Terminated in the same change (STDRLM-013).
+// That rule must be Published (STDRLM-017): rule-diff's RD030 refuses a fix of
+// a rule that is live neither before the change nor after it, so any other
+// state refuses the promotion. Elsewhere it is PromoteRule.
 func PromoteRuleWith(f *entity.File, ruleID string, opts PromoteOptions) error {
 	return promote(f, ruleID, opts.Realm != nil && opts.Realm.Kind == entity.KindStandard)
 }
@@ -67,12 +68,8 @@ func promote(f *entity.File, ruleID string, standard bool) error {
 			if superseded, err = findRule(f, *r.Supersedes); err != nil {
 				return fmt.Errorf("rule %q supersedes %w", ruleID, err)
 			}
-			switch superseded.State {
-			case entity.StatePublished, entity.StateRetired:
-			case entity.StateTerminated:
-				superseded = nil // Already where STDRLM-013 puts it.
-			default:
-				return fmt.Errorf("rule %q supersedes %q, which is in state %q and can't enter Terminated in the same change, as a Standard Realm's fix needs when it enters Published (STDRLM-013)", ruleID, superseded.ID, superseded.State)
+			if superseded.State != entity.StatePublished {
+				return fmt.Errorf("rule %q supersedes %q, which is in state %q: a Standard Realm's fix supersedes only a Published rule (STDRLM-017), which enters Terminated when the fix enters Published (STDRLM-013)", ruleID, superseded.ID, superseded.State)
 			}
 		}
 	}
