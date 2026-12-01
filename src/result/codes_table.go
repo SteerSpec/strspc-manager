@@ -396,7 +396,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-diff",
 		Severity: "Error",
 		Title:    "Invalid Draft rule edit",
-		Summary:  "A Draft rule's body, `overrides`, `supersedes`, `clause` or `profiles` was edited without incrementing the revision by exactly 1, however many of them changed, or its body or `overrides` together with a state change. An `override_ack` note names the revision it acknowledges (RUL-022), so the target can't change under it.",
+		Summary:  "A Draft rule's body, `overrides`, `supersedes`, `clause` or `profiles` was edited without incrementing the revision by exactly 1, however many of them changed (RUL-027), or its body or `overrides` changed in the change in which it leaves Draft (RUL-031). An `override_ack` note names the revision it acknowledges (RUL-022), so the target can't change under it.",
 		Fix:      "Edit the rule in its own change, apart from any state change, and raise the revision by exactly 1, once for the change. `strspc rule update` does this for the body; the CLI sets `overrides` only on a new rule.",
 	},
 	{
@@ -557,7 +557,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-diff",
 		Severity: "Error",
 		Title:    "Revision moved without a body change",
-		Summary:  "A rule's `revision` changed with no edit to it: an edit is a change to the body, or one to the `overrides`, `supersedes`, `clause` or `profiles` of a Draft rule, by one revision (NTE-018).",
+		Summary:  "A rule's `revision` changed with no edit to it: an edit is a change to the body, or one to the `overrides`, `supersedes`, `clause` or `profiles` of a Draft rule, by one revision (RUL-027). A note never moves it (NTE-018).",
 		Fix:      "Restore the revision. It counts edits to the rule, and a note never moves it.",
 	},
 	{
@@ -581,7 +581,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-diff",
 		Severity: "Error",
 		Title:    "Supersedes changed on or after leaving Draft",
-		Summary:  "`supersedes` was added, removed or retargeted on a rule that has left Draft or leaves it in the same change (RUL-007).",
+		Summary:  "`supersedes` was added, removed or retargeted on a rule that has left Draft (RUL-007) or in the change in which it leaves Draft (RUL-031).",
 		Fix:      "Restore `supersedes`. On a Draft rule, change it in its own change before the state change. To replace a different rule once it has left Draft, add a new rule with `strspc rule supersede`.",
 	},
 	{
@@ -597,7 +597,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-diff",
 		Severity: "Error",
 		Title:    "Clause changed on or after leaving Draft",
-		Summary:  "`clause` was added, removed or changed on a rule that has left Draft or leaves it in the same change, whatever the kind of its Realm (RUL-007).",
+		Summary:  "`clause` was added, removed or changed on a rule that has left Draft (RUL-007) or in the change in which it leaves Draft (RUL-031), whatever the kind of its Realm.",
 		Fix:      "Restore `clause`. On a Draft, change it and the state in separate changes. After Draft, add a new rule; in a Standard Realm a fix keeps the clause of the rule it supersedes (STDRLM-012).",
 	},
 	{
@@ -605,7 +605,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-diff",
 		Severity: "Error",
 		Title:    "Profiles changed on or after leaving Draft",
-		Summary:  "`profiles` was added, removed, reordered or changed on a rule that has left Draft or leaves it in the same change, whatever the kind of its Realm (RUL-007).",
+		Summary:  "`profiles` was added, removed, reordered or changed on a rule that has left Draft (RUL-007) or in the change in which it leaves Draft (RUL-031), whatever the kind of its Realm.",
 		Fix:      "Restore `profiles`. On a Draft, change them and the state in separate changes. After Draft, supersede the rule with a new one.",
 	},
 	{
