@@ -3,6 +3,7 @@ package rulelint
 import (
 	"maps"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/SteerSpec/strspc-manager/src/entity"
@@ -10,7 +11,7 @@ import (
 )
 
 // standardRealmCodes are the codes CheckStandardRealm emits.
-var standardRealmCodes = []string{"RL033", "RL034", "RL035", "RL036", "RL037", "RL038", "RL039", "RL040", "RL041", "RL045"}
+var standardRealmCodes = []string{"RL033", "RL034", "RL035", "RL036", "RL037", "RL038", "RL039", "RL040", "RL041", "RL045", "RL047"}
 
 // standardCodes counts the diagnostics of res with a code CheckStandardRealm
 // emits, leaving out the others.
@@ -141,6 +142,10 @@ func TestStandardRealm_EachCode(t *testing.T) {
 			r[2].State = entity.StatePublished
 			return r
 		}, "RL041"},
+		{"live rule declares overrides", func(r []entity.Rule) []entity.Rule {
+			r[0].Overrides = strp("dev.test.other/STD-001")
+			return r
+		}, "RL047"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -310,5 +315,51 @@ func TestStandardRealm_LiveRuleWithoutProfiles(t *testing.T) {
 	rules[2].Profiles = nil
 	if got := lintStd(t, writeStdRealm(t, noProfiles, rules)); len(got) != 0 {
 		t.Errorf("got %v, want none: the Realm declares no profiles", got)
+	}
+}
+
+// A rule of a Standard Realm that is not Abandoned, Retired or Terminated
+// declares no overrides (STDRLM-022), whatever it names, even a rule of
+// another Standard Realm. Unlike RL033 and RL045, a Draft fix of a live rule
+// is not exempt. An empty overrides declares nothing.
+func TestStandardRealm_Overrides(t *testing.T) {
+	withOverrides := func(r entity.Rule, target string) entity.Rule {
+		r.Overrides = strp(target)
+		return r
+	}
+	rules := []entity.Rule{
+		withOverrides(stdRule("STD-001", entity.StatePublished, "V1.1.1", []string{"L1"}, nil), "dev.other.std/OWASP-001"),
+		withOverrides(stdRule("STD-002", entity.StateDraft, "V1.1.1", []string{"L1"}, strp("STD-001")), "dev.test.code/CODE-001"),
+		withOverrides(stdRule("STD-003", entity.StateAbandoned, "V1.2.1", []string{"L2"}, nil), "CODE-001"),
+		withOverrides(stdRule("STD-004", entity.StateRetired, "V1.3.1", []string{"L2"}, nil), "CODE-001"),
+		withOverrides(stdRule("STD-005", entity.StateTerminated, "V1.4.1", []string{"L2"}, nil), "CODE-001"),
+		withOverrides(stdRule("STD-006", entity.StatePublished, "V1.5.1", []string{"L2"}, nil), ""),
+	}
+	res := New().LintRealm(t.Context(), writeStdRealm(t, stdMeta("dev.test.std"), rules))
+	if got, want := standardCodes(res), map[string]int{"RL047": 2}; !maps.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	var reported []string
+	for _, d := range res.Diagnostics {
+		if d.Code != "RL047" {
+			continue
+		}
+		reported = append(reported, d.Message)
+		if !strings.Contains(d.Message, "STDRLM-022") || !strings.Contains(d.Message, "STDRLM-013") {
+			t.Errorf("message %q cites neither STDRLM-022 nor the cure (STDRLM-013)", d.Message)
+		}
+	}
+	if !strings.Contains(reported[0], "STD-001") || !strings.Contains(reported[1], "STD-002") {
+		t.Errorf("reported %v, want STD-001 and STD-002", reported)
+	}
+}
+
+// A rule of a code Realm may declare overrides: RL047 is for Standard Realms.
+func TestCodeRealm_OverridesAllowed(t *testing.T) {
+	r := stdRule("CODE-001", entity.StatePublished, "", nil, nil)
+	r.Overrides = strp("dev.test.std/STD-001")
+	dir := writeStdRealm(t, entity.RealmMeta{ID: "dev.test.code", Title: "C", Version: "1.0.0"}, []entity.Rule{r})
+	if got := lintStd(t, dir); len(got) != 0 {
+		t.Errorf("got %v, want none", got)
 	}
 }

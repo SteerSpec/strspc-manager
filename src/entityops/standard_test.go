@@ -214,3 +214,64 @@ type roundTripper func(*http.Request) (*http.Response, error)
 
 // RoundTrip calls f.
 func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// AddRuleWith records Overrides on the new rule outside a Standard Realm, and
+// refuses it in one (STDRLM-022) or when it isn't a rule ID, leaving the file
+// as it was. An empty Overrides declares none.
+func TestAddRuleWith_Overrides(t *testing.T) {
+	code := &entity.RealmMeta{ID: "dev.test"}
+	for name, realm := range map[string]*entity.RealmMeta{"code Realm": code, "no Realm": nil} {
+		t.Run(name, func(t *testing.T) {
+			f := standardFile(t)
+			plain := standardFile(t)
+			if _, err := AddRuleWith(plain, "x", "github:alice", AddRuleOptions{Realm: realm}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := AddRuleWith(f, "x", "github:alice", AddRuleOptions{Overrides: "dev.other:BASE-001", Realm: realm}); err != nil {
+				t.Fatal(err)
+			}
+			if r := f.Rules[0]; r.Overrides == nil || *r.Overrides != "dev.other:BASE-001" {
+				t.Errorf("overrides = %v, want dev.other:BASE-001", r.Overrides)
+			}
+			if *f.RuleSet.Hash == *plain.RuleSet.Hash {
+				t.Error("the hash doesn't cover overrides")
+			}
+		})
+	}
+	t.Run("empty declares none", func(t *testing.T) {
+		f := standardFile(t)
+		if _, err := AddRuleWith(f, "x", "github:alice", AddRuleOptions{Realm: code}); err != nil {
+			t.Fatal(err)
+		}
+		if f.Rules[0].Overrides != nil {
+			t.Errorf("overrides = %q, want none", *f.Rules[0].Overrides)
+		}
+	})
+	tests := []struct {
+		name string
+		opts AddRuleOptions
+		want string
+	}{
+		{"Standard Realm", AddRuleOptions{Clause: "V1.1.1", Profiles: []string{"L1"}, Overrides: "BASE-001", Realm: asvs()}, "STDRLM-022"},
+		{"Standard Realm, a rule of another Standard Realm", AddRuleOptions{Clause: "V1.1.1", Profiles: []string{"L1"}, Overrides: "org.other.std:STD-001", Realm: asvs()}, "STDRLM-022"},
+		{"Standard Realm, not a rule ID", AddRuleOptions{Clause: "V1.1.1", Profiles: []string{"L1"}, Overrides: "BASE", Realm: asvs()}, "STDRLM-022"},
+		{"not a rule ID", AddRuleOptions{Overrides: "BASE", Realm: code}, "<EUID>-NNN"},
+		{"surrounding spaces", AddRuleOptions{Overrides: " BASE-001", Realm: code}, "<EUID>-NNN"},
+	}
+	for _, tt := range tests {
+		t.Run("refused: "+tt.name, func(t *testing.T) {
+			f := standardFile(t)
+			before, err := json.Marshal(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = AddRuleWith(f, "x", "github:alice", tt.opts)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want one citing %s", err, tt.want)
+			}
+			if after, _ := json.Marshal(f); string(after) != string(before) {
+				t.Error("the file changed")
+			}
+		})
+	}
+}

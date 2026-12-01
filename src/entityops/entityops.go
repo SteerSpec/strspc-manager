@@ -12,6 +12,10 @@ import (
 
 var euidRe = regexp.MustCompile(`^[a-zA-Z0-9]{3,18}$`)
 
+// overridesRe is the pattern the entity.v1 schema sets for rules[].overrides:
+// a rule ID, optionally qualified with a Realm ID (RLM-009).
+var overridesRe = regexp.MustCompile(`^([a-z][a-z0-9]*(\.[a-z][a-z0-9]*)*:)?[A-Z0-9]+-\d{3}$`)
+
 const dateFormat = "2006-01-02"
 
 // ValidateEUID checks that an Entity Unique Identifier is 3-18 alphanumeric characters.
@@ -62,6 +66,10 @@ type AddRuleOptions struct {
 	// Profiles lists the profiles of its Standard Realm the rule belongs to
 	// (RUL-016).
 	Profiles []string
+	// Overrides is the ID of the inherited rule the new rule replaces for the
+	// entity, as `<EUID>-NNN` or `<realm-id>:<EUID>-NNN`. Empty declares no
+	// overrides. A rule of a Standard Realm declares none (STDRLM-022).
+	Overrides string
 	// Realm is the manifest of the Realm holding the entity: a sub-realm's
 	// own, since each Realm's kind is its own manifest's (RLMMNFST-009). Only
 	// its kind and profiles are read. It is needed to set Clause or Profiles,
@@ -81,7 +89,9 @@ type AddRuleOptions struct {
 //     (STDRLM-014);
 //   - a clause that a live rule of the entity f carries with other profiles
 //     (STDRLM-009). Rules of the clause in its sub-entities and other files
-//     are left to rule-lint (RL036).
+//     are left to rule-lint (RL036);
+//   - Overrides that is not a rule ID the entity.v1 schema accepts, or any
+//     Overrides in a Standard Realm (STDRLM-022, RL047).
 func AddRuleWith(f *entity.File, body, addedBy string, opts AddRuleOptions) (string, error) {
 	if f == nil {
 		return "", fmt.Errorf("entity file is nil")
@@ -114,14 +124,15 @@ func AddRuleWith(f *entity.File, body, addedBy string, opts AddRuleOptions) (str
 	}
 
 	f.Rules = append(f.Rules, entity.Rule{
-		ID:       ruleID,
-		Revision: 0,
-		State:    entity.StateDraft,
-		Body:     body,
-		AddedBy:  addedBy,
-		AddedAt:  nowFunc().Format(dateFormat),
-		Clause:   opts.Clause,
-		Profiles: slices.Clone(opts.Profiles),
+		ID:        ruleID,
+		Revision:  0,
+		State:     entity.StateDraft,
+		Body:      body,
+		AddedBy:   addedBy,
+		AddedAt:   nowFunc().Format(dateFormat),
+		Overrides: overridesPtr(opts.Overrides),
+		Clause:    opts.Clause,
+		Profiles:  slices.Clone(opts.Profiles),
 	})
 
 	f.RuleSet.Version = v
@@ -131,8 +142,12 @@ func AddRuleWith(f *entity.File, body, addedBy string, opts AddRuleOptions) (str
 	return ruleID, nil
 }
 
-// checkStandardFields checks the clause and profiles of a new rule of f.
+// checkStandardFields checks the overrides, clause and profiles of a new rule
+// of f.
 func checkStandardFields(f *entity.File, opts AddRuleOptions) error {
+	if err := checkOverrides(opts.Overrides, opts.Realm); err != nil {
+		return err
+	}
 	standard := opts.Realm != nil && opts.Realm.Kind == entity.KindStandard
 	if !standard {
 		if opts.Clause != "" || len(opts.Profiles) > 0 {
@@ -169,6 +184,34 @@ func checkStandardFields(f *entity.File, opts AddRuleOptions) error {
 		}
 	}
 	return nil
+}
+
+// checkOverrides checks the overrides of a new rule of the Realm realm: none,
+// or a rule ID the entity.v1 schema accepts outside a Standard Realm. A rule
+// of a Standard Realm declares no overrides (STDRLM-022), whatever it names: a
+// Standard Realm's rules are never evaluated against code (STDRLM-011), so an
+// override there would release the overridden rule for every entity that
+// inherits through the Realm.
+func checkOverrides(overrides string, realm *entity.RealmMeta) error {
+	if overrides == "" {
+		return nil
+	}
+	if realm != nil && realm.Kind == entity.KindStandard {
+		return fmt.Errorf("a rule of Standard Realm %q must not declare overrides, here %q (STDRLM-022)", realm.ID, overrides)
+	}
+	if !overridesRe.MatchString(overrides) {
+		return fmt.Errorf("invalid overrides %q: must be a rule ID <EUID>-NNN or <realm-id>:<EUID>-NNN", overrides)
+	}
+	return nil
+}
+
+// overridesPtr is the Overrides field of a new rule: nil when overrides is
+// empty.
+func overridesPtr(overrides string) *string {
+	if overrides == "" {
+		return nil
+	}
+	return &overrides
 }
 
 // UpdateRuleBody changes the body of a Draft rule and increments its revision.
