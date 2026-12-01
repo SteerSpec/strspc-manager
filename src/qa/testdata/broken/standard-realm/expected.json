@@ -60,6 +60,12 @@
     "path": "realm/realm.json"
   },
   {
+    "module": "realm-resolve",
+    "code": "RR015",
+    "severity": "error",
+    "path": "realm/STD.json"
+  },
+  {
     "module": "rule-eval",
     "code": "RE001",
     "severity": "error",
@@ -69,6 +75,12 @@
     "module": "rule-eval",
     "code": "RE005",
     "severity": "warning",
+    "path": ""
+  },
+  {
+    "module": "rule-eval",
+    "code": "RE006",
+    "severity": "error",
     "path": ""
   },
   {
@@ -152,6 +164,12 @@
   {
     "module": "rule-lint",
     "code": "RL045",
+    "severity": "error",
+    "path": "realm/STD.json"
+  },
+  {
+    "module": "rule-lint",
+    "code": "RL047",
     "severity": "error",
     "path": "realm/STD.json"
   }

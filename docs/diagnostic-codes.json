@@ -882,6 +882,15 @@
     "retired": false
   },
   {
+    "code": "RL047",
+    "module": "rule-lint",
+    "severity": "Error",
+    "title": "Standard Realm rule declares overrides",
+    "summary": "A rule of a Standard Realm that is not Abandoned, Retired or Terminated declares `overrides` (STDRLM-022), whatever Rule it names, a Rule of another Standard Realm included. A Draft fix that supersedes a live rule is not exempt.",
+    "fix": "Remove `overrides` from a Draft rule. A Published rule can't be edited (RUL-007): supersede it with a rule that declares no `overrides`; it is Terminated once that rule is Published (STDRLM-013).",
+    "retired": false
+  },
+  {
     "code": "RM001",
     "module": "realm-lint",
     "severity": "Error",

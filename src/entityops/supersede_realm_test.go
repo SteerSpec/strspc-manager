@@ -1,6 +1,7 @@
 package entityops
 
 import (
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -90,4 +91,78 @@ func TestSupersedeRuleWith(t *testing.T) {
 			t.Error("superseding a missing rule passed")
 		}
 	})
+}
+
+// SupersedeRuleWith records Overrides on the successor outside a Standard
+// Realm, and refuses it in one (STDRLM-022), leaving the file as it was. An
+// empty Overrides declares none. The successor that cures a Standard Realm
+// rule declaring overrides is one without them.
+func TestSupersedeRuleWith_Overrides(t *testing.T) {
+	code := &entity.RealmMeta{ID: "dev.test.code", Title: "C", Version: "1.0.0"}
+	published := func(t *testing.T) *entity.File {
+		t.Helper()
+		f := standardFile(t)
+		if _, err := AddRule(f, "The system MUST encode output.", "github:alice"); err != nil {
+			t.Fatal(err)
+		}
+		if err := PromoteRule(f, "V01S01-001"); err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	t.Run("code Realm", func(t *testing.T) {
+		f := published(t)
+		id, err := SupersedeRuleWith(f, "V01S01-001", "x", "github:alice", SupersedeOptions{Overrides: "dev.other:BASE-001", Realm: code})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := findRule(f, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Overrides == nil || *r.Overrides != "dev.other:BASE-001" {
+			t.Errorf("overrides = %v, want dev.other:BASE-001", r.Overrides)
+		}
+	})
+	t.Run("empty declares none", func(t *testing.T) {
+		f := publishedWith(t)
+		overrides := "dev.other:BASE-001"
+		f.Rules[0].Overrides = &overrides
+		id, err := SupersedeRuleWith(f, "V01S01-001", "x", "github:alice", SupersedeOptions{Realm: asvs()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := findRule(f, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Overrides != nil {
+			t.Errorf("overrides = %q, want none", *r.Overrides)
+		}
+	})
+	tests := []struct {
+		name string
+		f    func(*testing.T) *entity.File
+		opts SupersedeOptions
+		want string
+	}{
+		{"Standard Realm", publishedWith, SupersedeOptions{Overrides: "BASE-001", Realm: asvs()}, "STDRLM-022"},
+		{"not a rule ID", published, SupersedeOptions{Overrides: "dev.other:base-1", Realm: code}, "<EUID>-NNN"},
+	}
+	for _, tt := range tests {
+		t.Run("refused: "+tt.name, func(t *testing.T) {
+			f := tt.f(t)
+			before, err := json.Marshal(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = SupersedeRuleWith(f, "V01S01-001", "x", "github:alice", tt.opts)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want one citing %s", err, tt.want)
+			}
+			if after, _ := json.Marshal(f); string(after) != string(before) {
+				t.Error("the file changed")
+			}
+		})
+	}
 }

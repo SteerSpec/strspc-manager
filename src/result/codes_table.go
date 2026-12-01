@@ -384,6 +384,14 @@ var codeTable = []CodeInfo{
 		Fix:      "Publish the cited rule. A Published body can't be edited (RUL-007): if it shouldn't cite the rule, supersede it with a rule whose body doesn't.",
 	},
 	{
+		Code:     "RL047",
+		Module:   "rule-lint",
+		Severity: "Error",
+		Title:    "Standard Realm rule declares overrides",
+		Summary:  "A rule of a Standard Realm that is not Abandoned, Retired or Terminated declares `overrides` (STDRLM-022), whatever Rule it names, a Rule of another Standard Realm included. A Draft fix that supersedes a live rule is not exempt.",
+		Fix:      "Remove `overrides` from a Draft rule. A Published rule can't be edited (RUL-007): supersede it with a rule that declares no `overrides`; it is Terminated once that rule is Published (STDRLM-013).",
+	},
+	{
 		Code:     "RD000",
 		Module:   "rule-diff",
 		Severity: "Error",

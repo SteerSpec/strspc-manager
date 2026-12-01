@@ -10,11 +10,12 @@ import (
 	"github.com/SteerSpec/strspc-manager/src/result"
 )
 
-// CheckStandardRealm runs RL033 to RL041 and RL045 over the Realm at dir and
-// its sub-realms: the checks on rules that depend on whether their Realm is a
-// Standard Realm (RUL-017, STDRLM-005, STDRLM-008 to STDRLM-010, STDRLM-012,
-// STDRLM-013, STDRLM-016 to STDRLM-018). Each Realm is judged by the kind its own
-// manifest declares: a sub-realm without one is a code Realm (RLMMNFST-009).
+// CheckStandardRealm runs RL033 to RL041, RL045 and RL047 over the Realm at
+// dir and its sub-realms: the checks on rules that depend on whether their
+// Realm is a Standard Realm (RUL-017, STDRLM-005, STDRLM-008 to STDRLM-010,
+// STDRLM-012, STDRLM-013, STDRLM-016 to STDRLM-018, STDRLM-022). Each Realm
+// is judged by the kind its own manifest declares: a sub-realm without one is
+// a code Realm (RLMMNFST-009).
 // rf is used as given and dir/realm.json is not read again. LintRealm calls it,
 // and realm-lint when it lints entity files itself; a source with no manifest
 // has no Realm, so neither reaches it for one. A sub-realm whose manifest can't
@@ -114,8 +115,8 @@ func checkCodeRealmRules(ef *entity.File, path string, res *result.Result) {
 }
 
 // checkStandardRules runs the checks on each rule of a Standard Realm on its
-// own: RL033 (STDRLM-005), RL035 (STDRLM-008), RL037 (STDRLM-010) and RL045
-// (STDRLM-018).
+// own: RL033 (STDRLM-005), RL035 (STDRLM-008), RL037 (STDRLM-010), RL045
+// (STDRLM-018) and RL047 (STDRLM-022).
 func checkStandardRules(ef *entity.File, meta *entity.RealmMeta, path string, res *result.Result) {
 	for _, r := range ef.Rules {
 		if r.Clause == "" && entity.IsLiveStandardRule(r) {
@@ -147,6 +148,15 @@ func checkStandardRules(ef *entity.File, meta *entity.RealmMeta, path string, re
 				})
 			}
 		}
+		if declaresOverrides(r) {
+			res.Add(result.Diagnostic{
+				Module:   module,
+				Code:     "RL047",
+				Severity: result.Error,
+				Message:  fmt.Sprintf("rule %s of a Standard Realm declares overrides %q (STDRLM-022): a Draft rule drops it; a rule past Draft is superseded by a rule without overrides, and is Terminated once that rule is Published (STDRLM-013)", r.ID, *r.Overrides),
+				Path:     path,
+			})
+		}
 		if r.State == entity.StateImplemented {
 			res.Add(result.Diagnostic{
 				Module:   module,
@@ -157,6 +167,19 @@ func checkStandardRules(ef *entity.File, meta *entity.RealmMeta, path string, re
 			})
 		}
 	}
+}
+
+// declaresOverrides reports whether r declares `overrides` and is not
+// Abandoned, Retired or Terminated, which STDRLM-022 bars in a Standard Realm.
+// Unlike IsLiveStandardRule, a Draft fix of a live rule is not exempt: the rule
+// has no such exemption. A dead rule keeps its overrides, as RL034 lets it keep
+// a clause: it can't change, and it is the history of a rule that was cured.
+func declaresOverrides(r entity.Rule) bool {
+	switch r.State {
+	case entity.StateAbandoned, entity.StateRetired, entity.StateTerminated:
+		return false
+	}
+	return r.Overrides != nil && *r.Overrides != ""
 }
 
 // checkTranscriptionFixes runs the checks on the rules of a Standard Realm
