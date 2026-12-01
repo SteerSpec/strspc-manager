@@ -143,7 +143,7 @@ func TestStandardRealm_EachCode(t *testing.T) {
 			return r
 		}, "RL041"},
 		{"live rule declares overrides", func(r []entity.Rule) []entity.Rule {
-			r[0].Overrides = strp("dev.test.other/STD-001")
+			r[0].Overrides = strp("dev.test.other:STD-001")
 			return r
 		}, "RL047"},
 	}
@@ -328,8 +328,8 @@ func TestStandardRealm_Overrides(t *testing.T) {
 		return r
 	}
 	rules := []entity.Rule{
-		withOverrides(stdRule("STD-001", entity.StatePublished, "V1.1.1", []string{"L1"}, nil), "dev.other.std/OWASP-001"),
-		withOverrides(stdRule("STD-002", entity.StateDraft, "V1.1.1", []string{"L1"}, strp("STD-001")), "dev.test.code/CODE-001"),
+		withOverrides(stdRule("STD-001", entity.StatePublished, "V1.1.1", []string{"L1"}, nil), "dev.other.std:OWASP-001"),
+		withOverrides(stdRule("STD-002", entity.StateDraft, "V1.1.1", []string{"L1"}, strp("STD-001")), "dev.test.code:CODE-001"),
 		withOverrides(stdRule("STD-003", entity.StateAbandoned, "V1.2.1", []string{"L2"}, nil), "CODE-001"),
 		withOverrides(stdRule("STD-004", entity.StateRetired, "V1.3.1", []string{"L2"}, nil), "CODE-001"),
 		withOverrides(stdRule("STD-005", entity.StateTerminated, "V1.4.1", []string{"L2"}, nil), "CODE-001"),
@@ -357,7 +357,7 @@ func TestStandardRealm_Overrides(t *testing.T) {
 // A rule of a code Realm may declare overrides: RL047 is for Standard Realms.
 func TestCodeRealm_OverridesAllowed(t *testing.T) {
 	r := stdRule("CODE-001", entity.StatePublished, "", nil, nil)
-	r.Overrides = strp("dev.test.std/STD-001")
+	r.Overrides = strp("dev.test.std:STD-001")
 	dir := writeStdRealm(t, entity.RealmMeta{ID: "dev.test.code", Title: "C", Version: "1.0.0"}, []entity.Rule{r})
 	if got := lintStd(t, dir); len(got) != 0 {
 		t.Errorf("got %v, want none", got)
