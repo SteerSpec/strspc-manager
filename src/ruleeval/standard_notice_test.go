@@ -47,7 +47,7 @@ func TestStandardRealmSkipsAreLoud(t *testing.T) {
 		{"blank clause", rule("D", blankClause), []string{"I"}, nil, []string{blocked}},
 		{"overrides another rule", rule("P", override), []string{"I"}, nil, []string{blocked}},
 		{"Terminated", rule("T", noClause), []string{"I"}, nil, nil},
-		{"state outside evaluate_on", rule("D", nil), []string{"D"}, []string{"P"}, nil},
+		{"state outside evaluate_on", rule("D", nil), []string{"P"}, []string{"P"}, nil},
 		{"code rule", makeInput("APP-001", "T"), []string{"I"}, nil, nil},
 	}
 

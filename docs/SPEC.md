@@ -316,11 +316,11 @@ The `cache` object MAY declare a `ttl` property (time-to-live string) controllin
 
 #### Evaluation States
 
-The Configuration MAY declare which rule lifecycle states are sent to the evaluator. The `evaluate_on` array contains state codes; it defaults to `[D, P, I]` (Draft, Published, Implemented). Rules in other states (`A`, `R`, `T`) are never evaluated. The state codes match a rule's enforced state (SPCFG-010, §2): a Published override of an Implemented rule is evaluated as Implemented.
+The Configuration MAY declare which rule lifecycle states are sent to the evaluator. The `evaluate_on` array contains state codes; an absent `evaluate_on` is `[D, P, I]` (Draft, Published, Implemented; SPCFG-012), while an empty one evaluates nothing. Rules in other states are not evaluated. The state codes match a rule's enforced state (SPCFG-010, §2): a Published override of an Implemented rule is evaluated as Implemented.
 
 #### Fail Conditions
 
-The optional `fail_on` array (SPCFG-007) contains state codes (`D`, `A`, `P`, `I`, `R`, `T`) — when a rule in one of these states is violated, enforcement fails. Violations of evaluated rules whose state is not listed in `fail_on` are reported as warnings. As for `evaluate_on`, the codes match the enforced state (SPCFG-010), so a Published override of an Implemented rule fails where its Implemented target would.
+The optional `fail_on` array (SPCFG-007) contains state codes (`D`, `A`, `P`, `I`, `R`, `T`) — when a rule in one of these states is violated, enforcement fails. Violations of evaluated rules whose state is not listed in `fail_on` are reported as warnings. Each state of `fail_on` MUST be a state of `evaluate_on` (SPCFG-013, Draft): a violation is found only by evaluating the rule, so a state left out could never fail a run. `ruleeval.New` refuses such a configuration, after applying the default `evaluate_on`, also in static-only mode. As for `evaluate_on`, the codes match the enforced state (SPCFG-010), so a Published override of an Implemented rule fails where its Implemented target would.
 
 **Schema:** The `config.v1.schema.json` schema validates this configuration format. Unlike hand-maintained axioms (`bootstrap.schema.json`, `realm.v1.schema.json`), the config schema is **generated** from SPCFG entity rules by `tools/build-schema.py`. This follows the same self-referential pattern as `entity.v1.schema.json` — the rules define the schema that validates the artifact.
 
