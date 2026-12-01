@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/SteerSpec/strspc-manager/src/entity"
@@ -78,13 +77,16 @@ func TestNew_FailOnStateMustBeEvaluated(t *testing.T) {
 		name     string
 		failOn   []string
 		evaluate []string // nil: evaluate_on absent
-		bad      string   // the refused state, "" when valid
+		want     string   // the error, "" when valid
 	}{
 		{"fail_on I, no evaluate_on", []string{"I"}, nil, ""},
-		{"fail_on I, evaluate_on D", []string{"I"}, []string{"D"}, "I"},
-		{"fail_on I, empty evaluate_on", []string{"I"}, []string{}, "I"},
+		{"fail_on I, evaluate_on D", []string{"I"}, []string{"D"}, `"I" is not in evaluate_on, so no violation of it can fail a run (fail_on [I], evaluate_on [D]; SPCFG-013)`},
+		{"fail_on I, empty evaluate_on", []string{"I"}, []string{}, `"I" is not in evaluate_on, so no violation of it can fail a run (fail_on [I], evaluate_on []; SPCFG-013)`},
 		{"no fail_on, any evaluate_on", nil, []string{"P"}, ""},
-		{"fail_on R, no evaluate_on", []string{"R"}, nil, "R"},
+		{"fail_on R, no evaluate_on", []string{"R"}, nil, `"R" is not in evaluate_on, so no violation of it can fail a run (fail_on [R], evaluate_on [D P I]; SPCFG-013)`},
+		// Both lists in lifecycle order whatever their given order, and the
+		// first missing state named.
+		{"fail_on T R I P, evaluate_on I P D", []string{"T", "R", "I", "P"}, []string{"I", "P", "D"}, `"R" is not in evaluate_on, so no violation of it can fail a run (fail_on [P I R T], evaluate_on [D P I]; SPCFG-013)`},
 		{"fail_on R, evaluate_on D P I R", []string{"R"}, []string{"D", "P", "I", "R"}, ""},
 		{"every state in both, as rule verify passes", []string{"D", "A", "P", "I", "R", "T"}, []string{"D", "A", "P", "I", "R", "T"}, ""},
 	}
@@ -100,7 +102,7 @@ func TestNew_FailOnStateMustBeEvaluated(t *testing.T) {
 					opts = append(opts, ruleeval.WithEvaluateStates(tc.evaluate))
 				}
 				_, err := ruleeval.New(p, opts...)
-				if tc.bad == "" {
+				if tc.want == "" {
 					if err != nil {
 						t.Fatalf("New: %v", err)
 					}
@@ -109,10 +111,8 @@ func TestNew_FailOnStateMustBeEvaluated(t *testing.T) {
 				if err == nil {
 					t.Fatal("New accepted a fail_on state that evaluate_on leaves out")
 				}
-				for _, want := range []string{fmt.Sprintf("%q", tc.bad), "evaluate_on", "SPCFG-013"} {
-					if !strings.Contains(err.Error(), want) {
-						t.Errorf("error %q doesn't name %s", err, want)
-					}
+				if want := "ruleeval: fail_on state " + tc.want; err.Error() != want {
+					t.Errorf("error:\n got %s\nwant %s", err, want)
 				}
 			})
 		}
