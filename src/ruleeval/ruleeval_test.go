@@ -3,7 +3,9 @@ package ruleeval_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/SteerSpec/strspc-manager/src/entity"
@@ -64,6 +66,56 @@ func TestNew_InvalidFailOnState(t *testing.T) {
 	_, err := ruleeval.New(mp, ruleeval.WithFailOn([]string{"I", "X"}))
 	if err == nil {
 		t.Fatal("expected error for invalid state code")
+	}
+}
+
+// A state of fail_on that evaluate_on leaves out could never fail a run, so the
+// configuration is refused (SPCFG-013), with the default evaluate_on applied
+// first (SPCFG-012). The check relates the lists only: a static-only run with
+// no provider is refused alike.
+func TestNew_FailOnStateMustBeEvaluated(t *testing.T) {
+	tests := []struct {
+		name     string
+		failOn   []string
+		evaluate []string // nil: evaluate_on absent
+		bad      string   // the refused state, "" when valid
+	}{
+		{"fail_on I, no evaluate_on", []string{"I"}, nil, ""},
+		{"fail_on I, evaluate_on D", []string{"I"}, []string{"D"}, "I"},
+		{"fail_on I, empty evaluate_on", []string{"I"}, []string{}, "I"},
+		{"no fail_on, any evaluate_on", nil, []string{"P"}, ""},
+		{"fail_on R, no evaluate_on", []string{"R"}, nil, "R"},
+		{"fail_on R, evaluate_on D P I R", []string{"R"}, []string{"D", "P", "I", "R"}, ""},
+		{"every state in both, as rule verify passes", []string{"D", "A", "P", "I", "R", "T"}, []string{"D", "A", "P", "I", "R", "T"}, ""},
+	}
+	for _, tc := range tests {
+		for _, static := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/static=%v", tc.name, static), func(t *testing.T) {
+				var p ruleeval.Provider = &mockProvider{}
+				if static {
+					p = nil
+				}
+				opts := []ruleeval.Option{ruleeval.WithStaticOnly(static), ruleeval.WithFailOn(tc.failOn)}
+				if tc.evaluate != nil {
+					opts = append(opts, ruleeval.WithEvaluateStates(tc.evaluate))
+				}
+				_, err := ruleeval.New(p, opts...)
+				if tc.bad == "" {
+					if err != nil {
+						t.Fatalf("New: %v", err)
+					}
+					return
+				}
+				if err == nil {
+					t.Fatal("New accepted a fail_on state that evaluate_on leaves out")
+				}
+				for _, want := range []string{fmt.Sprintf("%q", tc.bad), "evaluate_on", "SPCFG-013"} {
+					if !strings.Contains(err.Error(), want) {
+						t.Errorf("error %q doesn't name %s", err, want)
+					}
+				}
+			})
+		}
 	}
 }
 
