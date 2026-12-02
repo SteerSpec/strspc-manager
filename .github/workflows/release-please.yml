@@ -46,16 +46,17 @@ jobs:
           TAG: ${{ steps.release.outputs.tag_name }}
         run: |
           set -euo pipefail
-          open=$(gh pr list -R "$REPO" --base develop --head main --state open --json number -q '.[0].number')
+          # --head matches the branch name only (gh rejects owner:branch), so a
+          # fork's branch named main would match too: keep same-repo PRs only.
+          open=$(gh pr list -R "$REPO" --base develop --head main --state open \
+            --json number,isCrossRepository -q '[.[] | select(.isCrossRepository | not)][0].number // empty')
           if [ -n "$open" ]; then
             echo "back-merge PR #$open is already open"
             exit 0
           fi
-          ahead=$(gh api "repos/$REPO/compare/develop...main" -q .ahead_by)
-          if [ "$ahead" = 0 ]; then
-            echo "develop already contains main"
-            exit 0
-          fi
+          # develop only allows squash merges, so main never becomes an
+          # ancestor of develop and an ahead-count check would never skip.
+          # A new release always leaves something to bring back.
           gh pr create -R "$REPO" --base develop --head main \
             --title "chore: merge main into develop after the $TAG release" \
-            --body "Brings the $TAG release commit, CHANGELOG and manifest from main back into develop. Merge with a merge commit, not a squash, so main stays an ancestor of develop."
+            --body "Brings the $TAG release's CHANGELOG and manifest from main back into develop. Squash it like any develop PR: the next promotion then sees the same change on both sides and merges cleanly."
