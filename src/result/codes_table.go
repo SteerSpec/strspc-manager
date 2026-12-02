@@ -100,7 +100,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-lint",
 		Severity: "Error",
 		Title:    "Invalid rule set hash",
-		Summary:  "`rule_set.hash` is malformed, cannot be computed, or differs from the Blake3 hash of the file.",
+		Summary:  "A `rule_set.hash`, of the file's Entity or of a contained Entity at any depth, is malformed, cannot be computed, or differs from the Blake3 hash of that Entity's JSON.",
 		Fix:      "Run `strspc entity rehash <EUID>`. Make later changes through `strspc rule` and `strspc note`, which keep the hash valid.",
 	},
 	{
@@ -460,7 +460,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-diff",
 		Severity: "Error",
 		Title:    "Invalid rule set hash",
-		Summary:  "`rule_set.hash` cannot be computed or differs from the Blake3 hash of the head file.",
+		Summary:  "A `rule_set.hash` in the head file, of its Entity or of a contained Entity at any depth, cannot be computed or differs from the Blake3 hash of that Entity's JSON.",
 		Fix:      "Run `strspc entity rehash <EUID>`. Make later changes through `strspc rule` and `strspc note`, which keep the hash valid.",
 	},
 	{

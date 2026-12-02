@@ -877,47 +877,76 @@ func checkNoteTypes(ef *entity.File, res *result.Result, path string) {
 	}
 }
 
-// RL011: Blake3 hash verification.
+// RL011: Blake3 hash verification, for the file's own Entity and then for
+// each contained Entity at any depth, each over its own JSON.
 func (l *Linter) checkHash(ef *entity.File, data []byte, res *result.Result) {
-	if ef.RuleSet.Hash == nil {
-		return // hash is optional
+	if ef.RuleSet.Hash != nil { // hash is optional
+		hashPath := ef.Entity.ID + "/rule_set.hash"
+		if hashFormatOK(*ef.RuleSet.Hash, res, hashPath) {
+			computed, err := entity.ComputeHash(data)
+			if err != nil {
+				res.Add(result.Diagnostic{
+					Module:   module,
+					Code:     "RL011",
+					Severity: result.Error,
+					Message:  fmt.Sprintf("computing hash: %s", err),
+					Path:     hashPath,
+				})
+				return
+			}
+			hashMatches(computed, *ef.RuleSet.Hash, res, hashPath)
+		}
 	}
 
-	hashPath := ef.Entity.ID + "/rule_set.hash"
-
-	expected := *ef.RuleSet.Hash
-	if !hashRe.MatchString(expected) {
-		res.Add(result.Diagnostic{
-			Module:   module,
-			Code:     "RL011",
-			Severity: result.Error,
-			Message:  fmt.Sprintf("hash format invalid: %q (expected blake3:<64 hex>)", expected),
-			Path:     hashPath,
-		})
-		return
-	}
-
-	computed, err := entity.ComputeHash(data)
+	contained, err := entity.ContainedHashes(data)
 	if err != nil {
 		res.Add(result.Diagnostic{
 			Module:   module,
 			Code:     "RL011",
 			Severity: result.Error,
-			Message:  fmt.Sprintf("computing hash: %s", err),
-			Path:     hashPath,
+			Message:  fmt.Sprintf("computing the hashes of contained Entities: %s", err),
+			Path:     ef.Entity.ID,
 		})
 		return
 	}
-
-	if computed != expected {
-		res.Add(result.Diagnostic{
-			Module:   module,
-			Code:     "RL011",
-			Severity: result.Error,
-			Message:  fmt.Sprintf("hash mismatch: computed %s, expected %s", computed, expected),
-			Path:     hashPath,
-		})
+	for _, c := range contained {
+		if c.Stored == nil {
+			continue
+		}
+		hashPath := ef.Entity.ID + " > " + strings.Join(c.Path, " > ") + "/rule_set.hash"
+		if hashFormatOK(*c.Stored, res, hashPath) {
+			hashMatches(c.Computed, *c.Stored, res, hashPath)
+		}
 	}
+}
+
+// hashFormatOK reports RL011 when expected is not blake3:<64 hex>.
+func hashFormatOK(expected string, res *result.Result, hashPath string) bool {
+	if hashRe.MatchString(expected) {
+		return true
+	}
+	res.Add(result.Diagnostic{
+		Module:   module,
+		Code:     "RL011",
+		Severity: result.Error,
+		Message:  fmt.Sprintf("hash format invalid: %q (expected blake3:<64 hex>)", expected),
+		Path:     hashPath,
+	})
+	return false
+}
+
+// hashMatches reports RL011 when the computed hash differs from the stored one.
+func hashMatches(computed, expected string, res *result.Result, hashPath string) {
+	if computed == expected {
+		return
+	}
+	res.Add(result.Diagnostic{
+		Module:   module,
+		Code:     "RL011",
+		Severity: result.Error,
+		Message:  fmt.Sprintf("hash mismatch: computed %s, expected %s", computed, expected),
+		Path:     hashPath,
+	})
 }
 
 // RL013: Valid semver version.

@@ -130,6 +130,75 @@ func normalizeNumber(n json.Number) (json.Number, error) {
 	return json.Number(floatRepr(f)), nil
 }
 
+// ContainedHash is the stored and computed Rule Set Hash of one contained
+// Entity of an Entity file.
+type ContainedHash struct {
+	// Path holds the EUIDs from the file's first-level contained Entity down
+	// to this one; the file's own Entity is not in it.
+	Path []string
+	// Stored is the rule_set.hash as written, or nil when it is null, absent
+	// or not a string.
+	Stored *string
+	// Computed is the Rule Set Hash of the Entity: ComputeHash over its own
+	// JSON as written in the file, with the hashes below it nulled.
+	Computed string
+}
+
+// ContainedHashes returns the stored and computed hash of every contained
+// Entity of the Entity file data, at any depth, depth first in file order.
+// The file's own Entity is not included: ComputeHash covers it.
+func ContainedHashes(data []byte) ([]ContainedHash, error) {
+	obj, err := decodeForHash(data)
+	if err != nil {
+		return nil, err
+	}
+
+	type node struct {
+		path   []string
+		obj    map[string]any
+		stored *string
+	}
+	var nodes []node
+	var walk func(parent map[string]any, prefix []string)
+	walk = func(parent map[string]any, prefix []string) {
+		subs, _ := parent["sub_entities"].([]any)
+		for _, s := range subs {
+			m, ok := s.(map[string]any)
+			if !ok {
+				continue
+			}
+			id := ""
+			if e, ok := m["entity"].(map[string]any); ok {
+				id, _ = e["id"].(string)
+			}
+			path := append(append([]string(nil), prefix...), id)
+			var stored *string
+			if rs, ok := m["rule_set"].(map[string]any); ok {
+				if h, ok := rs["hash"].(string); ok {
+					stored = &h
+				}
+			}
+			nodes = append(nodes, node{path: path, obj: m, stored: stored})
+			walk(m, path)
+		}
+	}
+	walk(obj, nil)
+
+	// Read every stored hash before nulling them all: an Entity's hash is
+	// computed with every hash in its own subtree nulled.
+	nullHashes(obj)
+	out := make([]ContainedHash, 0, len(nodes))
+	for _, n := range nodes {
+		canonical, err := marshalCanonical(n.obj)
+		if err != nil {
+			return nil, fmt.Errorf("canonical marshal of %s: %w", strings.Join(n.path, " > "), err)
+		}
+		h := blake3.Sum256(canonical)
+		out = append(out, ContainedHash{Path: n.path, Stored: n.stored, Computed: "blake3:" + hex.EncodeToString(h[:])})
+	}
+	return out, nil
+}
+
 // nullHashes recursively sets rule_set.hash to null in the object and all
 // sub_entities.
 func nullHashes(obj map[string]any) {
