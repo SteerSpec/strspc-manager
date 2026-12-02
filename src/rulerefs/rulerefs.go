@@ -498,6 +498,12 @@ func (c Citation) InTree(realmIDs, _ map[string]bool) bool {
 // range spans at most 999 rules, so a single range always expands in full.
 const maxRangeExpansion = 1000
 
+// textCitationRe finds a stored identifier, optionally qualified by a realm,
+// with no boundary of its own: Citations checks RUL-029's boundaries in code,
+// as Go's \b is ASCII-only and counts an underscore as a word character.
+// Groups are those of citationRe.
+var textCitationRe = regexp.MustCompile(realmQualifier + `([A-Za-z0-9]{3,18})-(\d{3})`)
+
 // rangeJoinRe matches what joins the two ends of a range (RUL-030).
 var rangeJoinRe = regexp.MustCompile(`^[ \t]+to[ \t]+$`)
 
@@ -512,8 +518,10 @@ type citationEnd struct {
 
 // Citations returns the distinct citations in text, in the order they first
 // appear, in the stored form (RUL-029): an identifier <EUID>-NNN, optionally
-// qualified as <realm-id>:<EUID>-NNN, outside URLs, not part of a longer
-// hyphenated token, and not preceded by a letter, a digit, a colon or a dot.
+// qualified as <realm-id>:<EUID>-NNN, outside URLs, neither preceded by a
+// letter, a digit, a colon or a dot nor followed by a letter or a digit, in
+// any script. A hyphen or an underscore next to it is no letter or digit, so
+// RUL-004 in foo-RUL-004 or RUL-004_bar is a citation.
 // A qualified citation keeps its qualifier, whatever its shape. A range, two
 // identifiers of one Entity with the same qualifier joined by "to" on one
 // line, cites each rule from the first to the last (RUL-030); the rules
@@ -538,8 +546,8 @@ func Citations(text string) []Citation {
 		// a URL between two ends is no join.
 		line := urlRe.ReplaceAllStringFunc(orig, func(u string) string { return strings.Repeat(" ", len(u)) })
 		var prev *citationEnd
-		for _, m := range citationRe.FindAllStringSubmatchIndex(line, -1) {
-			if embedded(line, m[0], m[1]) || !citationStart(line, m[0]) {
+		for _, m := range textCitationRe.FindAllStringSubmatchIndex(line, -1) {
+			if !citationStart(line, m[0]) || !citationEnds(line, m[1]) {
 				prev = nil
 				continue
 			}
@@ -571,6 +579,17 @@ func citationStart(line string, start int) bool {
 	}
 	r, _ := utf8.DecodeLastRuneInString(line[:start])
 	return r != ':' && r != '.' && !unicode.IsLetter(r) && !unicode.IsDigit(r)
+}
+
+// citationEnds reports whether a citation may end at line[end]: it is not
+// followed by a letter or a digit (RUL-029). A hyphen or an underscore may
+// follow it.
+func citationEnds(line string, end int) bool {
+	if end == len(line) {
+		return true
+	}
+	r, _ := utf8.DecodeRuneInString(line[end:])
+	return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 }
 
 // inRange reports whether first and last are the ends of a range that cites

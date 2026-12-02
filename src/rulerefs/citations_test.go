@@ -23,7 +23,7 @@ func TestCitations(t *testing.T) {
 		{"qualified and bare are distinct", "dev.x:RUL-004 and RUL-004", []rulerefs.Citation{{Realm: "dev.x", ID: "RUL-004"}, {ID: "RUL-004"}}},
 		{"across lines", "First RUL-004.\nThen ENT-013.", []rulerefs.Citation{{ID: "RUL-004"}, {ID: "ENT-013"}}},
 		{"URL path is no citation", "https://example.com/RUL-004 is a page", nil},
-		{"hyphenated token is no citation", "foo-RUL-004 and RUL-004-bar", nil},
+		{"a hyphen is no boundary", "foo-RUL-004 and RUL-005-bar", []rulerefs.Citation{{ID: "RUL-004"}, {ID: "RUL-005"}}},
 		{"rendered form is no citation", "[RUL_004.1/I]", nil},
 		{"note identifier cites its rule", "As RUL-004/01 says.", []rulerefs.Citation{{ID: "RUL-004"}}},
 		{"longer EUID is another rule", "STDRLM-001", []rulerefs.Citation{{ID: "STDRLM-001"}}},
@@ -36,6 +36,12 @@ func TestCitations(t *testing.T) {
 		{"qualifier tail after a dot is no citation", "Com.Acme.shop:RUL-004", nil},
 		{"after a dot is no citation", "v1.RUL-004", nil},
 		{"after a non-ASCII letter is no citation", "éRUL-004", nil},
+		{"before a non-ASCII letter is no citation", "RUL-004é", nil},
+		{"after a non-ASCII digit is no citation", "٣RUL-004", nil},
+		{"before a non-ASCII digit is no citation", "RUL-004٣", nil},
+		{"before an ASCII digit is no citation", "RUL-0045", nil},
+		{"an underscore is no letter or digit", "_RUL-004 and RUL-005_", []rulerefs.Citation{{ID: "RUL-004"}, {ID: "RUL-005"}}},
+		{"a too-long prefix is no citation", "ABCDEFGHIJKLMNOPQRSTU-001", nil},
 		{"after a dash or bracket", "—RUL-004 (RUL-005)", []rulerefs.Citation{{ID: "RUL-004"}, {ID: "RUL-005"}}},
 
 		// RUL-030: a range of one Entity cites each rule from the first to
@@ -53,7 +59,8 @@ func TestCitations(t *testing.T) {
 		{"backticked ends cite their ends", "`RUL-001` to `RUL-003`", []rulerefs.Citation{{ID: "RUL-001"}, {ID: "RUL-003"}}},
 		{"another joining word is no range", "RUL-001 up to RUL-003", []rulerefs.Citation{{ID: "RUL-001"}, {ID: "RUL-003"}}},
 		{"range across a URL cites its ends", "RUL-001 to https://example.com RUL-003", []rulerefs.Citation{{ID: "RUL-001"}, {ID: "RUL-003"}}},
-		{"skipped end is no range end", "RUL-001 to RUL-003-bar", []rulerefs.Citation{{ID: "RUL-001"}}},
+		{"skipped end is no range end", "RUL-001 to RUL-0035", []rulerefs.Citation{{ID: "RUL-001"}}},
+		{"hyphenated end is a range end", "RUL-001 to RUL-003-bar", []rulerefs.Citation{{ID: "RUL-001"}, {ID: "RUL-002"}, {ID: "RUL-003"}}},
 		{"range overlaps earlier citations", "RUL-002, RUL-001 to RUL-003", []rulerefs.Citation{{ID: "RUL-002"}, {ID: "RUL-001"}, {ID: "RUL-003"}}},
 	}
 	for _, tt := range tests {
