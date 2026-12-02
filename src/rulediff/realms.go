@@ -42,6 +42,14 @@ const manifestName = "realm.json"
 // directories must exist, so a wrong base fails instead of comparing with
 // nothing; pass an empty one for a new tree. baseDir needs every file of the
 // tree, manifests included. Paths are relative to headDir.
+//
+// Both directories are Realm trees, such as the rules/ directory a source
+// names; a repository root is one only when the whole repository is. Every
+// JSON file below them, outside _schema directories, is compared, and every
+// realm.json read as a manifest, so test fixtures meant to be invalid are
+// reported as any other file, such as RD000 for a manifest that doesn't parse.
+// No path can be left out, as a file left out is a change nobody compares:
+// pass the Realm's directory instead of a root that also holds fixtures.
 func CompareRealms(baseDir, headDir string, opts ...Option) *result.Result {
 	if baseDir == "" {
 		res := &result.Result{}
@@ -682,7 +690,11 @@ func sameSource(a, b depSource) bool {
 
 // compareFile runs the checks that need the kind of the Realm holding a file.
 // A source may be rooted at any directory above a file, and a root changes
-// which manifests count, so each is tried.
+// which manifests count, so each is tried. A kind depends only on the
+// manifests from the root down (realmkind.Finder.HasManifest), so it is looked
+// up at the tree's root and below each directory holding a manifest on either
+// side: the roots in between give the same kinds, and so the same
+// diagnostics. That keeps the cost linear in the depth of the file.
 func (c *realmComparison) compareFile(rel string) {
 	existed := false
 	if c.base != "" {
@@ -696,28 +708,33 @@ func (c *realmComparison) compareFile(rel string) {
 
 	changed, standardRoot := false, ""
 	root, rest := ".", rel
-	for {
-		was, now := "", kindIn(c.headKinds, c.head, root, rel)
-		if existed {
-			was = kindIn(c.baseKinds, c.base, root, rel)
-			if was != now && !changed {
-				changed = true
-				c.res.Add(result.Diagnostic{
-					Module:   module,
-					Code:     "RD028",
-					Severity: result.Error,
-					Message:  fmt.Sprintf("file moved from a %s Realm to a %s Realm for a source rooted at %q%s: the manifests around rules that already exist may not change their kind (STDRLM-011); add a new Realm with new files instead", kindName(was), kindName(now), root, c.whyCode(root, rel, was, now)),
-					Path:     rel,
-				})
+	for lookUp := true; ; {
+		if lookUp {
+			was, now := "", kindIn(c.headKinds, c.head, root, rel)
+			if existed {
+				was = kindIn(c.baseKinds, c.base, root, rel)
+				if was != now && !changed {
+					changed = true
+					c.res.Add(result.Diagnostic{
+						Module:   module,
+						Code:     "RD028",
+						Severity: result.Error,
+						Message:  fmt.Sprintf("file moved from a %s Realm to a %s Realm for a source rooted at %q%s: the manifests around rules that already exist may not change their kind (STDRLM-011); add a new Realm with new files instead", kindName(was), kindName(now), root, c.whyCode(root, rel, was, now)),
+						Path:     rel,
+					})
+				}
 			}
-		}
-		if now == entity.KindStandard && standardRoot == "" {
-			standardRoot = root
+			if now == entity.KindStandard && standardRoot == "" {
+				standardRoot = root
+			}
 		}
 		dir, below, ok := strings.Cut(rest, "/")
 		if !ok {
 			break
 		}
+		// A source rooted below root no longer sees root's manifest, if it
+		// has one; otherwise it sees the same manifests.
+		lookUp = c.hasManifest(root, existed)
 		if root == "." {
 			root = dir
 		} else {
@@ -728,6 +745,16 @@ func (c *realmComparison) compareFile(rel string) {
 	if standardRoot != "" {
 		c.checkSupersession(rel, existed, standardRoot)
 	}
+}
+
+// hasManifest reports whether the directory root of the tree holds a
+// manifest in head, or in base when the file existed there, so that its kind
+// is compared.
+func (c *realmComparison) hasManifest(root string, existed bool) bool {
+	if finder(c.headKinds, c.head, ".").HasManifest(filepath.Join(c.head, filepath.FromSlash(root))) {
+		return true
+	}
+	return existed && finder(c.baseKinds, c.base, ".").HasManifest(filepath.Join(c.base, filepath.FromSlash(root)))
 }
 
 // whyCode names, for RD028, the manifest that makes the file a code Realm's on
@@ -757,10 +784,15 @@ func kindIn(finders map[string]*realmkind.Finder, tree, root, rel string) string
 }
 
 // finder returns the Finder of finders for a source rooted at root below tree.
+// They share the manifests they read, so each is read once.
 func finder(finders map[string]*realmkind.Finder, tree, root string) *realmkind.Finder {
 	f, ok := finders[root]
 	if !ok {
-		f = realmkind.New(filepath.Join(tree, filepath.FromSlash(root)))
+		if root == "." {
+			f = realmkind.New(tree)
+		} else {
+			f = finder(finders, tree, ".").At(filepath.Join(tree, filepath.FromSlash(root)))
+		}
 		finders[root] = f
 	}
 	return f

@@ -41,6 +41,8 @@ func TestKindOf(t *testing.T) {
 		{"root of a standard with sub-realms", map[string]string{".": stdMeta + `["sub"]}`}, "a/A.json", entity.KindStandard},
 		{"sub-realm with another Realm's ID", map[string]string{".": withSub, "sub": standard}, "sub/A.json", ""},
 		{"outside the root", map[string]string{".": standard}, "../A.json", ""},
+		{"three manifests", map[string]string{".": withSub, "sub": subMeta, "sub/x": subMeta}, "sub/x/A.json", ""},
+		{"three manifests, the third unreadable", map[string]string{".": withSub, "sub": subMeta, "sub/x": "{"}, "sub/x/A.json", ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -133,5 +135,53 @@ func TestInvalidManifest(t *testing.T) {
 				t.Errorf("got (%q, %q), want (%q, %q)", path, problem, tt.path, tt.problem)
 			}
 		})
+	}
+}
+
+// HasManifest counts any realm.json, unreadable ones included, as KindOf does.
+func TestHasManifest(t *testing.T) {
+	root := t.TempDir()
+	for _, dir := range []string{"a", "b", "c"} {
+		if err := os.Mkdir(filepath.Join(root, dir), 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "a", "realm.json"), []byte(`{"realm":{"id":"dev.x"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "b", "realm.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := New(root)
+	for dir, want := range map[string]bool{".": false, "a": true, "b": true, "c": false} {
+		if got := f.HasManifest(filepath.Join(root, dir)); got != want {
+			t.Errorf("HasManifest(%s) = %v, want %v", dir, got, want)
+		}
+	}
+}
+
+// A Finder made with At sees from its own root and shares the manifests read.
+func TestAt(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "realm.json"), []byte(`{"realm":{"id":"dev.x"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(root, "a"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "a", "realm.json"), []byte(`{"realm":{"id":"dev.y","kind":"standard"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := New(root)
+	g := f.At(filepath.Join(root, "a"))
+	file := filepath.Join(root, "a", "A.json")
+	if got := g.KindOf(file); got != entity.KindStandard {
+		t.Errorf("At(a).KindOf = %q, want standard", got)
+	}
+	if len(f.manifests) != 1 {
+		t.Errorf("the root's Finder holds %d manifests, want the one At read", len(f.manifests))
+	}
+	if got := f.KindOf(file); got != "" {
+		t.Errorf("KindOf from the root = %q, want a code Realm", got)
 	}
 }

@@ -250,6 +250,8 @@ func CompareNew(head []byte, opts ...Option) *result.Result {
 // base as for that Realm's Realm Notes, or the WithContributors list on a side
 // where no Realm holds it (fileContributors).
 // File I/O errors are reported as RD000 diagnostics and processing continues.
+// As for CompareRealms, the directories are Realm trees: a repository root is
+// one only when the whole repository is, not when it also holds test fixtures.
 func CompareDir(baseDir, headDir string, opts ...Option) *result.Result {
 	res := &result.Result{}
 	for _, dir := range []string{baseDir, headDir} {
