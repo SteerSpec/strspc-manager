@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.66.0](https://github.com/SteerSpec/strspc-manager/compare/v1.65.1...v1.66.0) (2026-12-02)
+
+
+### Features
+
+* **rulelint:** report a note on a P/I rule that cites a Draft rule (NTE-045) ([#468](https://github.com/SteerSpec/strspc-manager/issues/468)) ([8010e17](https://github.com/SteerSpec/strspc-manager/commit/8010e17896b58269e1b35aff2d9373fdcae84a00))
+
+
+### Bug Fixes
+
+* **realmlint:** resolve a Standard Reference in the Realm that declares it (RM029) ([#467](https://github.com/SteerSpec/strspc-manager/issues/467)) ([3bb50aa](https://github.com/SteerSpec/strspc-manager/commit/3bb50aa16b596469ff400238bc156b44236b02bd))
+* **rulerefs:** expand RUL-030 ranges and read realm-qualified citations ([#469](https://github.com/SteerSpec/strspc-manager/issues/469)) ([909d312](https://github.com/SteerSpec/strspc-manager/commit/909d312ce432c8308fd197aa2fa020cadb3863cd))
+
+
+### Performance
+
+* **rulediff:** look up a file's kind once per manifest on its path ([#470](https://github.com/SteerSpec/strspc-manager/issues/470)) ([9119876](https://github.com/SteerSpec/strspc-manager/commit/9119876a33f86fe93a42c46f583d12f850da7cee))
+
 ## [1.65.1](https://github.com/SteerSpec/strspc-manager/compare/v1.65.0...v1.65.1) (2026-12-02)
 
 
