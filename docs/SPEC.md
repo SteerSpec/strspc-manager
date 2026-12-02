@@ -575,6 +575,7 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RL045 | Error | A live rule of a Standard Realm whose manifest declares `profiles` declares no `profiles` (STDRLM-018). |
 | RL046 | Error | The body of a Published or Implemented rule cites, in the stored form `<EUID>-<NNN>`, a Draft rule of its Realm tree (RULST-013). Text in backticks, the rule's own ID and citations qualified with a Realm outside the tree, such as a dependency, are ignored. Qualified citations resolve only in `LintRealm`, which knows the tree. |
 | RL047 | Error | A rule of a Standard Realm that is not Abandoned, Retired or Terminated declares `overrides` (STDRLM-022), whatever Rule it names, a Rule of another Standard Realm included. A Draft fix that supersedes a live rule is not exempt. |
+| RL048 | Info | A note on a Published or Implemented rule cites, in the stored form `<EUID>-<NNN>`, a Draft rule of its Realm tree (NTE-045). Text in backticks counts (RUL-029); citations qualified with a Realm outside the tree, such as a dependency, are ignored. Qualified citations resolve only in `LintRealm`, which knows the tree. Info while NTE-045 is Draft in the pinned core, also under `--strict`. |
 
 #### `rule-diff` (RD)
 
@@ -824,6 +825,7 @@ github://<owner>/<repo>@<ref>[/<path>]
 29. Each `standard` note's `<id>` resolves to a declared reference (NTE-016). This needs the manifests, so it runs in `strspc realm validate` and only for a Realm with a `realm.json`, not in `strspc lint`. A sub-realm linted alone reads its parent from `../realm.json`.
 30. Bodies of `P` and `I` rules cite no Draft rule of their Realm tree outside backticks (RULST-013, RL046). A rule never returns to Draft and its body is final once Published, so the citer entered Published citing a Draft rule. Citations qualified with a dependency are allowed (RULST-013/02).
 31. In a Standard Realm, no rule that is not `A`, `R` or `T` declares `overrides` (STDRLM-022, RL047), whatever it names. A Draft rule drops it; a rule past Draft is cured by a successor without `overrides`, and enters `T` when that successor enters `P` (STDRLM-013).
+32. Notes on `P` and `I` rules cite no Draft rule of their Realm tree (NTE-045, RL048). The condition is read on the result, so a note written on a Draft rule breaks it once that rule is Published while the cited rule stays Draft (NTE-045/02). Citations qualified with a dependency are allowed. NTE-045 is Draft in the pinned core, so RL048 is Info and fails no build until it is Implemented.
 
 **Output:** GitHub Actions annotations inline on PR files, plus a summary check.
 
