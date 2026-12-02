@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.65.1](https://github.com/SteerSpec/strspc-manager/compare/v1.65.0...v1.65.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **rulelint:** check the hash of each contained Entity in RL011 and RD008 ([#464](https://github.com/SteerSpec/strspc-manager/issues/464)) ([a153c70](https://github.com/SteerSpec/strspc-manager/commit/a153c70eb0b042ce7bc1c2065b2d0ff3f140feb2))
+
 ## [1.65.0](https://github.com/SteerSpec/strspc-manager/compare/v1.64.0...v1.65.0) (2026-12-02)
 
 
