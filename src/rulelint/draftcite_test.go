@@ -28,8 +28,9 @@ func TestRL046_PublishedBodyCitesDraft(t *testing.T) {
 		{"Published cites a Published", "P", "MUST apply TST-003.", 0},
 		{"cited twice, reported once", "P", "MUST apply TST-002, then TST-002 again.", 1},
 		{"backticked", "P", "MUST apply `TST-002`.", 0},
-		{"prose label", "P", "MUST apply see:TST-002.", 1},
+		{"qualified with a one-component Realm outside the tree", "P", "MUST apply see:TST-002.", 0},
 		{"qualified with a Realm outside the tree", "P", "MUST apply dev.other.realm:TST-002.", 0},
+		{"a range cites the rules between its ends", "P", "MUST apply TST-001 to TST-003.", 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -116,6 +117,9 @@ func TestRL048_NoteOnPublishedCitesDraft(t *testing.T) {
 		{"cited twice, reported once", "P", "See TST-002, then TST-002 again.", 1},
 		{"in backticks", "P", "See `TST-002`.", 1},
 		{"qualified with a Realm outside the tree", "P", "See dev.other.realm:TST-002.", 0},
+		{"qualified with a one-component Realm outside the tree", "P", "See see:TST-002.", 0},
+		{"a range cites the rules between its ends", "P", "See TST-001 to TST-003.", 1},
+		{"a reversed range cites only its ends", "P", "See TST-003 to TST-001.", 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -11,8 +11,7 @@ import (
 
 // citeScope is the Realm tree a lint run covers, for resolving a qualified
 // citation: the IDs of its Realms and those its manifests depend on. It is
-// empty for a directory with no manifest, where only bare citations and prose
-// labels resolve.
+// empty for a directory with no manifest, where only bare citations resolve.
 type citeScope struct {
 	realmIDs map[string]bool
 	depIDs   map[string]bool
