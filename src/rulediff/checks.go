@@ -674,31 +674,52 @@ func checkTimestamp(base, head *entity.File, res *result.Result, path string) {
 	}
 }
 
-// checkHashBytes runs RD008: rule_set.hash must match the recomputed blake3 hash.
-// A nil hash field is skipped (hash is optional).
+// checkHashBytes runs RD008: rule_set.hash must match the recomputed blake3
+// hash, for the file's own Entity and for each contained Entity at any depth,
+// each over its own JSON. A nil hash field is skipped (hash is optional).
 func checkHashBytes(head *entity.File, headData []byte, res *result.Result, path string) {
-	if head.RuleSet.Hash == nil {
-		return
+	mismatch := func(computed, stored, hashPath string) {
+		if computed == stored {
+			return
+		}
+		res.Add(result.Diagnostic{
+			Module:   module,
+			Code:     "RD008",
+			Severity: result.Error,
+			Message:  fmt.Sprintf("rule_set.hash mismatch: computed %q, file has %q", computed, stored),
+			Path:     hashPath,
+		})
 	}
-	computed, err := entity.ComputeHash(headData)
+	if head.RuleSet.Hash != nil {
+		computed, err := entity.ComputeHash(headData)
+		if err != nil {
+			res.Add(result.Diagnostic{
+				Module:   module,
+				Code:     "RD008",
+				Severity: result.Error,
+				Message:  "failed to compute hash: " + err.Error(),
+				Path:     path + "/rule_set.hash",
+			})
+			return
+		}
+		mismatch(computed, *head.RuleSet.Hash, path+"/rule_set.hash")
+	}
+
+	contained, err := entity.ContainedHashes(headData)
 	if err != nil {
 		res.Add(result.Diagnostic{
 			Module:   module,
 			Code:     "RD008",
 			Severity: result.Error,
-			Message:  "failed to compute hash: " + err.Error(),
-			Path:     path + "/rule_set.hash",
+			Message:  "failed to compute the hashes of contained Entities: " + err.Error(),
+			Path:     path,
 		})
 		return
 	}
-	if computed != *head.RuleSet.Hash {
-		res.Add(result.Diagnostic{
-			Module:   module,
-			Code:     "RD008",
-			Severity: result.Error,
-			Message:  fmt.Sprintf("rule_set.hash mismatch: computed %q, file has %q", computed, *head.RuleSet.Hash),
-			Path:     path + "/rule_set.hash",
-		})
+	for _, c := range contained {
+		if c.Stored != nil {
+			mismatch(c.Computed, *c.Stored, path+" > "+strings.Join(c.Path, " > ")+"/rule_set.hash")
+		}
 	}
 }
 
