@@ -23,6 +23,7 @@ jobs:
           private-key: ${{ secrets.STEERSPEC_PRIVATE_KEY }}
 
       - uses: googleapis/release-please-action@v5
+        id: release
         with:
           # Not GITHUB_TOKEN: its tag pushes would not trigger the GoReleaser
           # workflow and its PRs get no CI. Not a PAT either: PAT commits are unsigned.
@@ -31,3 +32,30 @@ jobs:
           target-branch: main
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+      # A release leaves main ahead of develop (release commit, CHANGELOG,
+      # manifest). Open the back-merge PR here with a conventional title: a PR
+      # opened by hand takes its title from main's oldest commit, a merge
+      # commit, and fails the PR title check (#459). The App token makes the
+      # PR run CI and auto-approve.
+      - name: Open the main→develop back-merge PR
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          open=$(gh pr list -R "$REPO" --base develop --head main --state open --json number -q '.[0].number')
+          if [ -n "$open" ]; then
+            echo "back-merge PR #$open is already open"
+            exit 0
+          fi
+          ahead=$(gh api "repos/$REPO/compare/develop...main" -q .ahead_by)
+          if [ "$ahead" = 0 ]; then
+            echo "develop already contains main"
+            exit 0
+          fi
+          gh pr create -R "$REPO" --base develop --head main \
+            --title "chore: merge main into develop after the $TAG release" \
+            --body "Brings the $TAG release commit, CHANGELOG and manifest from main back into develop. Merge with a merge commit, not a squash, so main stays an ancestor of develop."
