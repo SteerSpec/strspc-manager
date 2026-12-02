@@ -178,6 +178,31 @@ func TestResolveStandard_NearestFirst(t *testing.T) {
 	}
 }
 
+// TestDeclaringManifest checks which of the trailing manifest scopes declares
+// the reference an id resolves to.
+func TestDeclaringManifest(t *testing.T) {
+	asvs := []StandardRef{{ID: "owasp.asvs"}}
+	tcf := []StandardRef{{ID: "iab.tcf"}}
+	for _, tt := range []struct {
+		name      string
+		id        string
+		manifests int
+		scopes    [][]StandardRef
+		want      int
+	}{
+		{"the entity's own", "owasp.asvs", 2, [][]StandardRef{asvs, nil, asvs, asvs}, -1},
+		{"a containing entity's", "owasp.asvs", 2, [][]StandardRef{nil, asvs, asvs, nil}, -1},
+		{"the nearest manifest", "owasp.asvs", 2, [][]StandardRef{nil, asvs, asvs}, 0},
+		{"the farther manifest", "iab.tcf", 2, [][]StandardRef{nil, asvs, tcf}, 1},
+		{"none", "ietf.rfc2119", 2, [][]StandardRef{asvs, asvs, tcf}, -1},
+		{"fewer scopes than manifests", "iab.tcf", 3, [][]StandardRef{asvs, tcf}, 1},
+	} {
+		if got := DeclaringManifest(tt.id, tt.manifests, tt.scopes...); got != tt.want {
+			t.Errorf("%s: got %d, want %d", tt.name, got, tt.want)
+		}
+	}
+}
+
 // TestParentRealm checks when a manifest above a directory is its parent.
 func TestParentRealm(t *testing.T) {
 	write := func(t *testing.T, id string, subs ...string) string {

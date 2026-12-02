@@ -258,15 +258,8 @@ func declaring(lr *linkRealm, hop inherit.Hop, id string) *linkRealm {
 	}
 	// The manifests' scopes are the last of hop.Scopes, in that order. A
 	// hop built with fewer, as a test may, has the first of them.
-	first := max(len(hop.Scopes)-len(manifests), 0)
-	for i, scope := range hop.Scopes {
-		if entity.FindStandard(scope, id) == nil {
-			continue
-		}
-		if i >= first && i-first < len(manifests) {
-			return manifests[i-first]
-		}
-		return nil
+	if i := entity.DeclaringManifest(id, len(manifests), hop.Scopes...); i >= 0 {
+		return manifests[i]
 	}
 	return nil
 }
