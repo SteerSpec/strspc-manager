@@ -51,8 +51,8 @@ jobs:
           verify: false
 
   # Dogfood: the released CLI validates this repository's realm (rules/)
-  # and evaluates the change through the org reusable workflows
-  # (SteerSpec/.github). Without ANTHROPIC_API_KEY the check is static-only.
+  # through the org reusable workflows (SteerSpec/.github). The check here
+  # is static-only: the org strspc-gate evaluates each change, once.
   # Rule lifecycle moves one step per PR into develop. A release (the
   # same-repository develop -> main PR, and the resulting push to main)
   # aggregates those steps, which rulediff reads as skipped states (RD003), so
@@ -87,8 +87,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    secrets:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
   lint-commits:
     runs-on: ubuntu-latest
