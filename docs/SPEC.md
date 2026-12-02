@@ -538,7 +538,7 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RL008 | Error | A note `rule_ref` names a rule that does not exist in the same entity. |
 | RL009 | Error | A note ID is not `<rule_id>/<NN>`, or its prefix differs from `rule_ref`. |
 | RL010 | Error | A note type is outside the closed enum. |
-| RL011 | Error | `rule_set.hash` is malformed, cannot be computed, or differs from the Blake3 hash of the file. |
+| RL011 | Error | A `rule_set.hash`, of the file's Entity or of a contained Entity at any depth, is malformed, cannot be computed, or differs from the Blake3 hash of that Entity's JSON. |
 | RL012 | Warning | A rule's `supersedes` names a rule ID not found in the scanned files. |
 | RL013 | Error | `rule_set.version` is not valid semver. |
 | RL014 | Warning | A `supersedes`/`extends`/`related` note references an unqualified rule ID that was not found. |
@@ -588,7 +588,7 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RD005 | Error | A rule, sub-entity or entity file present in the base version was deleted. A file with a top-level `realm` key and no entity content holds no rules, so deleting it is not RD005. |
 | RD006 | Warning | A superseding rule reached `I` but the superseded rule is missing or in neither state `R` nor `T` (RULST-012 lets a superseded Published rule go to `T`). |
 | RD007 | Error | `rule_set.version` is not valid semver or not strictly higher than the base version. |
-| RD008 | Error | `rule_set.hash` cannot be computed or differs from the Blake3 hash of the head file. |
+| RD008 | Error | A `rule_set.hash` in the head file, of its Entity or of a contained Entity at any depth, cannot be computed or differs from the Blake3 hash of that Entity's JSON. |
 | RD009 | Error | `rule_set.timestamp` is unchanged from the base version. |
 | RD010 | Error | A new rule reuses a rule number present in the base version. |
 | RD011 | Error | A new rule or new note has an empty `added_by`. |
