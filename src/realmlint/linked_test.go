@@ -335,3 +335,58 @@ func TestLinked_SiblingDependency(t *testing.T) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+// A note of a sub-realm's entity resolves the `realm` of its Standard
+// Reference against the dependencies of the Realm whose manifest declares the
+// reference, as coverage does, so RM029 and the coverage figure read one
+// clause list: the parent's pin for a reference the parent declares, even
+// when the sub-realm pins another transcription of the Standard Realm, and
+// the sub-realm's own pin for a reference it declares itself (RLM-014).
+func TestLinked_NoteResolvesInDeclaringRealm(t *testing.T) {
+	f := newLinkedFixture()
+	f.realm.SubRealms = []string{"team"}
+	root := f.write(t)
+	// Another transcription of the same Standard Realm: V2.1.1 is gone and
+	// V4.1.1 is new.
+	std3 := filepath.Join(root, "..", "std3")
+	next := *f.std
+	next.Realm.Version, next.Realm.Edition = "3.0.0", "6.0.0"
+	writeManifest(t, std3, &next, false)
+	v3 := *f.stdV
+	v3.Rules = []entity.Rule{f.stdV.Rules[0], f.stdV.Rules[1]}
+	v3.Rules[1].Clause = "V4.1.1"
+	writeEntityFile(t, std3, "V.json", &v3)
+	team := filepath.Join(root, "team")
+	teamRef := f.realm.Realm.Standards[0]
+	teamRef.Version = "6.0.0"
+	for _, tt := range []struct {
+		name   string
+		refs   []entity.StandardRef // The sub-realm's own references.
+		clause string
+		want   map[string]int
+	}{
+		{"parent's reference, in the parent's pin only", nil, "V2.1.1", map[string]int{}},
+		{"parent's reference, in the sub-realm's pin only", nil, "V4.1.1", map[string]int{"RM029": 1}},
+		{"sub-realm's reference, in the parent's pin only", []entity.StandardRef{teamRef}, "V2.1.1", map[string]int{"RM029": 1}},
+		{"sub-realm's reference, in the sub-realm's pin only", []entity.StandardRef{teamRef}, "V4.1.1", map[string]int{}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			writeManifest(t, team, &entity.RealmFile{
+				Schema:       "./_schema/realm.v1.schema.json",
+				Realm:        entity.RealmMeta{ID: "dev.test.app.team", Title: "T", Version: "1.0.0", Standards: tt.refs},
+				Dependencies: []entity.RealmDep{{RealmID: stdID, Version: "3.0.0", Source: "../../std3/"}},
+			}, false)
+			writeEntityFile(t, team, "TEAM.json", &entity.File{
+				Schema:  "./_schema/entity.v1.schema.json",
+				Entity:  entity.Entity{ID: "TEAM", Title: "T"},
+				RuleSet: entity.RuleSet{Version: "0.1.0", Timestamp: "2026-01-01T00:00:00Z"},
+				Rules:   []entity.Rule{{ID: "TEAM-001", State: entity.StateDraft, Body: "The team MUST work.", AddedBy: "github:a", AddedAt: "2026-01-01"}},
+				Notes:   []entity.Note{{ID: "TEAM-001/01", RuleRef: "TEAM-001", Type: entity.NoteTypeStandard, Content: "owasp.asvs:" + tt.clause, AddedBy: "github:a", AddedAt: "2026-01-01"}},
+			})
+			got := countCodes(lintLinked(t, root, WithDependencyFetcher(localFetcher)), append(linkedCodes, "RM014", "RM016")...)
+			if !maps.Equal(got, tt.want) {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

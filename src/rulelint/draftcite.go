@@ -11,8 +11,7 @@ import (
 
 // citeScope is the Realm tree a lint run covers, for resolving a qualified
 // citation: the IDs of its Realms and those its manifests depend on. It is
-// empty for a directory with no manifest, where only bare citations and prose
-// labels resolve.
+// empty for a directory with no manifest, where only bare citations resolve.
 type citeScope struct {
 	realmIDs map[string]bool
 	depIDs   map[string]bool
@@ -74,5 +73,44 @@ func checkDraftCitations(ef *entity.File, fpath string, states map[string]string
 	}
 	for i := range ef.SubEntities {
 		checkDraftCitations(&ef.SubEntities[i], fpath, states, scope, res)
+	}
+}
+
+// checkDraftNoteCitations runs RL048 (NTE-045) on ef and its sub-entities: a
+// note on a Published or Implemented rule cites, in the stored form, a Draft
+// rule of the Realm tree. The condition is read on the result, so a note
+// written on a Draft rule breaks it once its rule is Published while the cited
+// rule stays Draft (NTE-045/02). A citation in backticks counts, as RUL-029
+// sets no exemption for it; a citation qualified with a Realm outside the
+// tree, such as a dependency, is left out. states holds the rules of the tree
+// by bare ID. NTE-045 is Draft in the pinned core, so the finding is
+// information and never fails a build, also under --strict.
+func checkDraftNoteCitations(ef *entity.File, fpath string, states map[string]string, scope citeScope, res *result.Result) {
+	for _, n := range ef.Notes {
+		state := "Published"
+		switch states[n.RuleRef] {
+		case entity.StatePublished:
+		case entity.StateImplemented:
+			state = "Implemented"
+		default:
+			continue
+		}
+		reported := make(map[string]bool)
+		for _, cit := range rulerefs.Citations(n.Content) {
+			if reported[cit.ID] || states[cit.ID] != entity.StateDraft || !cit.InTree(scope.realmIDs, scope.depIDs) {
+				continue
+			}
+			reported[cit.ID] = true
+			res.Add(result.Diagnostic{
+				Module:   module,
+				Code:     "RL048",
+				Severity: result.Info,
+				Message:  fmt.Sprintf("note %s is on %s, a %s rule, and cites %s, a Draft rule of its Realm tree: publish %s (NTE-045)", n.ID, n.RuleRef, state, cit.ID, cit.ID),
+				Path:     fpath,
+			})
+		}
+	}
+	for i := range ef.SubEntities {
+		checkDraftNoteCitations(&ef.SubEntities[i], fpath, states, scope, res)
 	}
 }

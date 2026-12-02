@@ -35,6 +35,13 @@ func New(root string) *Finder {
 	return &Finder{root: root, manifests: make(map[string]manifest)}
 }
 
+// At returns a Finder for the directory root that shares f's manifests, each
+// read once for both, as when the sources rooted at each directory of one
+// tree are tried. Neither is safe for concurrent use with the other.
+func (f *Finder) At(root string) *Finder {
+	return &Finder{root: root, manifests: f.manifests}
+}
+
 // KindOf returns entity.KindStandard for a file in one of the two layouts
 // that make it a Standard Realm's, and the empty kind of a code Realm for any
 // other. It is a whitelist, so a layout nobody thought of is evaluated. Of the
@@ -86,6 +93,9 @@ func (f *Finder) standard(path string) bool {
 			}
 			at = append(at, depth)
 			realms = append(realms, m.file)
+			if len(realms) > 2 {
+				return false // Neither layout has three; the rest can't change that.
+			}
 		}
 		if depth == len(names) {
 			break
@@ -174,6 +184,18 @@ func (f *Finder) InvalidManifest(path string) (manifestPath, problem string) {
 		}
 		dir, at = filepath.Join(dir, names[depth]), filepath.Join(at, names[depth])
 	}
+}
+
+// HasManifest reports whether the directory dir holds a realm.json, readable
+// or not, as KindOf sees it: a link or special file is one. KindOf depends only
+// on the manifests from the root down, so roots between two such directories
+// give every file the same kind.
+func (f *Finder) HasManifest(dir string) bool {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return true // In doubt: the caller looks the kind up.
+	}
+	return f.load(abs).found
 }
 
 // load returns the manifest of dir.

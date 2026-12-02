@@ -300,8 +300,8 @@ func (l *Linter) LintDir(ctx context.Context, dir string) *result.Result {
 // LintRealm validates all entity JSON files in a realm directory tree recursively
 // and runs cross-entity reference checks (RL012, RL014) and, given a manifest,
 // the check of `standard` notes against declarations (RL031) and the checks
-// that depend on the Realm's kind (RL033 to RL041, RL045, RL047), and RL046 with
-// citations qualified with the tree's Realms resolved. ctx bounds the JSON
+// that depend on the Realm's kind (RL033 to RL041, RL045, RL047), and RL046 and
+// RL048 with citations qualified with the tree's Realms resolved. ctx bounds the JSON
 // Schema fetch (RL002).
 // When the realm declares sub_realms, each sub-realm directory is linted
 // separately, and cross-references are validated globally across the
@@ -362,6 +362,7 @@ func (l *Linter) lintRealmWithSubs(ctx context.Context, dir string, rf *entity.R
 	for _, de := range allParsed {
 		checkCrossRefs(de.file, de.path, allRuleIDs, inherits, superseded, states, res, l.cfg.Strict)
 		checkDraftCitations(de.file, de.path, states, scope, res)
+		checkDraftNoteCitations(de.file, de.path, states, scope, res)
 	}
 
 	return res
@@ -455,6 +456,7 @@ func (l *Linter) lintDir(ctx context.Context, dir, kind string, scope citeScope,
 	for _, de := range parsed {
 		checkCrossRefs(de.file, de.path, allRuleIDs, inherits, superseded, states, res, l.cfg.Strict)
 		checkDraftCitations(de.file, de.path, states, scope, res)
+		checkDraftNoteCitations(de.file, de.path, states, scope, res)
 	}
 
 	return res

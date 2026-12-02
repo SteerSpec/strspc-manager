@@ -93,7 +93,9 @@ func (ls *linkedStandards) resolve(s realmScope, id string) (declared bool, fd *
 // A reference resolves its `realm` against its own Realm's dependencies, then
 // those the Realm inherits, a sub-realm's parent's (RLM-014), then those of
 // the rest of the tree (STDREF-017), so a sub-realm's own pin of a dependency
-// is the one its references are judged against. The parent of a
+// is the one its references are judged against. A note's reference resolves
+// where it is declared, so an entity of a sub-realm that maps a reference the
+// root declares is judged against the root's pin. The parent of a
 // sub-realm linted on its own is not fetched, so its declarations get only the
 // checks that need no fetch. Without a dependency fetcher those are all that
 // run: whether a `realm` is a declared dependency, and whether a `version` is
@@ -152,7 +154,11 @@ func checkLinkedStandards(dir string, rf *entity.RealmFile, realmPath string, fe
 			}
 		}
 		ls.checkRefs(ef.Entity.Standards, path, s)
-		ls.checkNotes(ef, scopes, path, s)
+		// scopes ends with the manifests of the entity's Realm and of the
+		// Realm around it: the root for a sub-realm, whose references
+		// resolve in the root, and the parent for the root, which is not
+		// fetched, so its references resolve in the root.
+		ls.checkNotes(ef, scopes, path, [2]realmScope{s, root})
 	})
 }
 
@@ -249,9 +255,16 @@ func (ls *linkedStandards) checkRef(ref entity.StandardRef, path string, s realm
 // Reference, resolved in scopes (NTE-016), has a `realm`: the clause is in the
 // whole clause list of that Realm, whatever the profile, matched exactly
 // (STDREF-021). A note whose content doesn't parse is RL029's, and one whose
-// id resolves nowhere RL031's. The `realm` is resolved in s, the Realm
-// holding ef.
-func (ls *linkedStandards) checkNotes(ef *entity.File, scopes [][]entity.StandardRef, path string, s realmScope) {
+// id resolves nowhere RL031's.
+//
+// The `realm` resolves where the reference is declared, as coverage resolves
+// it, so RM029 and the coverage figure read one clause list (STDREF-024): a
+// reference the i-th of the two manifest scopes ending scopes declares in
+// manifests[i], and one an entity declares in manifests[0], the Realm holding
+// ef. So an entity of a sub-realm that maps a reference the root declares is
+// judged against the root's pin, even when the sub-realm pins another
+// transcription of that Standard Realm (RLM-014).
+func (ls *linkedStandards) checkNotes(ef *entity.File, scopes [][]entity.StandardRef, path string, manifests [2]realmScope) {
 	for _, n := range ef.Notes {
 		if n.Type != entity.NoteTypeStandard {
 			continue
@@ -264,7 +277,11 @@ func (ls *linkedStandards) checkNotes(ef *entity.File, scopes [][]entity.Standar
 		if ref == nil || ref.Realm == "" {
 			continue // RL031, or a standard without a Standard Realm.
 		}
-		_, fd := ls.resolve(s, ref.Realm)
+		from := manifests[0]
+		if i := entity.DeclaringManifest(id, len(manifests), scopes...); i >= 0 {
+			from = manifests[i]
+		}
+		_, fd := ls.resolve(from, ref.Realm)
 		sr := ls.standardRealm(fd)
 		if sr == nil || sr.Clauses == nil || sr.HasClause(clause) {
 			continue

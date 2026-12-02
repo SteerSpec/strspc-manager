@@ -143,3 +143,28 @@ func ResolveStandard(id string, scopes ...[]StandardRef) *StandardRef {
 	}
 	return nil
 }
+
+// DeclaringManifest returns which manifest declares the reference id
+// resolves to in scopes (NTE-016), the last `manifests` of which are the
+// manifests' scopes, nearest first: the index of that manifest among them, or -1
+// when an earlier scope, an entity's, holds id first, or none does. A
+// manifest's scope is told by its position, so an entity whose references
+// equal a manifest's is still an entity. When scopes are fewer than
+// manifests, they are the first manifests' scopes.
+//
+// The `realm` of a reference a manifest declares resolves against the
+// dependencies of the Realm that manifest belongs to, so coverage (STDREF-024)
+// and RM029 (STDREF-021) read one clause list for it whatever entity maps it.
+func DeclaringManifest(id string, manifests int, scopes ...[]StandardRef) int {
+	first := max(len(scopes)-manifests, 0)
+	for i, refs := range scopes {
+		if FindStandard(refs, id) == nil {
+			continue
+		}
+		if i < first {
+			return -1
+		}
+		return i - first
+	}
+	return -1
+}
