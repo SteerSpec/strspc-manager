@@ -145,8 +145,8 @@ func ResolveStandard(id string, scopes ...[]StandardRef) *StandardRef {
 }
 
 // DeclaringManifest returns which manifest declares the reference id
-// resolves to in scopes (NTE-016), whose last manifests scopes are those of
-// the manifests, nearest first: the index of that manifest among them, or -1
+// resolves to in scopes (NTE-016), the last `manifests` of which are the
+// manifests' scopes, nearest first: the index of that manifest among them, or -1
 // when an earlier scope, an entity's, holds id first, or none does. A
 // manifest's scope is told by its position, so an entity whose references
 // equal a manifest's is still an entity. When scopes are fewer than
