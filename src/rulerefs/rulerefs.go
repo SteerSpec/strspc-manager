@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/SteerSpec/strspc-manager/src/entity"
 	"github.com/SteerSpec/strspc-manager/src/render"
@@ -482,38 +483,100 @@ type Citation struct {
 }
 
 // InTree reports whether c can name a rule of a Realm tree whose Realms are
-// realmIDs and whose manifests depend on depIDs: bare, qualified with one of
-// its Realms, or with a qualifier that has no dot and names neither one of
-// them nor a dependency, which is a label in prose, such as see:RUL-004, as
-// CheckText reads it. A realm ID may have one component, such as core.
-func (c Citation) InTree(realmIDs, depIDs map[string]bool) bool {
-	switch {
-	case c.Realm == "" || realmIDs[c.Realm]:
-		return true
-	case depIDs[c.Realm]:
-		return false
-	}
-	return !strings.Contains(c.Realm, ".")
+// realmIDs: bare, or qualified with one of its Realms. A qualified citation
+// names the rule of the Realm it is qualified with (RUL-029), whatever the
+// qualifier's shape, so see:RUL-004 names a Realm "see" and not the tree's
+// RUL-004. A realm ID may have one component, such as core. depIDs, the
+// Realms the tree's manifests depend on, no longer changes the answer, as a
+// dependency is never one of realmIDs; it is kept for compatibility.
+func (c Citation) InTree(realmIDs, _ map[string]bool) bool {
+	return c.Realm == "" || realmIDs[c.Realm]
+}
+
+// maxRangeExpansion bounds the rules that the ranges of one text cite beyond
+// their ends. A range past what is left of the bound cites only its ends. One
+// range spans at most 999 rules, so a single range always expands in full.
+const maxRangeExpansion = 1000
+
+// rangeJoinRe matches what joins the two ends of a range (RUL-030).
+var rangeJoinRe = regexp.MustCompile(`^[ \t]+to[ \t]+$`)
+
+// citationEnd is a citation found in a line, with its place, for reading
+// ranges.
+type citationEnd struct {
+	cit        Citation
+	euid       string
+	num        int
+	start, end int
 }
 
 // Citations returns the distinct citations in text, in the order they first
-// appear, as CheckText finds them in the stored form: outside URLs, and not
-// part of a longer hyphenated token. It resolves none of them, and it doesn't
-// read a Realm's rendered form or the ignore marker.
+// appear, in the stored form (RUL-029): an identifier <EUID>-NNN, optionally
+// qualified as <realm-id>:<EUID>-NNN, outside URLs, not part of a longer
+// hyphenated token, and not preceded by a letter, a digit, a colon or a dot.
+// A qualified citation keeps its qualifier, whatever its shape. A range, two
+// identifiers of one Entity with the same qualifier joined by "to" on one
+// line, cites each rule from the first to the last (RUL-030); the rules
+// between its ends come in ascending order, after the first end. A range
+// whose ends name different Entities or qualifiers, or whose first end is the
+// greater, cites only its ends, as does any range past maxRangeExpansion. It
+// resolves none of the citations, and it doesn't read a Realm's rendered form
+// or the ignore marker. CheckText still reads the stored form with its own,
+// older grammar.
 func Citations(text string) []Citation {
 	var out []Citation
 	seen := make(map[Citation]bool)
+	add := func(c Citation) {
+		if !seen[c] {
+			seen[c] = true
+			out = append(out, c)
+		}
+	}
+	budget := maxRangeExpansion
 	for _, line := range strings.Split(text, "\n") {
 		line = urlRe.ReplaceAllStringFunc(line, func(u string) string { return strings.Repeat(" ", len(u)) })
-		storedCitations(line, func(realm, euid, num string) {
-			c := Citation{Realm: realm, ID: euid + "-" + num}
-			if !seen[c] {
-				seen[c] = true
-				out = append(out, c)
+		var prev *citationEnd
+		for _, m := range citationRe.FindAllStringSubmatchIndex(line, -1) {
+			if embedded(line, m[0], m[1]) || !citationStart(line, m[0]) {
+				prev = nil
+				continue
 			}
-		})
+			euid, digits := line[m[4]:m[5]], line[m[6]:m[7]]
+			num := 0
+			for _, d := range digits {
+				num = num*10 + int(d-'0')
+			}
+			cur := &citationEnd{Citation{Realm: qualifier(line, m), ID: euid + "-" + digits}, euid, num, m[0], m[1]}
+			if prev != nil && inRange(line, prev, cur) && cur.num-prev.num-1 <= budget {
+				budget -= cur.num - prev.num - 1
+				for n := prev.num + 1; n < cur.num; n++ {
+					add(Citation{Realm: cur.cit.Realm, ID: fmt.Sprintf("%s-%03d", euid, n)})
+				}
+			}
+			add(cur.cit)
+			prev = cur
+		}
 	}
 	return out
+}
+
+// citationStart reports whether a citation may start at line[start]: it is not
+// preceded by a letter, a digit, a colon or a dot (RUL-029). A qualifier's tail,
+// such as shop:RUL-004 in com.acme.shop:RUL-004, is no citation.
+func citationStart(line string, start int) bool {
+	if start == 0 {
+		return true
+	}
+	r, _ := utf8.DecodeLastRuneInString(line[:start])
+	return r != ':' && r != '.' && !unicode.IsLetter(r) && !unicode.IsDigit(r)
+}
+
+// inRange reports whether first and last are the ends of a range that cites
+// rules between them (RUL-030): joined by "to", of one Entity and one
+// qualifier, and in ascending order with a rule between them.
+func inRange(line string, first, last *citationEnd) bool {
+	return rangeJoinRe.MatchString(line[first.end:last.start]) &&
+		first.euid == last.euid && first.cit.Realm == last.cit.Realm && first.num < last.num
 }
 
 // qualifier returns the realm prefix of a match, if it has one.

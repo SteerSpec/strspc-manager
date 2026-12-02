@@ -142,16 +142,35 @@ func TestCompareRealms_CitersOfChangedRule(t *testing.T) {
 			wantMessages: []string{"Realm Note REALM/001 cites RUL-001, whose body changed (r0 to r1): check that it still reads right"},
 		},
 		{
-			name: "a prose label is no Realm, and a body citing its own rule is left out",
+			name: "a body citing its own rule is left out",
 			base: func(t *testing.T) tree {
-				return tree{"realm.json": codeRealm, "RUL.json": citeFile(t, "RUL", []entity.Rule{citeRule(cited, "P", 0, "RUL-001 holds.")}), "NTE.json": citer(t, "No citation.", "see:RUL-001")}
+				return tree{"realm.json": codeRealm, "RUL.json": citeFile(t, "RUL", []entity.Rule{citeRule(cited, "P", 0, "RUL-001 holds.")}), "NTE.json": citer(t, "No citation.", "See RUL-001.")}
 			},
 			head: func(t *testing.T) tree {
 				next := citeRule("RUL-002", "D", 0, "y")
 				next.Supersedes = new(cited)
-				return tree{"realm.json": codeRealm, "RUL.json": citeFile(t, "RUL", []entity.Rule{citeRule(cited, "P", 0, "RUL-001 holds."), next}), "NTE.json": citer(t, "No citation.", "see:RUL-001")}
+				return tree{"realm.json": codeRealm, "RUL.json": citeFile(t, "RUL", []entity.Rule{citeRule(cited, "P", 0, "RUL-001 holds."), next}), "NTE.json": citer(t, "No citation.", "See RUL-001.")}
 			},
 			wantMessages: []string{"note NTE-001/01 cites RUL-001, which RUL-002 supersedes: check that it still reads right"},
+		},
+		{
+			name: "a one-component qualifier names another Realm, not the tree's rule",
+			base: func(t *testing.T) tree {
+				return tree{"realm.json": codeRealm, "RUL.json": baseRUL(t), "NTE.json": citer(t, "No citation.", "see:RUL-001")}
+			},
+			head: func(t *testing.T) tree {
+				return tree{"realm.json": codeRealm, "RUL.json": citeFile(t, "RUL", []entity.Rule{citeRule(cited, "D", 1, "New.")}), "NTE.json": citer(t, "No citation.", "see:RUL-001")}
+			},
+		},
+		{
+			name: "a range cites the rules between its ends",
+			base: func(t *testing.T) tree {
+				return tree{"realm.json": codeRealm, "RUL.json": citeFile(t, "RUL", []entity.Rule{citeRule("RUL-000", "P", 0, "x"), citeRule(cited, "D", 0, "A Rule MUST hold."), citeRule("RUL-002", "P", 0, "y")}), "NTE.json": citer(t, "No citation.", "See RUL-000 to RUL-002.")}
+			},
+			head: func(t *testing.T) tree {
+				return tree{"realm.json": codeRealm, "RUL.json": citeFile(t, "RUL", []entity.Rule{citeRule("RUL-000", "P", 0, "x"), citeRule(cited, "D", 1, "New."), citeRule("RUL-002", "P", 0, "y")}), "NTE.json": citer(t, "No citation.", "See RUL-000 to RUL-002.")}
+			},
+			wantMessages: []string{"note NTE-001/01 cites RUL-001, whose body changed (r0 to r1): check that it still reads right"},
 		},
 		{
 			name: "Realm Notes are matched by manifest, as their IDs repeat",
