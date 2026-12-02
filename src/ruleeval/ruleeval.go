@@ -384,10 +384,28 @@ type Evaluator struct {
 	cfg      Config
 }
 
+// stateOrder lists the lifecycle state codes in lifecycle order, so that a
+// message names states in a stable order.
+var stateOrder = []string{
+	entity.StateDraft, entity.StateAbandoned, entity.StatePublished,
+	entity.StateImplemented, entity.StateRetired, entity.StateTerminated,
+}
+
+// orderedStates returns the codes of set in lifecycle order.
+func orderedStates(set map[string]bool) []string {
+	out := []string{}
+	for _, s := range stateOrder {
+		if set[s] {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // New creates an Evaluator with the given provider and options.
 // Provider may be nil if StaticOnly is enabled; otherwise it is required.
 // Returns an error if any fail_on or evaluate state code is not a valid
-// lifecycle state.
+// lifecycle state, or if a fail_on state is not evaluated (SPCFG-013).
 func New(provider Provider, opts ...Option) (*Evaluator, error) {
 	cfg := Config{}
 	for _, opt := range opts {
@@ -407,6 +425,15 @@ func New(provider Provider, opts ...Option) (*Evaluator, error) {
 	for s := range cfg.EvaluateStates {
 		if !entity.IsValidState(s) {
 			return nil, fmt.Errorf("ruleeval: invalid evaluate state code: %q", s)
+		}
+	}
+	// A violation is found only by evaluating the rule, so a fail_on state
+	// that evaluate_on leaves out could never fail a run (SPCFG-013). The
+	// default evaluate_on is applied first (SPCFG-012).
+	for _, s := range stateOrder {
+		if cfg.FailOn[s] && !cfg.EvaluateStates[s] {
+			return nil, fmt.Errorf("ruleeval: fail_on state %q is not in evaluate_on, so no violation of it can fail a run (fail_on %v, evaluate_on %v; SPCFG-013)",
+				s, orderedStates(cfg.FailOn), orderedStates(cfg.EvaluateStates))
 		}
 	}
 	if cfg.Detail != DetailViolated && cfg.Detail != DetailCompliant {

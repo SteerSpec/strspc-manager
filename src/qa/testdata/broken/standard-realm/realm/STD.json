@@ -7,7 +7,7 @@
   "rule_set": {
     "version": "1.0.0",
     "timestamp": "2026-01-15T10:00:00Z",
-    "hash": "blake3:c191057aafe4ac596e9b07fabc861968a106e4d0e9bfa83c63c0eeb16851d81e"
+    "hash": "blake3:498ccd1a5fdec047fd1b65c4490dd84eb916e5636987d693878ed11282db64cb"
   },
   "rules": [
     {
@@ -97,6 +97,19 @@
       "added_at": "2026-01-15",
       "supersedes": "STD-007",
       "clause": "V1.3.1"
+    },
+    {
+      "id": "STD-009",
+      "revision": 0,
+      "state": "D",
+      "body": "The subject of the sixth clause MUST hold.",
+      "added_by": "github:qa",
+      "added_at": "2026-01-15",
+      "overrides": "dev.steerspec.std.owasp.asvs.v5:V01S01-001",
+      "clause": "V1.5.1",
+      "profiles": [
+        "L1"
+      ]
     }
   ],
   "notes": []

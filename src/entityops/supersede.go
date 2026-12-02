@@ -14,11 +14,14 @@ import (
 // (STDRLM-009). Outside a Standard Realm a rule has neither (RUL-017); use
 // SupersedeRuleWith to replace one of a code Realm that has them.
 func SupersedeRule(f *entity.File, ruleID, body, addedBy string) (string, error) {
-	return supersede(f, ruleID, body, addedBy, true, false)
+	return supersede(f, ruleID, body, addedBy, "", true, false)
 }
 
 // SupersedeOptions holds the Realm a rule is superseded in.
 type SupersedeOptions struct {
+	// Overrides is set on the new rule, as AddRuleOptions.Overrides. It is
+	// not copied from the superseded rule: empty declares no overrides.
+	Overrides string
 	// Realm is the manifest of the Realm holding the entity, as for
 	// AddRuleOptions.Realm. Only its kind is read.
 	Realm *entity.RealmMeta
@@ -29,15 +32,22 @@ type SupersedeOptions struct {
 // Standard Realm. Elsewhere it has neither (RUL-017), so a code Realm's rule
 // that has them is repaired by superseding it: the old rule keeps them, which
 // RUL-017 allows once it is Retired or Terminated. In a Standard Realm the
-// superseded rule must be Published (STDRLM-017).
+// superseded rule must be Published (STDRLM-017). The new rule declares
+// opts.Overrides, which is refused, as by AddRuleWith, when it isn't a rule ID
+// or the Realm is a Standard Realm (STDRLM-022): there, a rule that declares
+// overrides is cured by a successor that declares none (STDRLM-013).
 func SupersedeRuleWith(f *entity.File, ruleID, body, addedBy string, opts SupersedeOptions) (string, error) {
+	if err := checkOverrides(opts.Overrides, opts.Realm); err != nil {
+		return "", err
+	}
 	standard := opts.Realm != nil && opts.Realm.Kind == entity.KindStandard
-	return supersede(f, ruleID, body, addedBy, standard, standard)
+	return supersede(f, ruleID, body, addedBy, opts.Overrides, standard, standard)
 }
 
-// supersede adds the superseding rule, with the clause and profiles of the old
-// one when keep is set. When standard is set the old rule must be Published.
-func supersede(f *entity.File, ruleID, body, addedBy string, keep, standard bool) (string, error) {
+// supersede adds the superseding rule, declaring overrides when it isn't
+// empty, with the clause and profiles of the old one when keep is set. When
+// standard is set the old rule must be Published.
+func supersede(f *entity.File, ruleID, body, addedBy, overrides string, keep, standard bool) (string, error) {
 	old, err := findRule(f, ruleID)
 	if err != nil {
 		return "", err
@@ -85,6 +95,7 @@ func supersede(f *entity.File, ruleID, body, addedBy string, keep, standard bool
 		AddedBy:    addedBy,
 		AddedAt:    nowFunc().Format(dateFormat),
 		Supersedes: &supersededID,
+		Overrides:  overridesPtr(overrides),
 	}
 	if keep {
 		r.Clause = old.Clause

@@ -300,7 +300,7 @@ func (l *Linter) LintDir(ctx context.Context, dir string) *result.Result {
 // LintRealm validates all entity JSON files in a realm directory tree recursively
 // and runs cross-entity reference checks (RL012, RL014) and, given a manifest,
 // the check of `standard` notes against declarations (RL031) and the checks
-// that depend on the Realm's kind (RL033 to RL041, RL045), and RL046 with
+// that depend on the Realm's kind (RL033 to RL041, RL045, RL047), and RL046 with
 // citations qualified with the tree's Realms resolved. ctx bounds the JSON
 // Schema fetch (RL002).
 // When the realm declares sub_realms, each sub-realm directory is linted

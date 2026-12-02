@@ -2,6 +2,7 @@ package rulediff
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1134,6 +1135,39 @@ func TestDiff_RD024_SupersedesImmutable(t *testing.T) {
 				assertNoCode(t, res, "RD024")
 			}
 		})
+	}
+}
+
+// An edit of `supersedes` and the move out of Draft are separate changes, as
+// for the body, `overrides`, `clause` and `profiles` (RUL-007).
+func TestDiff_RD024_SupersedesEditWithLeavingDraft(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		base, head *string
+		want       bool
+	}{
+		{"added", nil, ptr("TSTENT-002"), true},
+		{"removed", ptr("TSTENT-002"), nil, true},
+		{"retargeted", ptr("TSTENT-002"), ptr("TSTENT-003"), true},
+		{"kept", ptr("TSTENT-002"), ptr("TSTENT-002"), false},
+	} {
+		for _, state := range []string{"P", "A"} {
+			for _, revision := range []int{0, 1} {
+				t.Run(fmt.Sprintf("%s/D to %s/revision %d", tc.name, state, revision), func(t *testing.T) {
+					base := makeBase()
+					base.Rules[0].Supersedes = tc.base
+					head := makeHead(base)
+					head.Rules[0].Supersedes = tc.head
+					head.Rules[0].State, head.Rules[0].Revision = state, revision
+					res := New().Diff(base, head)
+					if tc.want {
+						assertCodeSeverity(t, res, "RD024", result.Error)
+					} else {
+						assertNoCode(t, res, "RD024")
+					}
+				})
+			}
+		}
 	}
 }
 

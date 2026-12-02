@@ -243,7 +243,12 @@ func CompareNew(head []byte, opts ...Option) *result.Result {
 // baseDir that doesn't exist is an empty one, so a mistyped one passes for a
 // new tree: CompareRealms refuses it. A headDir that doesn't exist is RD000, as
 // is an empty path or a dangling link for either.
-// Entity files are compared only directly inside the directories.
+// Entity files are compared in the whole tree of the directories, outside
+// _schema directories, as the evaluator reads them, and matched by their path:
+// a file moved to another directory is deleted and new. RD023 checks each
+// file against the contributors of its Realm in base and in head, chosen from
+// base as for that Realm's Realm Notes, or the WithContributors list on a side
+// where no Realm holds it (fileContributors).
 // File I/O errors are reported as RD000 diagnostics and processing continues.
 func CompareDir(baseDir, headDir string, opts ...Option) *result.Result {
 	res := &result.Result{}
@@ -258,8 +263,8 @@ func CompareDir(baseDir, headDir string, opts ...Option) *result.Result {
 	}
 	// A link is never read. One in head is refused; one in base, deleted or
 	// replaced, fails closed in the CompareRealms run below.
-	baseFiles, _ := scanJSONFiles(baseDir)
-	headFiles, headLinks := scanJSONFiles(headDir)
+	baseFiles, _ := scanJSONFiles(baseDir, true)
+	headFiles, headLinks := scanJSONFiles(headDir, false)
 	// A base index.json that is no published index held rules, so it is
 	// compared like any entity file: deleting it is RD005.
 	if path := filepath.Join(baseDir, "index.json"); baseDir != "" {
@@ -279,6 +284,22 @@ func CompareDir(baseDir, headDir string, opts ...Option) *result.Result {
 			Message:  "failed to read " + path + ": " + realmfs.ErrNotRegular.Error(),
 			Path:     path,
 		})
+	}
+
+	// The Realms are compared first, for each file's contributors, and
+	// reported after the files.
+	var realms *realmComparison
+	var realmRes *result.Result
+	switch {
+	case baseDir == "":
+		realmRes = CompareRealms(baseDir, headDir, opts...)
+	case isAbsent(baseDir, os.Lstat):
+		realms = runRealms("", headDir, opts...) // Nothing to compare with.
+	default:
+		realms = runRealms(baseDir, headDir, opts...)
+	}
+	if realms != nil {
+		realmRes = realms.res
 	}
 
 	for _, name := range slices.Sorted(maps.Keys(headFiles)) {
@@ -309,23 +330,17 @@ func CompareDir(baseDir, headDir string, opts ...Option) *result.Result {
 			if bytes.Equal(baseData, headData) {
 				continue
 			}
-			for _, d := range Compare(baseData, headData, opts...).Diagnostics {
+			for _, d := range Compare(baseData, headData, fileOpts(realms, name, opts)...).Diagnostics {
 				res.Add(d)
 			}
 		} else {
-			for _, d := range CompareNew(headData, opts...).Diagnostics {
+			for _, d := range CompareNew(headData, fileOpts(realms, name, opts)...).Diagnostics {
 				res.Add(d)
 			}
 		}
 	}
 
-	realms := CompareRealms
-	if isAbsent(baseDir, os.Lstat) {
-		realms = func(_, head string, opts ...Option) *result.Result {
-			return compareRealms("", head, opts...) // Nothing to compare with.
-		}
-	}
-	for _, d := range realms(baseDir, headDir, opts...).Diagnostics {
+	for _, d := range realmRes.Diagnostics {
 		res.Add(d)
 	}
 
@@ -340,11 +355,20 @@ func CompareDir(baseDir, headDir string, opts ...Option) *result.Result {
 				Code:     "RD005",
 				Severity: result.Error,
 				Message:  "entity file deleted: " + name,
-				Path:     filepath.Join(baseDir, name),
+				Path:     filepath.Join(baseDir, filepath.FromSlash(name)),
 			})
 		}
 	}
 	return res
+}
+
+// fileOpts returns opts for the entity file at the slash path rel, with the
+// contributors c gives for it, or opts when there is no comparison.
+func fileOpts(c *realmComparison, rel string, opts []Option) []Option {
+	if c == nil {
+		return opts
+	}
+	return append(slices.Clip(opts), WithContributors(c.fileContributors(rel)))
 }
 
 // baseLinkMessage explains RD000 for a link in base at path.
@@ -378,29 +402,62 @@ func isAbsent(path string, lstat func(string) (fs.FileInfo, error)) bool {
 	return isAbsent(parent, lstat)
 }
 
-// scanJSONFiles returns a map of filename → full path for all *.json files
-// directly inside dir, except the realm.json manifest, and the names of the
-// ones that are links or special files, which are never read. Non-JSON files
-// and I/O errors are silently skipped.
-func scanJSONFiles(dir string) (files map[string]string, links []string) {
-	entries, err := os.ReadDir(dir)
+// scanJSONFiles returns a map of slash path relative to dir → full path for
+// the *.json entity files in the tree of dir, outside _schema directories,
+// except realm.json manifests and index.json files, and the names of the
+// entries directly inside dir that are links or special files, which are
+// never read. CompareRealms reports those below dir. In base, an index.json
+// below dir that is no published index held rules, so it is an entity file.
+// Non-JSON files and I/O errors are silently skipped.
+func scanJSONFiles(dir string, base bool) (files map[string]string, links []string) {
+	if dir == "" {
+		return nil, nil
+	}
+	// WalkDir doesn't follow a root that is a link, which CheckRoot allows.
+	root, err := realmfs.Root(dir)
 	if err != nil {
 		return nil, nil
 	}
-	files = make(map[string]string, len(entries))
-	for _, e := range entries {
-		if realmfs.CheckEntry(e) != nil {
-			if realmfs.IsJSONName(e.Name()) {
-				links = append(links, e.Name())
+	if _, err := os.ReadDir(root); err != nil {
+		return nil, nil
+	}
+	files = map[string]string{}
+	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || path == root {
+			return nil
+		}
+		rel, relErr := filepath.Rel(root, path)
+		if relErr != nil {
+			return nil
+		}
+		rel = filepath.ToSlash(rel)
+		if realmfs.CheckEntry(d) != nil {
+			if realmfs.IsJSONName(d.Name()) && !strings.Contains(rel, "/") {
+				links = append(links, rel)
 			}
-			continue
+			return nil
+		}
+		if d.IsDir() {
+			if d.Name() == "_schema" {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		// realm.json is a manifest and index.json a published index or an
 		// error, both judged by CompareRealms: neither is an entity file.
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") || e.Name() == "realm.json" || e.Name() == "index.json" {
-			continue
+		if !strings.HasSuffix(d.Name(), ".json") || d.Name() == "realm.json" {
+			return nil
 		}
-		files[e.Name()] = filepath.Join(dir, e.Name())
-	}
+		if d.Name() == "index.json" {
+			if !base || !strings.Contains(rel, "/") {
+				return nil // The one directly inside dir is handled by CompareDir.
+			}
+			if data, err := realmfs.ReadFile(path); err != nil || entity.IsPublishedIndex(data) {
+				return nil
+			}
+		}
+		files[rel] = path
+		return nil
+	})
 	return files, links
 }

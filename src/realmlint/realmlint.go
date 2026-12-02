@@ -197,7 +197,7 @@ func (l *RealmLinter) Lint(ctx context.Context, dir string) *result.Result {
 	// RM026–RM029: Standard References that link a Standard Realm.
 	checkLinkedStandards(dir, rf, realmPath, fetched, res)
 
-	// RL031, RL033–RL041: Without a rule linter here the caller runs
+	// RL031, RL033–RL041, RL045, RL047: Without a rule linter here the caller runs
 	// LintRealm, which holds these checks.
 	if l.cfg.RuleLinter != nil {
 		rulelint.CheckRealmStandards(dir, rf, res)
