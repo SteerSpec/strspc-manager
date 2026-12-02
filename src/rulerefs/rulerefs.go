@@ -533,8 +533,10 @@ func Citations(text string) []Citation {
 		}
 	}
 	budget := maxRangeExpansion
-	for _, line := range strings.Split(text, "\n") {
-		line = urlRe.ReplaceAllStringFunc(line, func(u string) string { return strings.Repeat(" ", len(u)) })
+	for _, orig := range strings.Split(text, "\n") {
+		// Blanking keeps every offset, so the join of a range is read in orig:
+		// a URL between two ends is no join.
+		line := urlRe.ReplaceAllStringFunc(orig, func(u string) string { return strings.Repeat(" ", len(u)) })
 		var prev *citationEnd
 		for _, m := range citationRe.FindAllStringSubmatchIndex(line, -1) {
 			if embedded(line, m[0], m[1]) || !citationStart(line, m[0]) {
@@ -547,7 +549,7 @@ func Citations(text string) []Citation {
 				num = num*10 + int(d-'0')
 			}
 			cur := &citationEnd{Citation{Realm: qualifier(line, m), ID: euid + "-" + digits}, euid, num, m[0], m[1]}
-			if prev != nil && inRange(line, prev, cur) && cur.num-prev.num-1 <= budget {
+			if prev != nil && inRange(orig, prev, cur) && cur.num-prev.num-1 <= budget {
 				budget -= cur.num - prev.num - 1
 				for n := prev.num + 1; n < cur.num; n++ {
 					add(Citation{Realm: cur.cit.Realm, ID: fmt.Sprintf("%s-%03d", euid, n)})

@@ -52,6 +52,7 @@ func TestCitations(t *testing.T) {
 		{"range across lines cites its ends", "RUL-001 to\nRUL-003", []rulerefs.Citation{{ID: "RUL-001"}, {ID: "RUL-003"}}},
 		{"backticked ends cite their ends", "`RUL-001` to `RUL-003`", []rulerefs.Citation{{ID: "RUL-001"}, {ID: "RUL-003"}}},
 		{"another joining word is no range", "RUL-001 up to RUL-003", []rulerefs.Citation{{ID: "RUL-001"}, {ID: "RUL-003"}}},
+		{"range across a URL cites its ends", "RUL-001 to https://example.com RUL-003", []rulerefs.Citation{{ID: "RUL-001"}, {ID: "RUL-003"}}},
 		{"skipped end is no range end", "RUL-001 to RUL-003-bar", []rulerefs.Citation{{ID: "RUL-001"}}},
 		{"range overlaps earlier citations", "RUL-002, RUL-001 to RUL-003", []rulerefs.Citation{{ID: "RUL-002"}, {ID: "RUL-001"}, {ID: "RUL-003"}}},
 	}
