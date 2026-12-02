@@ -16,7 +16,7 @@ import (
 // tree maps a slash path to the content of a file.
 type tree map[string]string
 
-func (tr tree) write(t *testing.T) string {
+func (tr tree) write(t testing.TB) string {
 	t.Helper()
 	dir := t.TempDir()
 	for _, name := range slices.Sorted(maps.Keys(tr)) {
