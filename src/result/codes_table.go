@@ -392,6 +392,14 @@ var codeTable = []CodeInfo{
 		Fix:      "Remove `overrides` from a Draft rule. A Published rule can't be edited (RUL-007): supersede it with a rule that declares no `overrides`; it is Terminated once that rule is Published (STDRLM-013).",
 	},
 	{
+		Code:     "RL048",
+		Module:   "rule-lint",
+		Severity: "Info",
+		Title:    "Note on a Published rule cites a Draft rule",
+		Summary:  "A note on a Published or Implemented rule cites, in the stored form `<EUID>-<NNN>`, a Draft rule of its Realm tree (NTE-045). Text in backticks counts (RUL-029); citations qualified with a Realm outside the tree, such as a dependency, are ignored. Qualified citations resolve only in `LintRealm`, which knows the tree. Info while NTE-045 is Draft in the pinned core, also under `--strict`.",
+		Fix:      "Publish the cited rule. A note that never changes (NTE-010) can't be edited; any other note can drop the citation, with its revision moved.",
+	},
+	{
 		Code:     "RD000",
 		Module:   "rule-diff",
 		Severity: "Error",

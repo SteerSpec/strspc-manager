@@ -166,6 +166,26 @@ var goCases = []goCase{
 		},
 	},
 	{
+		name: "rule-lint reports a note on a Published rule citing a Draft rule",
+		want: []string{"RL002 info", "RL048 info"},
+		run: func(t *testing.T) *result.Result {
+			dir := t.TempDir()
+			writeQAJSON(t, filepath.Join(dir, "realm.json"), entity.RealmFile{Realm: entity.RealmMeta{ID: "dev.qa.r", Title: "R", Version: "1.0.0"}})
+			writeQAJSON(t, filepath.Join(dir, "CIT.json"), entity.File{
+				Entity:  entity.Entity{ID: "CIT", Title: "C"},
+				RuleSet: entity.RuleSet{Version: "0.1.0", Timestamp: "2026-01-01T00:00:00Z"},
+				Rules: []entity.Rule{
+					{ID: "CIT-001", Revision: 0, State: "P", Body: "The system MUST log.", AddedBy: "github:a", AddedAt: "2026-01-01"},
+					{ID: "CIT-002", Revision: 0, State: "D", Body: "The system MUST trace.", AddedBy: "github:a", AddedAt: "2026-01-01"},
+				},
+				Notes: []entity.Note{
+					{ID: "CIT-001/01", RuleRef: "CIT-001", Type: "rationale", Content: "Logs feed the traces of dev.qa.r:CIT-002.", AddedBy: "github:a", AddedAt: "2026-01-01"},
+				},
+			})
+			return rulelint.New(rulelint.WithStrict(true)).LintRealm(t.Context(), dir)
+		},
+	},
+	{
 		name: "realm-lint reports a bad realm standards entry",
 		want: []string{"RM002 info", "RM003 error", "RM005 info", "RM018 error"},
 		run: func(t *testing.T) *result.Result {
