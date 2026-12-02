@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.65.0](https://github.com/SteerSpec/strspc-manager/compare/v1.64.0...v1.65.0) (2026-12-02)
+
+
+### Features
+
+* **rulediff:** cite RUL-031 for an edit in the change that leaves Draft and RUL-027 for revisions ([#455](https://github.com/SteerSpec/strspc-manager/issues/455)) ([731a09e](https://github.com/SteerSpec/strspc-manager/commit/731a09e1e4d476a3de79eacd97f6f7a2243913e7))
+* **rulediff:** compare the entity files of the whole tree in CompareDir ([#447](https://github.com/SteerSpec/strspc-manager/issues/447)) ([f9c0125](https://github.com/SteerSpec/strspc-manager/commit/f9c0125a7684ee8eae4b343e6d226308cfcd254b))
+* **rulediff:** every Draft rule edit moves the revision; supersedes can't change leaving Draft ([#446](https://github.com/SteerSpec/strspc-manager/issues/446)) ([99217bf](https://github.com/SteerSpec/strspc-manager/commit/99217bf788c6cf5d4fa02f47d8450b1ce7c47241))
+* **ruleeval:** refuse a fail_on state that evaluate_on leaves out (SPCFG-013) ([#451](https://github.com/SteerSpec/strspc-manager/issues/451)) ([9fac53c](https://github.com/SteerSpec/strspc-manager/commit/9fac53c32746c0b8c5706be78a061310d6e82031))
+* **rulelint:** report a Standard Realm rule that declares overrides (RL047, STDRLM-022) ([#456](https://github.com/SteerSpec/strspc-manager/issues/456)) ([61d2e8e](https://github.com/SteerSpec/strspc-manager/commit/61d2e8e3c8c78b138823eecb676e9a2bb9f9f3f2))
+
 ## [1.64.0](https://github.com/SteerSpec/strspc-manager/compare/v1.63.0...v1.64.0) (2026-11-29)
 
 
