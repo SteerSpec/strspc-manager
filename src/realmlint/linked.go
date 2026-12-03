@@ -90,12 +90,13 @@ func (ls *linkedStandards) resolve(s realmScope, id string) (declared bool, fd *
 //   - RM029: a note maps a clause that isn't in that Realm's clause list
 //     (STDREF-021).
 //
-// A reference resolves its `realm` against its own Realm's dependencies, then
-// those the Realm inherits, a sub-realm's parent's (RLM-014), then those of
-// the rest of the tree (STDREF-017), so a sub-realm's own pin of a dependency
-// is the one its references are judged against. RM032 reports a sub-realm
-// that pins a dependency its parent declares (RLM-027). A note's reference
-// resolves where it is declared, so an entity of a sub-realm that maps a reference the
+// A reference of a sub-realm resolves its `realm` against the dependencies it
+// inherits, its parent's (RLM-014), then its own, then those of the rest of
+// the tree (STDREF-017). A sub-realm MUST NOT repeat a dependency its parent
+// declares (RLM-027, RM032), so when it does the parent's pin is the one its
+// references are judged against. A sub-realm linted on its own resolves
+// against its own declarations first, as its parent isn't fetched. A note's
+// reference resolves where it is declared, so an entity of a sub-realm that maps a reference the
 // root declares is judged against the root's pin. The parent of a
 // sub-realm linted on its own is not fetched, so its declarations get only the
 // checks that need no fetch. Without a dependency fetcher those are all that
@@ -108,7 +109,9 @@ func checkLinkedStandards(dir string, rf *entity.RealmFile, realmPath string, fe
 		loaded:  make(map[string]*entity.StandardRealm),
 		res:     res,
 	}
-	// The Realms of the tree, nearest first for the Realm at dir.
+	// The Realms of the tree, nearest first for the Realm at dir. The parent
+	// of a sub-realm linted on its own isn't fetched, so the sub-realm's own
+	// declarations come first there, as resolve and coverage read them.
 	tree := realmScope{{dir, rf}}
 	if parent := entity.ParentRealm(dir, rf.Realm.ID); parent != nil {
 		tree = append(tree, declaringRealm{filepath.Dir(dir), parent})
@@ -132,16 +135,20 @@ func checkLinkedStandards(dir string, rf *entity.RealmFile, realmPath string, fe
 		subRealms = append(subRealms, subRealm{name, path, r})
 		tree = append(tree, r)
 	}
-	// A sub-realm looks at its own declarations, then its parent's, then the
+	// A sub-realm looks at its parent's declarations, then its own, then the
 	// rest of the tree.
 	root := tree
 	ls.checkRefs(rf.Realm.Standards, realmPath, root)
 	subs := make(map[string]realmScope, len(subRealms))
 	for _, sr := range subRealms {
-		s := realmScope{sr.realm}
+		var s realmScope
 		for _, r := range tree {
-			if r.dir != sr.realm.dir {
-				s = append(s, r)
+			if r.dir == sr.realm.dir {
+				continue
+			}
+			s = append(s, r)
+			if r.dir == dir {
+				s = append(s, sr.realm)
 			}
 		}
 		subs[sr.name] = s

@@ -359,13 +359,6 @@ func TestLinked_SubRealm(t *testing.T) {
 	)
 	checkFigures(t, r, "- owasp.asvs/ 2/3", "APP owasp.asvs/ 2/3")
 
-	// The sub-realm pins another transcription, whose list is V1 alone.
-	pinned := filepath.Join(filepath.Dir(lt.dir), "std-next")
-	nextRF := &entity.RealmFile{Realm: entity.RealmMeta{ID: stdID, Title: "S", Version: "2.0.0", Kind: entity.KindStandard, Edition: "5.0.0"}}
-	writeJSON(t, filepath.Join(pinned, "realm.json"), nextRF)
-	writeJSON(t, filepath.Join(pinned, "V.json"), &entity.File{Entity: entity.Entity{ID: "V", Title: "V"}, Rules: []entity.Rule{clauseRule("V-001", entity.StatePublished, "V1")}})
-	lt.res.SubRealms[0].Dependencies = []*realmresolve.ResolvedRealm{{Realm: nextRF, Dir: pinned}}
-	checkFigures(t, lt.compute(t, entityIn(subDir, lt.app, sub.Realm.Standards, lt.rf.Realm.Standards)), "- owasp.asvs/ 1/1", "APP owasp.asvs/ 1/1")
 }
 
 // TestLinked_EntityReference checks that a reference an entity declares

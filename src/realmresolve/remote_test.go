@@ -207,8 +207,8 @@ func remoteCLIRealm(t *testing.T) (*remote.Fetcher, remote.Ref, *entity.RealmFil
 	return fetcher, ref, rf, dir
 }
 
-// A remote realm and its sub-realm both depend on a sibling (`../core/`,
-// `../../core/`) that is absent from the fetched subtree but present in the
+// A remote realm and its sub-realm each depend on a sibling (`../core/`,
+// `../../lib/`) that is absent from the fetched subtree but present in the
 // repository: with the origin declared, both resolve through the fetcher.
 func TestResolve_RemoteOrigin_SiblingDependencyOfRealmAndSubRealm(t *testing.T) {
 	fetcher, ref, rf, dir := remoteCLIRealm(t)
@@ -231,8 +231,11 @@ func TestResolve_RemoteOrigin_SiblingDependencyOfRealmAndSubRealm(t *testing.T) 
 		t.Fatalf("expected 1 sub-realm, got %d", len(got.SubRealms))
 	}
 	sub := got.SubRealms[0]
-	if len(sub.Dependencies) != 1 || sub.Dependencies[0].Realm.Realm.ID != "dev.remote.core" {
-		t.Errorf("sub-realm dependencies = %+v", sub.Dependencies)
+	if len(sub.Dependencies) != 2 || sub.Dependencies[0] != got.Dependencies[0] || sub.Dependencies[1].Realm.Realm.ID != "dev.remote.lib" {
+		t.Fatalf("sub-realm dependencies = %+v", sub.Dependencies)
+	}
+	if _, ok := sub.Dependencies[1].EUIDs["LIB"]; !ok || !strings.HasPrefix(sub.Dependencies[1].Dir, fetcher.CacheDir) {
+		t.Errorf("sub-realm's own dependency not resolved from the cache: %+v", sub.Dependencies[1])
 	}
 }
 

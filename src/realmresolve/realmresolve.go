@@ -381,9 +381,18 @@ func (r *RealmResolver) Resolve(ctx context.Context, rf *entity.RealmFile, baseD
 		// then resolve the effective list. Inherited deps reuse the parent's
 		// resolution; the sub-realm's own deps are resolved relative to its
 		// directory.
+		// A sub-realm MUST NOT repeat a dependency its parent declares
+		// (RLM-027, which realm-lint reports as RM032), so the parent's wins
+		// and the repeat isn't resolved.
+		parentIDs := make(map[string]struct{}, len(rf.Dependencies))
+		for _, d := range rf.Dependencies {
+			parentIDs[d.RealmID] = struct{}{}
+		}
 		ownIDs := make(map[string]struct{}, len(subRF.Dependencies))
 		for _, d := range subRF.Dependencies {
-			ownIDs[d.RealmID] = struct{}{}
+			if _, repeated := parentIDs[d.RealmID]; !repeated {
+				ownIDs[d.RealmID] = struct{}{}
+			}
 		}
 		subRF.Dependencies = mergeDepLists(rf.Dependencies, subRF.Dependencies)
 		subDeps := r.resolveSubRealmDeps(ctx, subRF, subDir, rootDir, ownIDs, parentResolved, res)
@@ -432,9 +441,8 @@ func (r *RealmResolver) Resolve(ctx context.Context, rf *entity.RealmFile, baseD
 // list. Dependencies inherited from the parent (realm IDs not in ownIDs)
 // reuse the parent's resolution and are skipped when the parent failed to
 // resolve them, avoiding duplicate diagnostics. Dependencies the sub-realm
-// declares itself are resolved against subDir, including one its parent
-// declares too, which RLM-027 forbids and realm-lint reports (RM032), and
-// checked for EUID collisions with the dependencies already collected
+// declares itself, none of which its parent declares (mergeDepLists), are
+// resolved against subDir and checked for EUID collisions with the dependencies already collected
 // (RR005); parent-only collisions are reported once by the parent loop.
 func (r *RealmResolver) resolveSubRealmDeps(ctx context.Context, subRF *entity.RealmFile, subDir, rootDir string, ownIDs map[string]struct{}, parentResolved map[string]*ResolvedRealm, res *result.Result) []*ResolvedRealm {
 	var deps []*ResolvedRealm
@@ -658,27 +666,22 @@ func (r *RealmResolver) fetchRemote(ctx context.Context, dep entity.RealmDep) (s
 	return dir, ref, nil
 }
 
-// mergeDepLists merges parent and child dependency lists.
-// Parent deps come first; if a child declares a dep with the same realm_id
-// as a parent dep, the child's entry replaces it. RLM-027 forbids such an
-// entry and realm-lint reports it (RM032); until it is removed, the tree is
-// resolved as written.
+// mergeDepLists merges parent and child dependency lists: the parent's first,
+// then the child's own. A child entry with the realm_id of a parent entry is
+// dropped: a sub-realm MUST NOT repeat its parent's dependency (RLM-027,
+// which realm-lint reports as RM032), so the parent's wins.
 func mergeDepLists(parent, child []entity.RealmDep) []entity.RealmDep {
-	// Build set of child realm IDs for override detection.
-	childIDs := make(map[string]struct{}, len(child))
-	for _, d := range child {
-		childIDs[d.RealmID] = struct{}{}
-	}
-
-	merged := make([]entity.RealmDep, 0, len(parent)+len(child))
-	// Add parent deps that are not overridden by child.
+	parentIDs := make(map[string]struct{}, len(parent))
 	for _, d := range parent {
-		if _, overridden := childIDs[d.RealmID]; !overridden {
+		parentIDs[d.RealmID] = struct{}{}
+	}
+	merged := make([]entity.RealmDep, 0, len(parent)+len(child))
+	merged = append(merged, parent...)
+	for _, d := range child {
+		if _, repeated := parentIDs[d.RealmID]; !repeated {
 			merged = append(merged, d)
 		}
 	}
-	// Add all child deps (including overrides).
-	merged = append(merged, child...)
 	return merged
 }
 
