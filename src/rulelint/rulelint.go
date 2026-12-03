@@ -83,7 +83,8 @@ type Config struct {
 	// SchemaFetcher is the fetcher for JSON schemas (nil = skip schema check).
 	SchemaFetcher *schema.Fetcher
 	// SubRealmLinter is optional: when set, LintRealm lints the entity files of
-	// a sub-realm that pins its own core Realm with the linter it returns.
+	// a sub-realm that pins its own core Realm, one its parent doesn't, with
+	// the linter it returns.
 	SubRealmLinter SubRealmLinter
 	// RealmKind is the kind declared by the manifest of the Realm whose files
 	// LintFile, LintBytes and LintFiles check: entity.KindStandard, or empty
@@ -124,9 +125,10 @@ func WithSchemaFetcher(f *schema.Fetcher) Option {
 }
 
 // WithSubRealmLinters sets how LintRealm lints a sub-realm that pins its own
-// core Realm (a dependency on dev.steerspec.core): only with the linter f
-// returns for its directory, so its entities are checked against its pin and
-// not also against the parent's. A sub-realm without that dependency keeps the
+// core Realm (a dependency on dev.steerspec.core) when its parent doesn't:
+// only with the linter f returns for its directory, so its entities are
+// checked against its pin and not also against the parent's. A sub-realm
+// without that dependency, or repeating a parent's (RLM-027, RM032), keeps the
 // parent's schemas (RLM-014), as it does without this option. Checks that span
 // files still run across the whole tree. It mirrors
 // realmlint.WithSubRealmLinters.
@@ -343,14 +345,14 @@ func (l *Linter) lintRealmWithSubs(ctx context.Context, dir string, rf *entity.R
 	// Lint parent dir, excluding sub-realm directories.
 	l.lintDirCollect(ctx, dir, rf.Realm.Kind == entity.KindStandard, res, allRuleIDs, &allParsed, entity.WithExcludeDirs(subRealms))
 
-	// Lint each sub-realm directory, with its own linter when it pins its own
-	// core Realm.
+	// Lint each sub-realm directory, with its own linter when it pins a core
+	// Realm its parent doesn't.
 	for _, sub := range subRealms {
 		if !isSubRealmName(sub) {
 			continue // realm-lint reports it (RM008).
 		}
 		subDir := filepath.Join(dir, sub)
-		l.forSubRealm(subDir).lintDirCollect(ctx, subDir, subRealmKind(subDir) == entity.KindStandard, res, allRuleIDs, &allParsed)
+		l.forSubRealm(subDir, rf).lintDirCollect(ctx, subDir, subRealmKind(subDir) == entity.KindStandard, res, allRuleIDs, &allParsed)
 	}
 
 	// Cross-file supersedes/relation/inheritance/body references (RL012,
@@ -379,11 +381,14 @@ func subRealmKind(dir string) string {
 	return rf.Realm.Kind
 }
 
-// forSubRealm returns the linter for the entity files of the sub-realm in dir:
-// the one SubRealmLinter returns when the sub-realm depends on core, otherwise
-// l. A manifest that can't be loaded keeps l; realm-lint reports it (RM009).
-func (l *Linter) forSubRealm(dir string) *Linter {
-	if l.cfg.SubRealmLinter == nil {
+// forSubRealm returns the linter for the entity files of the sub-realm in dir,
+// whose parent's manifest is parent: the one SubRealmLinter returns when the
+// sub-realm depends on core and its parent doesn't, otherwise l. A sub-realm
+// MUST NOT repeat its parent's dependency (RLM-027, RM032), so the parent's
+// pin wins when it does. A manifest that can't be loaded keeps l; realm-lint
+// reports it (RM009).
+func (l *Linter) forSubRealm(dir string, parent *entity.RealmFile) *Linter {
+	if l.cfg.SubRealmLinter == nil || parent.DependsOn(schema.CoreRealmID) {
 		return l
 	}
 	rf, err := entity.LoadRealm(filepath.Join(dir, "realm.json"))

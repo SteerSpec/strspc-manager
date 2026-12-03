@@ -277,10 +277,10 @@ func TestLinked_SourceTagMismatch(t *testing.T) {
 	}
 }
 
-// A sub-realm that declares a dependency its parent also declares is judged
-// against its own pin (RLM-014), and the parent against its own. RLM-027
-// forbids that declaration (RM032), which this test doesn't count.
-func TestLinked_SubRealmOverridesPin(t *testing.T) {
+// A sub-realm MUST NOT declare a dependency its parent declares (RLM-027,
+// RM032, which this test doesn't count), so when it does its references are
+// judged against the parent's pin.
+func TestLinked_SubRealmRepeatsParentPin(t *testing.T) {
 	f := newLinkedFixture()
 	f.realm.SubRealms = []string{"team"}
 	root := f.write(t)
@@ -296,8 +296,8 @@ func TestLinked_SubRealmOverridesPin(t *testing.T) {
 		version string
 		want    map[string]int
 	}{
-		{"6.0.0", map[string]int{}},           // The sub-realm's own edition.
-		{"5.0.0", map[string]int{"RM027": 1}}, // The parent's edition.
+		{"6.0.0", map[string]int{"RM027": 1}}, // The sub-realm's own edition.
+		{"5.0.0", map[string]int{}},           // The parent's edition.
 	} {
 		ref.Version = tt.version
 		writeManifest(t, team, &entity.RealmFile{
@@ -308,6 +308,21 @@ func TestLinked_SubRealmOverridesPin(t *testing.T) {
 		got := countCodes(lintLinked(t, root, WithDependencyFetcher(localFetcher)), append(linkedCodes, "RM014")...)
 		if !maps.Equal(got, tt.want) {
 			t.Errorf("sub-realm version %s: got %v, want %v", tt.version, got, tt.want)
+		}
+	}
+
+	// Linted on its own, the sub-realm is judged as written: its parent isn't
+	// fetched, and resolve and coverage read its own pin there too.
+	for version, want := range map[string]map[string]int{"6.0.0": {}, "5.0.0": {"RM027": 1}} {
+		ref.Version = version
+		writeManifest(t, team, &entity.RealmFile{
+			Schema:       "./_schema/realm.v1.schema.json",
+			Realm:        entity.RealmMeta{ID: "dev.test.app.team", Title: "T", Version: "1.0.0", Standards: []entity.StandardRef{ref}},
+			Dependencies: []entity.RealmDep{{RealmID: stdID, Version: "3.0.0", Source: "../../std3/"}},
+		}, false)
+		got := countCodes(lintLinked(t, team, WithDependencyFetcher(localFetcher)), append(linkedCodes, "RM014")...)
+		if !maps.Equal(got, want) {
+			t.Errorf("sub-realm linted on its own, version %s: got %v, want %v", version, got, want)
 		}
 	}
 }
@@ -340,9 +355,9 @@ func TestLinked_SiblingDependency(t *testing.T) {
 // A note of a sub-realm's entity resolves the `realm` of its Standard
 // Reference against the dependencies of the Realm whose manifest declares the
 // reference, as coverage does, so RM029 and the coverage figure read one
-// clause list: the parent's pin for a reference the parent declares, even
-// when the sub-realm pins another transcription of the Standard Realm, and
-// the sub-realm's own pin for a reference it declares itself (RLM-014).
+// clause list: the parent's pin, even when the sub-realm pins another
+// transcription of the Standard Realm, which it MUST NOT (RLM-027), both for a
+// reference the parent declares and for one the sub-realm declares itself.
 func TestLinked_NoteResolvesInDeclaringRealm(t *testing.T) {
 	f := newLinkedFixture()
 	f.realm.SubRealms = []string{"team"}
@@ -359,7 +374,6 @@ func TestLinked_NoteResolvesInDeclaringRealm(t *testing.T) {
 	writeEntityFile(t, std3, "V.json", &v3)
 	team := filepath.Join(root, "team")
 	teamRef := f.realm.Realm.Standards[0]
-	teamRef.Version = "6.0.0"
 	for _, tt := range []struct {
 		name   string
 		refs   []entity.StandardRef // The sub-realm's own references.
@@ -368,8 +382,8 @@ func TestLinked_NoteResolvesInDeclaringRealm(t *testing.T) {
 	}{
 		{"parent's reference, in the parent's pin only", nil, "V2.1.1", map[string]int{}},
 		{"parent's reference, in the sub-realm's pin only", nil, "V4.1.1", map[string]int{"RM029": 1}},
-		{"sub-realm's reference, in the parent's pin only", []entity.StandardRef{teamRef}, "V2.1.1", map[string]int{"RM029": 1}},
-		{"sub-realm's reference, in the sub-realm's pin only", []entity.StandardRef{teamRef}, "V4.1.1", map[string]int{}},
+		{"sub-realm's reference, in the parent's pin only", []entity.StandardRef{teamRef}, "V2.1.1", map[string]int{}},
+		{"sub-realm's reference, in the sub-realm's pin only", []entity.StandardRef{teamRef}, "V4.1.1", map[string]int{"RM029": 1}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			writeManifest(t, team, &entity.RealmFile{

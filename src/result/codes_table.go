@@ -941,7 +941,7 @@ var codeTable = []CodeInfo{
 		Module:   "realm-lint",
 		Severity: "Error",
 		Title:    "Sub-realm repeats a parent dependency",
-		Summary:  "A sub-realm `realm.json` declares a dependency whose `realm_id` its parent also declares, at the same version or another; a sub-realm inherits its parent's dependencies (RLM-014, RLM-027). Until it is removed, the sub-realm's own entry is the one resolved and linted.",
+		Summary:  "A sub-realm `realm.json` declares a dependency whose `realm_id` its parent also declares, at the same version or another; a sub-realm inherits its parent's dependencies (RLM-014, RLM-027). The parent's entry wins when the tree is resolved or linted from the parent; RM014–RM016 still check the repeated entry itself, and a sub-realm handled on its own is judged as written.",
 		Fix:      "Remove the dependency from the sub-realm's `realm.json`. To move the whole tree to another version, change the parent's pin.",
 	},
 	{

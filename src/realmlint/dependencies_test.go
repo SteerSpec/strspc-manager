@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/SteerSpec/strspc-manager/src/entity"
@@ -193,29 +194,47 @@ func TestRM015_SubRealm(t *testing.T) {
 		assertDiagPath(t, res, "RM015", filepath.Join(dir, "sub", "_schema", "entity.v1.schema.json"))
 	})
 
-	t.Run("pins its own core", func(t *testing.T) {
-		dir, core, subCore := t.TempDir(), t.TempDir(), t.TempDir()
+	// Two cores: the parent may pin 9.9.9 and the sub-realm 1.8.0, whose
+	// schemas are the sub-realm's.
+	twoCores := func(t *testing.T) (core, subCore string, fetch DependencyFetcher) {
+		core, subCore = t.TempDir(), t.TempDir()
 		writeRealm(t, core, coreRealmID, "9.9.9", nil, nil, coreSchemas)
 		writeRealm(t, subCore, coreRealmID, "1.8.0", nil, nil, drifted)
-		writeRealm(t, dir, "dev.example.test", "0.1.0", coreDep("9.9.9", coreSource), []string{"sub"}, coreSchemas)
-		writeRealm(t, filepath.Join(dir, "sub"), "dev.example.test.sub", "0.1.0",
-			coreDep("1.8.0", "github://SteerSpec/strspc-rules@v1.8.0/rules/core"), nil, drifted)
-		fetch := func(_ context.Context, _ string, dep entity.RealmDep) (string, error) {
+		return core, subCore, func(_ context.Context, _ string, dep entity.RealmDep) (string, error) {
 			if dep.Version == "1.8.0" {
 				return subCore, nil
 			}
 			return core, nil
 		}
+	}
+	subPin := coreDep("1.8.0", "github://SteerSpec/strspc-rules@v1.8.0/rules/core")
+
+	t.Run("pins a core its parent doesn't", func(t *testing.T) {
+		dir := t.TempDir()
+		_, _, fetch := twoCores(t)
+		writeRealm(t, dir, "dev.example.test", "0.1.0", nil, []string{"sub"}, coreSchemas)
+		writeRealm(t, filepath.Join(dir, "sub"), "dev.example.test.sub", "0.1.0", subPin, nil, drifted)
 		res := New(WithDependencyFetcher(fetch)).Lint(context.Background(), dir)
 		if hasCode(res, "RM015") {
 			t.Errorf("unexpected RM015: %v", res.Diagnostics)
 		}
 	})
 
-	t.Run("does not fall back when its own core is unavailable", func(t *testing.T) {
+	// A sub-realm MUST NOT repeat its parent's pin (RLM-027): the parent's wins.
+	t.Run("repeats its parent's core pin", func(t *testing.T) {
+		dir := t.TempDir()
+		_, _, fetch := twoCores(t)
+		writeRealm(t, dir, "dev.example.test", "0.1.0", coreDep("9.9.9", coreSource), []string{"sub"}, coreSchemas)
+		writeRealm(t, filepath.Join(dir, "sub"), "dev.example.test.sub", "0.1.0", subPin, nil, drifted)
+		res := New(WithDependencyFetcher(fetch)).Lint(context.Background(), dir)
+		assertDiagPath(t, res, "RM015", filepath.Join(dir, "sub", "_schema", "entity.v1.schema.json"))
+		assertHasCode(t, res, "RM032")
+	})
+
+	t.Run("its own core unavailable is RM016, with no comparison", func(t *testing.T) {
 		dir, core := t.TempDir(), t.TempDir()
 		writeRealm(t, core, coreRealmID, "9.9.9", nil, nil, coreSchemas)
-		writeRealm(t, dir, "dev.example.test", "0.1.0", coreDep("9.9.9", coreSource), []string{"sub"}, coreSchemas)
+		writeRealm(t, dir, "dev.example.test", "0.1.0", nil, []string{"sub"}, coreSchemas)
 		writeRealm(t, filepath.Join(dir, "sub"), "dev.example.test.sub", "0.1.0",
 			coreDep("1.8.0", "github://SteerSpec/strspc-rules@v1.8.0/rules/core"), nil, drifted)
 		fetch := func(_ context.Context, _ string, dep entity.RealmDep) (string, error) {
@@ -266,10 +285,10 @@ func TestSubRealmLinters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeSub := func(t *testing.T, deps []entity.RealmDep) string {
+	writeSub := func(t *testing.T, parentDeps, deps []entity.RealmDep) string {
 		t.Helper()
 		dir := t.TempDir()
-		writeRealm(t, dir, "dev.example.test", "0.1.0", coreDep("9.9.9", coreSource), []string{"sub"}, nil)
+		writeRealm(t, dir, "dev.example.test", "0.1.0", parentDeps, []string{"sub"}, nil)
 		sub := filepath.Join(dir, "sub")
 		writeRealm(t, sub, "dev.example.test.sub", "0.1.0", deps, nil, nil)
 		if err := os.WriteFile(filepath.Join(sub, "TST.json"), entityFile, 0o644); err != nil {
@@ -278,15 +297,29 @@ func TestSubRealmLinters(t *testing.T) {
 		return dir
 	}
 
-	t.Run("a sub-realm with its own pin uses it", func(t *testing.T) {
-		dir := writeSub(t, coreDep("1.10.0", "github://SteerSpec/strspc-rules@v1.10.0/rules/core"))
+	subPin := coreDep("1.10.0", "github://SteerSpec/strspc-rules@v1.10.0/rules/core")
+	t.Run("a sub-realm pinning core its parent doesn't uses its own pin", func(t *testing.T) {
+		dir := writeSub(t, nil, subPin)
 		res := lint(dir)
-		assertDiagPath(t, res, "RM002", filepath.Join(dir, "sub", "realm.json"))
+		// The parent, pinning none, gets the default schemas, which this
+		// server doesn't serve: only the sub-realm's RM002 matters here.
+		subManifest := filepath.Join(dir, "sub", "realm.json")
+		if !slices.ContainsFunc(res.Diagnostics, func(d result.Diagnostic) bool { return d.Code == "RM002" && d.Path == subManifest }) {
+			t.Errorf("no RM002 on %s: %v", subManifest, res.Diagnostics)
+		}
 		assertHasCode(t, res, "RL002")
 	})
 
+	t.Run("a sub-realm repeating its parent's pin uses the parent's (RLM-027)", func(t *testing.T) {
+		res := lint(writeSub(t, coreDep("9.9.9", coreSource), subPin))
+		if hasCode(res, "RM002") || hasCode(res, "RL002") {
+			t.Errorf("the sub-realm was validated against its own pin: %v", res.Diagnostics)
+		}
+		assertHasCode(t, res, "RM032")
+	})
+
 	t.Run("a sub-realm without a pin inherits its parent's", func(t *testing.T) {
-		res := lint(writeSub(t, nil))
+		res := lint(writeSub(t, coreDep("9.9.9", coreSource), nil))
 		if hasCode(res, "RM002") || hasCode(res, "RL002") {
 			t.Errorf("unexpected schema failure: %v", res.Diagnostics)
 		}

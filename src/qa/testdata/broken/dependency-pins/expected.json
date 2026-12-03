@@ -129,12 +129,6 @@
     "module": "realm-resolve",
     "code": "RR002",
     "severity": "error",
-    "path": "deps/gone"
-  },
-  {
-    "module": "realm-resolve",
-    "code": "RR002",
-    "severity": "error",
     "path": "deps/nomanifest/realm.json"
   },
   {
