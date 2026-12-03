@@ -93,8 +93,9 @@ func (ls *linkedStandards) resolve(s realmScope, id string) (declared bool, fd *
 // A reference resolves its `realm` against its own Realm's dependencies, then
 // those the Realm inherits, a sub-realm's parent's (RLM-014), then those of
 // the rest of the tree (STDREF-017), so a sub-realm's own pin of a dependency
-// is the one its references are judged against. A note's reference resolves
-// where it is declared, so an entity of a sub-realm that maps a reference the
+// is the one its references are judged against. RM032 reports a sub-realm
+// that pins a dependency its parent declares (RLM-027). A note's reference
+// resolves where it is declared, so an entity of a sub-realm that maps a reference the
 // root declares is judged against the root's pin. The parent of a
 // sub-realm linted on its own is not fetched, so its declarations get only the
 // checks that need no fetch. Without a dependency fetcher those are all that

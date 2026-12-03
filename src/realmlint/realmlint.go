@@ -185,7 +185,7 @@ func (l *RealmLinter) Lint(ctx context.Context, dir string) *result.Result {
 	coreDir := l.checkDependencies(ctx, dir, rf, realmPath, fetched, res)
 	checkSchemaDrift(dir, coreDir, res)
 
-	// RM008–RM011, RM013, RM017: Sub-realm validation.
+	// RM008–RM011, RM013, RM017, RM020, RM032: Sub-realm validation.
 	subRealmEUIDs := l.checkSubRealms(ctx, dir, rf, realmPath, coreDir, fetched, res)
 
 	// RM005 + RM006: Entity file scanning (excludes sub-realm dirs).
@@ -865,7 +865,7 @@ func (l *RealmLinter) checkSubRealms(ctx context.Context, dir string, rf *entity
 				Module:   module,
 				Code:     "RM013",
 				Severity: result.Error,
-				Message:  fmt.Sprintf("sub-realm %q: rule_identifier_format must be null; a sub-realm inherits its parent's format (RLM-015)", srName),
+				Message:  fmt.Sprintf("sub-realm %q: rule_identifier_format must be null; a sub-realm inherits its parent's format (RLM-015, RLM-026)", srName),
 				Path:     srRealmPath,
 			})
 		}
@@ -889,10 +889,15 @@ func (l *RealmLinter) checkSubRealms(ctx context.Context, dir string, rf *entity
 				Module:   module,
 				Code:     "RM020",
 				Severity: result.Error,
-				Message:  fmt.Sprintf("sub-realm %q: contributors must be left out; a sub-realm uses its parent's contributors (CTRB-006)", srName),
+				Message:  fmt.Sprintf("sub-realm %q: contributors must be left out; a sub-realm uses its parent's contributors (CTRB-006, CTRB-010)", srName),
 				Path:     srRealmPath,
 			})
 		}
+
+		// RM032: A sub-realm inherits its parent's dependencies (RLM-014), so
+		// it MUST NOT declare one its parent declares, at any version
+		// (RLM-027).
+		checkRepeatedParentDeps(rf, srRF, srName, srRealmPath, res)
 
 		// Scan sub-realm entity files for EUID collection.
 		// If the sub-realm violates RM011 (nested sub_realms), exclude those
@@ -902,6 +907,27 @@ func (l *RealmLinter) checkSubRealms(ctx context.Context, dir string, rf *entity
 	}
 
 	return subRealmEUIDs
+}
+
+// checkRepeatedParentDeps reports RM032 for each dependency of the sub-realm
+// srRF whose realm ID its parent rf also declares (RLM-027).
+func checkRepeatedParentDeps(rf, srRF *entity.RealmFile, srName, srRealmPath string, res *result.Result) {
+	parentIDs := make(map[string]struct{}, len(rf.Dependencies))
+	for _, d := range rf.Dependencies {
+		parentIDs[d.RealmID] = struct{}{}
+	}
+	for _, d := range srRF.Dependencies {
+		if _, ok := parentIDs[d.RealmID]; !ok {
+			continue
+		}
+		res.Add(result.Diagnostic{
+			Module:   module,
+			Code:     "RM032",
+			Severity: result.Error,
+			Message:  fmt.Sprintf("sub-realm %q: dependency %q is declared by the parent too; a sub-realm inherits it and must not declare it (RLM-027)", srName, d.RealmID),
+			Path:     srRealmPath,
+		})
+	}
 }
 
 // forSubRealm returns the linter holding the schemas for the sub-realm in dir:
