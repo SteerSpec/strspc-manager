@@ -181,3 +181,4 @@ RD031 active dependency-source-changed
 RD032 active override-published-unacknowledged
 RD033 active override-ack-changed
 RD034 active unchanged-text-cites-changed-rule
+RD035 active realm-version-lowered

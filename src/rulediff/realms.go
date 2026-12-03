@@ -35,6 +35,7 @@ const manifestName = "realm.json"
 //   - RD030: a Draft rule of a Standard Realm came to supersede a rule that is
 //     not Published after the change, or a rule left Draft superseding one
 //     that was not Published before it (STDRLM-017).
+//   - RD035: the version of a Realm went down (RLMMNFST-019).
 //   - RD034, as Info: the unchanged notes, Realm Notes and rule bodies of a
 //     Realm tree that cite a rule the change moved (gh #434).
 //
@@ -78,6 +79,8 @@ func runRealms(baseDir, headDir string, opts ...Option) *realmComparison {
 		baseDeps:     map[string][]depSource{},
 		baseRealms:   map[string]*entity.RealmFile{},
 		headDeps:     map[string][]depSource{},
+		baseVersions: map[string]map[string]string{},
+		headVersions: map[string]map[string]string{},
 	}
 	c.run(baseDir, headDir)
 	if cfg.Strict {
@@ -101,6 +104,8 @@ type realmComparison struct {
 	baseRealms map[string]*entity.RealmFile
 	// deps records, by dependency realm ID, the sources each tree declares.
 	baseDeps, headDeps map[string][]depSource
+	// versions records, by realm ID, the version each manifest declares.
+	baseVersions, headVersions map[string]map[string]string
 }
 
 // depSource is a dependency source declared by the manifest at rel.
@@ -142,6 +147,7 @@ func (c *realmComparison) run(baseDir, headDir string) {
 		c.compareManifest(rel)
 	}
 	c.compareKindsByID()
+	c.compareVersionsByID()
 	c.compareDependencySources()
 	for _, rel := range headFiles {
 		c.compareFile(rel)
@@ -327,6 +333,8 @@ func (c *realmComparison) compareManifest(rel string) {
 	record(c.headIDs, head, rel)
 	recordDeps(c.baseDeps, base, rel)
 	recordDeps(c.headDeps, head, rel)
+	recordVersion(c.baseVersions, base, rel)
+	recordVersion(c.headVersions, head, rel)
 	if !baseOK || !headOK || bytes.Equal(baseData, headData) {
 		return
 	}
@@ -544,6 +552,51 @@ func (c *realmComparison) compareKindsByID() {
 					Path:     c.headIDs[id][kind],
 				})
 			}
+		}
+	}
+}
+
+// recordVersion notes the version the Realm rf declares, at rel, in versions.
+func recordVersion(versions map[string]map[string]string, rf *entity.RealmFile, rel string) {
+	if rf == nil || rf.Realm.ID == "" {
+		return
+	}
+	if versions[rf.Realm.ID] == nil {
+		versions[rf.Realm.ID] = map[string]string{}
+	}
+	versions[rf.Realm.ID][rel] = rf.Realm.Version
+}
+
+// compareVersionsByID runs RD035: a change MUST NOT lower a Realm's version
+// by semver precedence (RLMMNFST-019). A Realm is its ID, so each head
+// manifest is compared with the highest version base declares for that ID,
+// wherever the manifests are. A version that isn't semver is left to RM007
+// and the schema.
+func (c *realmComparison) compareVersionsByID() {
+	for _, id := range slices.Sorted(maps.Keys(c.headVersions)) {
+		var top *semver.Version
+		var topRel string
+		for _, rel := range slices.Sorted(maps.Keys(c.baseVersions[id])) {
+			v, err := semver.StrictNewVersion(c.baseVersions[id][rel])
+			if err == nil && (top == nil || v.GreaterThan(top)) {
+				top, topRel = v, rel
+			}
+		}
+		if top == nil {
+			continue
+		}
+		for _, rel := range slices.Sorted(maps.Keys(c.headVersions[id])) {
+			v, err := semver.StrictNewVersion(c.headVersions[id][rel])
+			if err != nil || !v.LessThan(top) {
+				continue
+			}
+			c.res.Add(result.Diagnostic{
+				Module:   module,
+				Code:     "RD035",
+				Severity: result.Error,
+				Message:  fmt.Sprintf("realm.version of %s went down from %s (%s in base) to %s; a change must not lower a Realm's version (RLMMNFST-019)", id, top.Original(), topRel, v.Original()),
+				Path:     rel,
+			})
 		}
 	}
 }
