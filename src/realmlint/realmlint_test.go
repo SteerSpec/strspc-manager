@@ -448,6 +448,16 @@ func TestRM013_SubRealmIdentifierFormat(t *testing.T) {
 	res := linter.Lint(context.Background(), dir)
 
 	assertHasCode(t, res, "RM013")
+	for _, d := range res.Diagnostics {
+		if d.Code != "RM013" {
+			continue
+		}
+		for _, id := range []string{"RLM-015", "RLM-026"} {
+			if !strings.Contains(d.Message, id) {
+				t.Errorf("RM013 message %q does not cite %s", d.Message, id)
+			}
+		}
+	}
 	if res.OK() {
 		t.Error("expected errors for sub-realm with its own rule_identifier_format")
 	}

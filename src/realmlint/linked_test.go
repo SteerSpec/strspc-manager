@@ -278,7 +278,8 @@ func TestLinked_SourceTagMismatch(t *testing.T) {
 }
 
 // A sub-realm that declares a dependency its parent also declares is judged
-// against its own pin (RLM-014), and the parent against its own.
+// against its own pin (RLM-014), and the parent against its own. RLM-027
+// forbids that declaration (RM032), which this test doesn't count.
 func TestLinked_SubRealmOverridesPin(t *testing.T) {
 	f := newLinkedFixture()
 	f.realm.SubRealms = []string{"team"}

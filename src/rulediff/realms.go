@@ -551,7 +551,7 @@ func (c *realmComparison) compareKindsByID() {
 // compareDependencySources runs RD031: a dependency keeps its realm ID, so the
 // source it is fetched from may change only its ref, wherever it is declared.
 // A head source for a realm ID that base depends on must name a tree a base
-// source for that ID names: a sub-realm overriding the dependency, or a
+// source for that ID names: a sub-realm repeating the dependency (RLM-027), or a
 // manifest at a new path, can't fetch another tree under the same ID.
 func (c *realmComparison) compareDependencySources() {
 	for _, id := range slices.Sorted(maps.Keys(c.headDeps)) {

@@ -108,8 +108,12 @@ func TestRM020_SubRealmContributors(t *testing.T) {
 			t.Errorf("%s: %v", code, got)
 		}
 	}
-	if got := codeDiags(res, "RM020"); len(got) == 1 && !strings.Contains(got[0].Message, "CTRB-006") {
-		t.Errorf("RM020 message %q does not cite CTRB-006", got[0].Message)
+	if got := codeDiags(res, "RM020"); len(got) == 1 {
+		for _, id := range []string{"CTRB-006", "CTRB-010"} {
+			if !strings.Contains(got[0].Message, id) {
+				t.Errorf("RM020 message %q does not cite %s", got[0].Message, id)
+			}
+		}
 	}
 
 	// The key counts whatever its value, as for RM017.
