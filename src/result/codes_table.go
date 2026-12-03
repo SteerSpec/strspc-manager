@@ -681,6 +681,14 @@ var codeTable = []CodeInfo{
 		Fix:      "Reread the citing text against the cited rule. Most citations stay correct; edit the note (moving its revision) or the Draft rule only if it no longer reads right.",
 	},
 	{
+		Code:     "RD035",
+		Module:   "rule-diff",
+		Severity: "Error",
+		Title:    "Realm version lowered",
+		Summary:  "A `realm.json` declares a `realm.version` lower, by semver precedence, than the highest version base declares for that realm ID, wherever the manifests are (RLMMNFST-019). A version that isn't semver is left to RM007 and RM002.",
+		Fix:      "Set `realm.version` to the base version or higher. A release that withdraws changes still takes a higher version.",
+	},
+	{
 		Code:     "RM001",
 		Module:   "realm-lint",
 		Severity: "Error",
