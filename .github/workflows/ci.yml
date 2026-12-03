@@ -89,15 +89,13 @@ jobs:
       pull-requests: read
 
   lint-commits:
-    runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: wagoid/commitlint-github-action@v6
-        with:
-          configFile: .commitlintrc.yml
+    # Shared with the other SteerSpec repos; it skips Dependabot PRs, whose
+    # commit bodies carry release notes longer than body-max-line-length.
+    uses: SteerSpec/.github/.github/workflows/strspc-commitlint.yml@main
+    permissions:
+      contents: read
+      # Lists the PR's commits; needed in a private repository.
+      pull-requests: read
 
   lint:
     runs-on: ubuntu-latest
