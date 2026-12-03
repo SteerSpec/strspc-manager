@@ -108,9 +108,9 @@ func WithDependencyFetcher(f DependencyFetcher) Option {
 	return func(c *Config) { c.DependencyFetcher = f }
 }
 
-// WithSubRealmLinters sets how a sub-realm that pins a core Realm its parent
-// doesn't gets its schemas. Without it, every sub-realm uses the parent's, and
-// so does one repeating its parent's pin (RLM-027).
+// WithSubRealmLinters sets where a sub-realm gets its schemas when it pins a
+// core Realm and its parent pins none. Without it, every sub-realm uses the
+// parent's, and so does one repeating its parent's pin (RLM-027).
 func WithSubRealmLinters(f SubRealmLinters) Option {
 	return func(c *Config) { c.SubRealmLinters = f }
 }
