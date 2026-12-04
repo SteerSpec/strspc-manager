@@ -400,6 +400,14 @@ var codeTable = []CodeInfo{
 		Fix:      "Publish the cited rule. A note that never changes (NTE-010) can't be edited; any other note can drop the citation, with its revision moved.",
 	},
 	{
+		Code:     "RL050",
+		Module:   "rule-lint",
+		Severity: "Error",
+		Title:    "Number not written as digits only",
+		Summary:  "A number in the Entity file is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RL001).",
+		Fix:      "Write the number as decimal digits only, such as `0` for `-0`, then rehash the file with `strspc entity rehash`.",
+	},
+	{
 		Code:     "RD000",
 		Module:   "rule-diff",
 		Severity: "Error",
@@ -943,6 +951,14 @@ var codeTable = []CodeInfo{
 		Title:    "Sub-realm repeats a parent dependency",
 		Summary:  "A sub-realm `realm.json` declares a dependency whose `realm_id` its parent also declares, at the same version or another; a sub-realm inherits its parent's dependencies (RLM-014, RLM-027). The parent's entry wins when the tree is resolved or linted from the parent; RM014–RM016 still check the repeated entry itself, and a sub-realm handled on its own is judged as written.",
 		Fix:      "Remove the dependency from the sub-realm's `realm.json`. To move the whole tree to another version, change the parent's pin.",
+	},
+	{
+		Code:     "RM033",
+		Module:   "realm-lint",
+		Severity: "Error",
+		Title:    "Number not written as digits only",
+		Summary:  "A number in a `realm.json`, the Realm's or a sub-realm's, is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RM001, or RM009 for a sub-realm).",
+		Fix:      "Write the number as decimal digits only, such as `0` for `-0`, then update the manifest's `hash` if it declares one.",
 	},
 	{
 		Code:     "RR000",

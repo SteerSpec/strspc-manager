@@ -276,6 +276,9 @@ func (l *Linter) lintParsed(ctx context.Context, f *entity.File, data []byte, st
 	// RL011: Blake3 hash verification (requires raw bytes).
 	l.checkHash(f, data, res)
 
+	// RL050: numbers written as digits only (requires raw bytes).
+	checkNumbers(f, data, res)
+
 	// Remaining checks on parsed structure.
 	l.lintEntity(f, entity.VisibilityPublic, standard, res, "")
 
@@ -924,6 +927,26 @@ func (l *Linter) checkHash(ef *entity.File, data []byte, res *result.Result) {
 		if hashFormatOK(*c.Stored, res, hashPath) {
 			hashMatches(c.Computed, *c.Stored, res, hashPath)
 		}
+	}
+}
+
+// checkNumbers reports RL050 for each number of the file written other than
+// as decimal digits only: with a sign, a fraction or an exponent (RSTHSH-008).
+// A fraction or an exponent in a field typed as an integer already fails the
+// parse (RL001), so in practice this finds a sign, such as -0 or -1.
+func checkNumbers(ef *entity.File, data []byte, res *result.Result) {
+	nums, err := entity.NonDigitNumbers(data)
+	if err != nil {
+		return // The file parsed, so this can't happen.
+	}
+	for _, n := range nums {
+		res.Add(result.Diagnostic{
+			Module:   module,
+			Code:     "RL050",
+			Severity: result.Error,
+			Message:  fmt.Sprintf("number %s at %s must be written as decimal digits only, with no sign, fraction or exponent (RSTHSH-008)", n.Literal, n.Path),
+			Path:     ef.Entity.ID + "/" + n.Path,
+		})
 	}
 }
 
