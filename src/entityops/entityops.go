@@ -10,7 +10,9 @@ import (
 	"github.com/SteerSpec/strspc-manager/src/entity"
 )
 
-var euidRe = regexp.MustCompile(`^[a-zA-Z0-9]{3,18}$`)
+// euidRe is an Entity Unique Identifier: 3 to 18 characters (ENTUQID-001),
+// each an upper-case letter A to Z or a digit (ENTUQID-004).
+var euidRe = regexp.MustCompile(`^[A-Z0-9]{3,18}$`)
 
 // overridesRe is the pattern the entity.v1 schema sets for rules[].overrides:
 // a rule ID, optionally qualified with a Realm ID (RLM-009).
@@ -18,10 +20,11 @@ var overridesRe = regexp.MustCompile(`^([a-z][a-z0-9]*(\.[a-z][a-z0-9]*)*:)?[A-Z
 
 const dateFormat = "2006-01-02"
 
-// ValidateEUID checks that an Entity Unique Identifier is 3-18 alphanumeric characters.
+// ValidateEUID checks that an Entity Unique Identifier is 3-18 upper-case
+// letters A to Z and digits (ENTUQID-001, ENTUQID-004).
 func ValidateEUID(id string) error {
 	if !euidRe.MatchString(id) {
-		return fmt.Errorf("invalid EUID %q: must be 3-18 alphanumeric characters", id)
+		return fmt.Errorf("invalid EUID %q: must be 3-18 upper-case letters A to Z and digits (ENTUQID-001, ENTUQID-004)", id)
 	}
 	return nil
 }

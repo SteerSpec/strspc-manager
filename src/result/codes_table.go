@@ -36,8 +36,8 @@ var codeTable = []CodeInfo{
 		Module:   "rule-lint",
 		Severity: "Error",
 		Title:    "Malformed EUID",
-		Summary:  "The EUID is not 3–18 alphanumeric characters.",
-		Fix:      "Use an entity ID of 3 to 18 letters and digits, with no separators, and change the rule IDs to match.",
+		Summary:  "The EUID is not 3–18 upper-case letters A to Z and digits (ENTUQID-001, ENTUQID-004).",
+		Fix:      "Use an entity ID of 3 to 18 upper-case letters and digits, with no separators, and change the rule IDs to match.",
 	},
 	{
 		Code:     "RL004",

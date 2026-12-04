@@ -530,7 +530,7 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RL000 | Error | The entity file is nil, or a file or directory cannot be read while scanning. |
 | RL001 | Error | The file is not valid JSON or does not parse into the entity structure. |
 | RL002 | Info / Error | Info if no schema fetcher is set; Error if the schema fails to load or validation fails. |
-| RL003 | Error | The EUID is not 3–18 alphanumeric characters. |
+| RL003 | Error | The EUID is not 3–18 upper-case letters A to Z and digits (ENTUQID-001, ENTUQID-004). |
 | RL004 | Error | A rule ID is not `<EUID>-<NNN>`, or its prefix differs from the entity ID. |
 | RL005 | Error | Rule numbers are duplicated or not sequential from 001. |
 | RL006 | Error | A rule state is outside `D`, `A`, `P`, `I`, `R`, `T`. |
@@ -805,7 +805,7 @@ github://<owner>/<repo>@<ref>[/<path>]
 
 1. Valid JSON (parseable).
 2. Passes JSON Schema validation against `entity.v1.schema.json`.
-3. Entity ID conforms to EUID rules (3–18 alphanumeric characters).
+3. Entity ID conforms to EUID rules (3–18 upper-case letters A to Z and digits).
 4. Each rule's ID is prefixed with its entity ID.
 5. Rule numbers are sequential within each entity — no gaps, no duplicates.
 6. State values are in the allowed enum (`D`, `A`, `P`, `I`, `R`, `T`).
@@ -1028,7 +1028,7 @@ The JSON Schema (`_schema/entity.v1.schema.json`) is the machine-readable expres
 | **Evaluator** | The AI provider configuration used for rule enforcement (SPCFGEVAL). |
 | **Fail Condition** | A rule lifecycle state code that, when violated, causes enforcement failure (SPCFGFAIL). |
 | **Cross-Realm Reference** | A qualified reference using `<realm-id>:<EUID>` format to identify an entity in another Realm (RLM-024). |
-| **EUID** | Entity Unique Identifier. 3–18 alphanumeric characters. |
+| **EUID** | Entity Unique Identifier. 3–18 upper-case letters A to Z and digits. |
 | **Supersession** | The process of replacing an immutable rule with a new rule that declares `supersedes`. |
 | **Canonical JSON** | JSON serialized with sorted keys and no extraneous whitespace, used as input for Blake3 hashing. |
 | **Rule Set Hash** | Blake3 hash of the canonical JSON content of an entity file, used for fast-track change detection. |

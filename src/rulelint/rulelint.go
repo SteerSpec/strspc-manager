@@ -25,7 +25,7 @@ import (
 const module = "rule-lint"
 
 var (
-	euidRe   = regexp.MustCompile(`^[a-zA-Z0-9]{3,18}$`)
+	euidRe   = regexp.MustCompile(`^[A-Z0-9]{3,18}$`) // ENTUQID-001, ENTUQID-004
 	ruleIDRe = regexp.MustCompile(`^([A-Za-z0-9]+)-(\d{3})$`)
 	noteIDRe = regexp.MustCompile(`^([A-Za-z0-9]+-\d{3})/(\d{2})$`)
 	semverRe = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$`)
@@ -642,14 +642,15 @@ func (l *Linter) checkSchema(ctx context.Context, data []byte, res *result.Resul
 	}
 }
 
-// RL003: EUID format (3–18 alphanumeric characters).
+// RL003: EUID format, 3–18 upper-case letters A to Z and digits (ENTUQID-001,
+// ENTUQID-004).
 func checkEUID(ef *entity.File, res *result.Result, path string) {
 	if !euidRe.MatchString(ef.Entity.ID) {
 		res.Add(result.Diagnostic{
 			Module:   module,
 			Code:     "RL003",
 			Severity: result.Error,
-			Message:  fmt.Sprintf("invalid EUID %q: must be 3-18 alphanumeric characters", ef.Entity.ID),
+			Message:  fmt.Sprintf("invalid EUID %q: must be 3-18 upper-case letters A to Z and digits (ENTUQID-001, ENTUQID-004)", ef.Entity.ID),
 			Path:     path,
 		})
 	}
