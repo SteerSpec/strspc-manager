@@ -130,7 +130,7 @@ A Rule Set groups all rules applicable to a specific entity. Every entity has ex
 |-------|------|-------------|
 | `version` | string | Semantic versioning format. |
 | `timestamp` | string | UTC ISO timestamp of the last change. |
-| `hash` | string or null | `blake3:<hex>` hash of the canonical JSON content. |
+| `hash` | string or null | `blake3:<hex>` hash of the canonical JSON content. The schema admits null, but the hash must be the Rule Set Hash of the Entity (RSTHSH-007), so rule-lint reports a null one (RL049). |
 
 **Version bumping:** The Rule Set version must bump (to a strictly higher semver value) whenever any rule or note in the set changes — whether a revision increment, a state transition, a new rule, or a note added or revised. The system only enforces that `new_version > old_version`. The `entityops` operations follow this convention: minor on a state transition that promotes, retires or terminates a rule (D→P, P→I, I→R, R→T, and P→T for a superseded rule); patch on everything else (rule add, body update, abandon, supersede, note add, note update, `added_by` rewrite). Rule add, note add and supersede refuse an `added_by` that is not a contributor identifier (CTRB-003). The Realm Note operations change the manifest, not a Rule Set, and bump no version (§2 Realm Manifest).
 
@@ -576,6 +576,7 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RL046 | Error | The body of a Published or Implemented rule cites, in the stored form `<EUID>-<NNN>`, a Draft rule of its Realm tree (RULST-013). Text in backticks, the rule's own ID and citations qualified with a Realm outside the tree, such as a dependency, are ignored. Qualified citations resolve only in `LintRealm`, which knows the tree. |
 | RL047 | Error | A rule of a Standard Realm that is not Abandoned, Retired or Terminated declares `overrides` (STDRLM-022), whatever Rule it names, a Rule of another Standard Realm included. A Draft fix that supersedes a live rule is not exempt. |
 | RL048 | Info | A note on a Published or Implemented rule cites, in the stored form `<EUID>-<NNN>`, a Draft rule of its Realm tree (NTE-045). Text in backticks counts (RUL-029); citations qualified with a Realm outside the tree, such as a dependency, are ignored. Qualified citations resolve only in `LintRealm`, which knows the tree. Info while NTE-045 is Draft in the pinned core, also under `--strict`. |
+| RL049 | Error | The `rule_set.hash` of the file's Entity, or of a contained Entity at any depth, is null; it must be the Rule Set Hash of its Entity (RSTHSH-007). |
 
 #### `rule-diff` (RD)
 
@@ -810,7 +811,7 @@ github://<owner>/<repo>@<ref>[/<path>]
 8. Each note's `rule_ref` points to an existing rule in the same entity.
 9. Note IDs follow the `<rule_id>/<incremental>` format.
 10. Note types are in the closed enum.
-11. If `rule_set.hash` is present, recompute Blake3 over canonical JSON and verify match.
+11. Recompute Blake3 over canonical JSON and verify that `rule_set.hash` matches, for the file's Entity and each contained Entity (RL011). A null hash is RL049 (RSTHSH-007).
 12. Cross-file references: each rule's `supersedes` points to an existing rule ID within the scanned realm.
 13. `rule_set.version` is valid semver.
 14. Relation notes (`supersedes`, `extends`, `related`): every unqualified `<EUID>-<NNN>` reference in the note content points to an existing rule ID within the scanned realm. Qualified `<realm-id>:<EUID>-<NNN>` references target another realm and are checked by `realm-resolve` (RR017 to RR019).

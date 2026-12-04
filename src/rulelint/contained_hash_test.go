@@ -85,9 +85,9 @@ func TestRL011_ContainedEntities(t *testing.T) {
 			top.SubEntities[0].RuleSet.Hash = &bad
 		}, []string{"TOP > MID/rule_set.hash"}},
 		// LEAF's hash is nulled in MID's and TOP's hashes either way, so
-		// nulling it changes no other hash; a null hash itself is not
-		// reported (RSTHSH-007 is Draft, #453).
-		{"null hash is not reported", func(top *entity.File) {
+		// nulling it changes no other hash; RL049 reports the null hash
+		// itself (RSTHSH-007).
+		{"null hash is no RL011", func(top *entity.File) {
 			top.SubEntities[0].SubEntities[0].RuleSet.Hash = nil
 		}, nil},
 	}
