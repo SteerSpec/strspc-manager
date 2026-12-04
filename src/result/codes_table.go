@@ -403,8 +403,8 @@ var codeTable = []CodeInfo{
 		Code:     "RL049",
 		Module:   "rule-lint",
 		Severity: "Error",
-		Title:    "Rule Set hash is null",
-		Summary:  "The `rule_set.hash` of the file's Entity, or of a contained Entity at any depth, is null; it must be the Rule Set Hash of its Entity (RSTHSH-007).",
+		Title:    "Rule Set hash is missing or null",
+		Summary:  "The `rule_set.hash` of the file's Entity, or of a contained Entity at any depth, is missing or null; it must be the Rule Set Hash of its Entity (RSTHSH-007).",
 		Fix:      "Write the hashes with `strspc entity rehash --all`.",
 	},
 	{

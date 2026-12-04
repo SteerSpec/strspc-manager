@@ -885,8 +885,8 @@ func checkNoteTypes(ef *entity.File, res *result.Result, path string) {
 }
 
 // RL011: Blake3 hash verification, for the file's own Entity and then for
-// each contained Entity at any depth, each over its own JSON. RL049: a null
-// hash, which can't be the Rule Set Hash (RSTHSH-007).
+// each contained Entity at any depth, each over its own JSON. RL049: a missing
+// or null hash, which can't be the Rule Set Hash (RSTHSH-007).
 func (l *Linter) checkHash(ef *entity.File, data []byte, res *result.Result) {
 	if ef.RuleSet.Hash == nil {
 		nullHash(res, ef.Entity.ID+"/rule_set.hash")
@@ -931,13 +931,13 @@ func (l *Linter) checkHash(ef *entity.File, data []byte, res *result.Result) {
 	}
 }
 
-// nullHash reports RL049 for the null hash at hashPath (RSTHSH-007).
+// nullHash reports RL049 for the missing or null hash at hashPath (RSTHSH-007).
 func nullHash(res *result.Result, hashPath string) {
 	res.Add(result.Diagnostic{
 		Module:   module,
 		Code:     "RL049",
 		Severity: result.Error,
-		Message:  "rule_set.hash is null; it must be the Rule Set Hash of its Entity (RSTHSH-007)",
+		Message:  "rule_set.hash is missing or null; it must be the Rule Set Hash of its Entity (RSTHSH-007)",
 		Path:     hashPath,
 	})
 }
