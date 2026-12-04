@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.67.0](https://github.com/SteerSpec/strspc-manager/compare/v1.66.0...v1.67.0) (2026-12-04)
+
+
+### Features
+
+* **realmlint:** report a sub-realm dependency its parent also declares (RM032) ([#476](https://github.com/SteerSpec/strspc-manager/issues/476)) ([670ba8a](https://github.com/SteerSpec/strspc-manager/commit/670ba8a3d306a3f86e458aa310d65f6ef12844be))
+* **rulediff:** report a Realm version that goes down (RD035) ([#477](https://github.com/SteerSpec/strspc-manager/issues/477)) ([180215f](https://github.com/SteerSpec/strspc-manager/commit/180215f8a2701cdf1ca96fe641114cd6c52b6c62))
+
+
+### Bug Fixes
+
+* **realmresolve:** let the parent's dependency win over a sub-realm's repeat ([#478](https://github.com/SteerSpec/strspc-manager/issues/478)) ([29520d4](https://github.com/SteerSpec/strspc-manager/commit/29520d46744605b1cf5bf01111712d6fc6b74be3))
+
 ## [1.66.0](https://github.com/SteerSpec/strspc-manager/compare/v1.65.1...v1.66.0) (2026-12-02)
 
 
