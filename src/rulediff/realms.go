@@ -432,8 +432,9 @@ func (c *realmComparison) nearestManifest(root, rel string) (string, bool) {
 // are checked against (RD023). They come from base only, by realm ID, so a
 // change can't widen them, move the Realm or give it a new parent to list the
 // author of its own note. A sub-realm uses its parent's (CTRB-006): one its
-// parent lists in base, or a Realm base doesn't hold under a parent it does.
-// A Realm that declares none, or one base doesn't hold under no parent there,
+// parent lists in base, or a Realm base doesn't hold, which takes the list of
+// its nearest ancestor base holds, however many new Realms lie between. A
+// Realm that declares none, or one base doesn't hold with no ancestor there,
 // uses the WithContributors list.
 func (c *realmComparison) realmContributors(id string) []entity.Contributor {
 	for {
@@ -442,6 +443,12 @@ func (c *realmComparison) realmContributors(id string) []entity.Contributor {
 			// A sub-realm as CTRB-006 has it, listed by its parent in base, or
 			// a Realm base doesn't hold under a parent it does.
 			if parent := c.baseRealms[id[:k]]; parent != nil && (rf == nil || slices.Contains(parent.SubRealms, id[k+1:])) {
+				id = id[:k]
+				continue
+			}
+			if rf == nil {
+				// Base holds neither this Realm nor its parent: climb on to
+				// the nearest ancestor it does hold.
 				id = id[:k]
 				continue
 			}
