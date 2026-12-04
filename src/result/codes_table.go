@@ -681,6 +681,14 @@ var codeTable = []CodeInfo{
 		Fix:      "Reread the citing text against the cited rule. Most citations stay correct; edit the note (moving its revision) or the Draft rule only if it no longer reads right.",
 	},
 	{
+		Code:     "RD035",
+		Module:   "rule-diff",
+		Severity: "Error",
+		Title:    "Realm version lowered",
+		Summary:  "A `realm.json` declares a `realm.version` lower, by semver precedence, than the highest version base declares for that realm ID, wherever the manifests are (RLMMNFST-019). A version that isn't semver is left to RM007 and RM002.",
+		Fix:      "Set `realm.version` to the base version or higher. A release that withdraws changes still takes a higher version.",
+	},
+	{
 		Code:     "RM001",
 		Module:   "realm-lint",
 		Severity: "Error",
@@ -781,7 +789,7 @@ var codeTable = []CodeInfo{
 		Module:   "realm-lint",
 		Severity: "Error",
 		Title:    "Sub-realm sets a rule identifier format",
-		Summary:  "A sub-realm `realm.json` sets `rule_identifier_format`; a sub-realm inherits its parent's format (RLM-015).",
+		Summary:  "A sub-realm `realm.json` sets `rule_identifier_format`; a sub-realm inherits its parent's format (RLM-015, RLM-026).",
 		Fix:      "Remove `rule_identifier_format` from the sub-realm's `realm.json`, and set it on the parent if you need it.",
 	},
 	{
@@ -837,7 +845,7 @@ var codeTable = []CodeInfo{
 		Module:   "realm-lint",
 		Severity: "Error",
 		Title:    "Sub-realm declares contributors",
-		Summary:  "A sub-realm `realm.json` declares `realm.contributors`, even empty or null; a sub-realm uses its parent's contributors (CTRB-006).",
+		Summary:  "A sub-realm `realm.json` declares `realm.contributors`, even empty or null; a sub-realm uses its parent's contributors (CTRB-006, CTRB-010).",
 		Fix:      "Remove `contributors` from the sub-realm's `realm.json`, and list the contributors on the parent.",
 	},
 	{
@@ -927,6 +935,14 @@ var codeTable = []CodeInfo{
 		Title:    "License not an identifier",
 		Summary:  "A `realm.json` declares a `license` that is neither an SPDX license identifier, made of letters, digits, dots and hyphens, nor `LicenseRef-` followed by one or more of those characters (RLMMNFST-016). Only the form is checked, not the SPDX License List. In a Realm of any kind.",
 		Fix:      "Write the SPDX identifier of the license, such as `Apache-2.0` or `CC-BY-SA-4.0`, or name a custom license `LicenseRef-<name>`.",
+	},
+	{
+		Code:     "RM032",
+		Module:   "realm-lint",
+		Severity: "Error",
+		Title:    "Sub-realm repeats a parent dependency",
+		Summary:  "A sub-realm `realm.json` declares a dependency whose `realm_id` its parent also declares, at the same version or another; a sub-realm inherits its parent's dependencies (RLM-014, RLM-027). The parent's entry wins when the tree is resolved or linted from the parent; RM014–RM016 still check the repeated entry itself, and a sub-realm handled on its own is judged as written.",
+		Fix:      "Remove the dependency from the sub-realm's `realm.json`. To move the whole tree to another version, change the parent's pin.",
 	},
 	{
 		Code:     "RR000",

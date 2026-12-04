@@ -60,8 +60,8 @@ type Config struct {
 	// itself, such as with rulelint.LintRealm, so a missing RuleLinter is not
 	// reported as skipped validation (info RM005).
 	EntityLintingDelegated bool
-	// SubRealmLinters is optional: when set, a sub-realm that pins its own core
-	// Realm is validated with the schemas it returns.
+	// SubRealmLinters is optional: when set, a sub-realm that pins a core
+	// Realm its parent doesn't is validated with the schemas it returns.
 	SubRealmLinters SubRealmLinters
 }
 
@@ -108,8 +108,9 @@ func WithDependencyFetcher(f DependencyFetcher) Option {
 	return func(c *Config) { c.DependencyFetcher = f }
 }
 
-// WithSubRealmLinters sets how a sub-realm that pins its own core Realm gets its
-// schemas. Without it, every sub-realm uses the parent's.
+// WithSubRealmLinters sets where a sub-realm gets its schemas when it pins a
+// core Realm and its parent pins none. Without it, every sub-realm uses the
+// parent's, and so does one repeating its parent's pin (RLM-027).
 func WithSubRealmLinters(f SubRealmLinters) Option {
 	return func(c *Config) { c.SubRealmLinters = f }
 }
@@ -185,7 +186,7 @@ func (l *RealmLinter) Lint(ctx context.Context, dir string) *result.Result {
 	coreDir := l.checkDependencies(ctx, dir, rf, realmPath, fetched, res)
 	checkSchemaDrift(dir, coreDir, res)
 
-	// RM008–RM011, RM013, RM017: Sub-realm validation.
+	// RM008–RM011, RM013, RM017, RM020, RM032: Sub-realm validation.
 	subRealmEUIDs := l.checkSubRealms(ctx, dir, rf, realmPath, coreDir, fetched, res)
 
 	// RM005 + RM006: Entity file scanning (excludes sub-realm dirs).
@@ -738,7 +739,7 @@ func copyDiagnostics(from *result.Result, fpath string, to *result.Result) {
 
 // checkSubRealms validates all sub-realm entries declared in the parent realm.
 // coreDir is the core Realm the parent pins, which a sub-realm inherits unless
-// it pins its own (RLM-014). Returns a map of sub-realm name → EUID map for
+// it pins one its parent doesn't (RLM-014, RLM-027). Returns a map of sub-realm name → EUID map for
 // cross-realm collision checks.
 func (l *RealmLinter) checkSubRealms(ctx context.Context, dir string, rf *entity.RealmFile, realmPath, coreDir string, fetched fetchedDeps, res *result.Result) map[string]map[string]string {
 	if len(rf.SubRealms) == 0 {
@@ -824,14 +825,14 @@ func (l *RealmLinter) checkSubRealms(ctx context.Context, dir string, rf *entity
 		// the parent: RM002 schema, RM007 fields, RM021–RM025, RM030 and RM031
 		// Standard Realm fields, notes, hash, note authors and license form,
 		// RM003/RM004 _schema/, RM014–RM016 dependencies.
-		sub := l.forSubRealm(srDir, srRF)
+		sub := l.forSubRealm(srDir, srRF, rf)
 		sub.checkRealmSchema(ctx, srData, srRealmPath, res)
 		checkRealmFields(srRF, srRealmPath, res)
 		checkManifestNotesAndHash(srRF, srData, srRealmPath, res)
 		checkSchemaDir(srDir, res)
 		srCoreDir := l.checkDependencies(ctx, srDir, srRF, srRealmPath, fetched, res)
-		if !declaresCore(srRF) {
-			srCoreDir = coreDir
+		if !declaresCore(srRF) || declaresCore(rf) {
+			srCoreDir = coreDir // The parent's pin wins (RLM-014, RLM-027).
 		}
 		checkSchemaDrift(srDir, srCoreDir, res)
 
@@ -865,7 +866,7 @@ func (l *RealmLinter) checkSubRealms(ctx context.Context, dir string, rf *entity
 				Module:   module,
 				Code:     "RM013",
 				Severity: result.Error,
-				Message:  fmt.Sprintf("sub-realm %q: rule_identifier_format must be null; a sub-realm inherits its parent's format (RLM-015)", srName),
+				Message:  fmt.Sprintf("sub-realm %q: rule_identifier_format must be null; a sub-realm inherits its parent's format (RLM-015, RLM-026)", srName),
 				Path:     srRealmPath,
 			})
 		}
@@ -889,10 +890,15 @@ func (l *RealmLinter) checkSubRealms(ctx context.Context, dir string, rf *entity
 				Module:   module,
 				Code:     "RM020",
 				Severity: result.Error,
-				Message:  fmt.Sprintf("sub-realm %q: contributors must be left out; a sub-realm uses its parent's contributors (CTRB-006)", srName),
+				Message:  fmt.Sprintf("sub-realm %q: contributors must be left out; a sub-realm uses its parent's contributors (CTRB-006, CTRB-010)", srName),
 				Path:     srRealmPath,
 			})
 		}
+
+		// RM032: A sub-realm inherits its parent's dependencies (RLM-014), so
+		// it MUST NOT declare one its parent declares, at any version
+		// (RLM-027).
+		checkRepeatedParentDeps(rf, srRF, srName, srRealmPath, res)
 
 		// Scan sub-realm entity files for EUID collection.
 		// If the sub-realm violates RM011 (nested sub_realms), exclude those
@@ -904,10 +910,34 @@ func (l *RealmLinter) checkSubRealms(ctx context.Context, dir string, rf *entity
 	return subRealmEUIDs
 }
 
-// forSubRealm returns the linter holding the schemas for the sub-realm in dir:
-// its own when it pins a core Realm, otherwise the parent's (RLM-014).
-func (l *RealmLinter) forSubRealm(dir string, rf *entity.RealmFile) *RealmLinter {
-	if l.cfg.SubRealmLinters == nil || !declaresCore(rf) {
+// checkRepeatedParentDeps reports RM032 for each dependency of the sub-realm
+// srRF whose realm ID its parent rf also declares (RLM-027).
+func checkRepeatedParentDeps(rf, srRF *entity.RealmFile, srName, srRealmPath string, res *result.Result) {
+	parentIDs := make(map[string]struct{}, len(rf.Dependencies))
+	for _, d := range rf.Dependencies {
+		parentIDs[d.RealmID] = struct{}{}
+	}
+	for _, d := range srRF.Dependencies {
+		if _, ok := parentIDs[d.RealmID]; !ok {
+			continue
+		}
+		res.Add(result.Diagnostic{
+			Module:   module,
+			Code:     "RM032",
+			Severity: result.Error,
+			Message:  fmt.Sprintf("sub-realm %q: dependency %q is declared by the parent too; a sub-realm inherits it and must not declare it (RLM-027)", srName, d.RealmID),
+			Path:     srRealmPath,
+		})
+	}
+}
+
+// forSubRealm returns the linter holding the schemas for the sub-realm in dir,
+// whose manifest is rf and whose parent's is parent: its own when it pins a
+// core Realm its parent doesn't, otherwise the parent's (RLM-014). A sub-realm
+// MUST NOT repeat its parent's pin (RLM-027, RM032), so the parent's wins when
+// it does.
+func (l *RealmLinter) forSubRealm(dir string, rf, parent *entity.RealmFile) *RealmLinter {
+	if l.cfg.SubRealmLinters == nil || !declaresCore(rf) || declaresCore(parent) {
 		return l
 	}
 	cfg := l.cfg

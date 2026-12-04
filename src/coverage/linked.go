@@ -73,7 +73,8 @@ type linkRealm struct {
 	tree *linkTree
 	// deps holds the dependency lists the Realm's references resolve
 	// against, nearest first: its own effective dependencies, which
-	// realm-resolve builds with a sub-realm's own pin first (RLM-014), then
+	// realm-resolve builds with the parent's pins first, winning over a
+	// sub-realm's repeat (RLM-014, RLM-027), then
 	// those of the rest of the tree (STDREF-017).
 	deps [][]*realmresolve.ResolvedRealm
 }

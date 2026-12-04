@@ -10,6 +10,11 @@
       "realm_id": "dev.steerspec.qa.pins.team",
       "version": "1.0.0",
       "source": "./"
+    },
+    {
+      "realm_id": "dev.steerspec.qa.gone",
+      "version": "2.0.0",
+      "source": "../../deps/gone/"
     }
   ]
 }

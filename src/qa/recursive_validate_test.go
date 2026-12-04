@@ -20,13 +20,15 @@ import (
 // TestRecursiveValidateWiring wires realm-lint and rule-lint the way
 // `strspc realm validate --recursive` does: realm-lint without a rule linter
 // but with entity linting delegated, rule-lint's LintRealm linting the entity
-// files, and both given per-sub-realm linters. A sub-realm pinned to a newer
-// core must be checked against its own pin only, and no finding may be
-// reported twice.
+// files, and both given per-sub-realm linters. A sub-realm pinning a core its
+// parent doesn't pin must be checked against its own pin only, and no finding
+// may be reported twice.
 func TestRecursiveValidateWiring(t *testing.T) {
-	// Core 1.14.0 rejects every entity file; 1.15.0 accepts them. Both accept
-	// every manifest.
+	// The default schemas, for a Realm pinning no core, reject every entity
+	// file; core 1.15.0 accepts them. Both accept every manifest.
 	routes := map[string]string{
+		"/schemas/" + schema.EntityV1Path:              `{"not": {}}`,
+		"/schemas/" + schema.RealmV1Path:               `{}`,
 		"/rules/v1.14.0/_schema/entity.v1.schema.json": `{"not": {}}`,
 		"/rules/v1.14.0/_schema/realm.v1.schema.json":  `{}`,
 		"/rules/v1.15.0/_schema/entity.v1.schema.json": `{}`,
@@ -55,12 +57,12 @@ func TestRecursiveValidateWiring(t *testing.T) {
 		return fetcherFor(dir), ruleLinterFor(dir)
 	}
 
-	// The parent pins core 1.14.0 and its sub-realm `sync` pins 1.15.0.
+	// The parent pins no core and its sub-realm `sync` pins 1.15.0. A
+	// sub-realm can't repeat its parent's pin (RLM-027).
 	dir := filepath.Join(t.TempDir(), "realm")
 	if err := os.CopyFS(dir, os.DirFS(filepath.Join("..", "rulelint", "testdata", "realm_with_sub"))); err != nil {
 		t.Fatal(err)
 	}
-	pinCore(t, filepath.Join(dir, "realm.json"), "1.14.0")
 	pinCore(t, filepath.Join(dir, "sync", "realm.json"), "1.15.0")
 
 	ctx := context.Background()
@@ -91,7 +93,7 @@ func TestRecursiveValidateWiring(t *testing.T) {
 		}
 	}
 	if rl002["PAR.json"] != 1 {
-		t.Errorf("PAR.json: %d RL002, want exactly 1 (from the parent's pin)", rl002["PAR.json"])
+		t.Errorf("PAR.json: %d RL002, want exactly 1 (from the default schemas)", rl002["PAR.json"])
 	}
 	if rl002["SYN.json"] != 0 {
 		t.Errorf("SYN.json: %d RL002, want 0 (its own pin accepts it)", rl002["SYN.json"])

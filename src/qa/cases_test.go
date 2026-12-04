@@ -340,6 +340,15 @@ var goCases = []goCase{
 		},
 	},
 	{
+		name: "rule-diff reports a Realm version lowered",
+		want: []string{"RD035 error"},
+		run: func(t *testing.T) *result.Result {
+			return compareRealms(t,
+				map[string]string{"realm.json": `{"realm":{"id":"dev.qa.r","version":"1.28.0"}}`},
+				map[string]string{"realm.json": `{"realm":{"id":"dev.qa.r","version":"0.0.1"}}`})
+		},
+	},
+	{
 		name: "rule-diff reports a Draft fix of an Implemented rule (STDRLM-017 r2)",
 		want: []string{"RD030 error"},
 		run: func(t *testing.T) *result.Result {

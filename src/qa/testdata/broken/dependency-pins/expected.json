@@ -96,6 +96,18 @@
     "path": "realm/realm.json"
   },
   {
+    "module": "realm-lint",
+    "code": "RM016",
+    "severity": "warning",
+    "path": "realm/team/realm.json"
+  },
+  {
+    "module": "realm-lint",
+    "code": "RM032",
+    "severity": "error",
+    "path": "realm/team/realm.json"
+  },
+  {
     "module": "realm-resolve",
     "code": "RR001",
     "severity": "error",

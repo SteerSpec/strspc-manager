@@ -176,7 +176,9 @@ RF007 active copied-rule-body
 RF008 active uncited-rule
 RM030 active realm-note-added-by-format
 RM031 active realm-license-form
+RM032 active sub-realm-repeats-parent-dependency
 RD031 active dependency-source-changed
 RD032 active override-published-unacknowledged
 RD033 active override-ack-changed
 RD034 active unchanged-text-cites-changed-rule
+RD035 active realm-version-lowered
