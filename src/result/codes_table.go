@@ -798,7 +798,7 @@ var codeTable = []CodeInfo{
 		Severity: "Error",
 		Title:    "EUID collision with a sub-realm",
 		Summary:  "An EUID in a sub-realm collides with the parent realm or a sibling sub-realm.",
-		Fix:      "Rename one of the entities so that each EUID appears once across the parent and its sub-realms.",
+		Fix:      "Rename the entity that the base doesn't hold yet, so that each EUID appears once across the parent and its sub-realms. An entity the base holds can't be renamed: rule-diff refuses its removal (RD005).",
 	},
 	{
 		Code:     "RM013",
@@ -1014,7 +1014,7 @@ var codeTable = []CodeInfo{
 		Severity: "Error",
 		Title:    "EUID collision between Realms",
 		Summary:  "An EUID collides between the parent realm and a dependency, or between two dependencies.",
-		Fix:      "Rename the entity in a Realm you own, or drop one of the colliding dependencies.",
+		Fix:      "Rename the entity in a Realm you own if the base doesn't hold it yet; rule-diff refuses removing one the base holds (RD005). Otherwise keep the earlier version of the dependency that brought the collision, or drop that dependency. For a collision with `dev.steerspec.core` only the earlier version remains, since a top-level Realm must depend on it (RLM-031).",
 	},
 	{
 		Code:     "RR006",
@@ -1062,7 +1062,7 @@ var codeTable = []CodeInfo{
 		Severity: "Error",
 		Title:    "EUID collision with a sub-realm",
 		Summary:  "An EUID in a sub-realm collides with the parent, a sibling sub-realm, or an effective dependency.",
-		Fix:      "Rename the entity in the sub-realm, or in another Realm you own, so that the EUID is unique.",
+		Fix:      "Rename the entity in the sub-realm, or in another Realm you own, if the base doesn't hold it yet; rule-diff refuses removing one the base holds (RD005). Otherwise keep the earlier version of the dependency that brought the collision, or drop that dependency. For a collision with `dev.steerspec.core` only the earlier version remains, since a top-level Realm must depend on it (RLM-031).",
 	},
 	{
 		Code:     "RR012",
