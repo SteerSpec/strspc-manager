@@ -26,7 +26,9 @@ func TestValidateEUID(t *testing.T) {
 	}{
 		{"valid 3-char", "TST", false},
 		{"valid 18-char", "ABCDEFGHIJKLMNOPQR", false},
-		{"valid mixed", "Ab1Cd2", false},
+		{"valid letters and digits", "AB1CD2", false},
+		{"lower case (ENTUQID-004)", "Abc", true},
+		{"all lower case (ENTUQID-004)", "abc", true},
 		{"empty", "", true},
 		{"too short", "AB", true},
 		{"too long", "ABCDEFGHIJKLMNOPQRS", true},
@@ -779,7 +781,7 @@ func TestAddRule_Rejected(t *testing.T) {
 			f:       &entity.File{Entity: entity.Entity{ID: "AB"}},
 			body:    "body",
 			addedBy: "github:user",
-			wantErr: `invalid entity ID: invalid EUID "AB": must be 3-18 alphanumeric characters`,
+			wantErr: `invalid entity ID: invalid EUID "AB": must be 3-18 upper-case letters A to Z and digits (ENTUQID-001, ENTUQID-004)`,
 		},
 		{
 			name:    "no rule number left",
@@ -869,7 +871,7 @@ func TestSupersedeRule_InvalidInput(t *testing.T) {
 			mutate:  func(f *entity.File) { f.Entity.ID = "AB" },
 			body:    "body",
 			addedBy: "github:user",
-			wantErr: `invalid entity ID: invalid EUID "AB": must be 3-18 alphanumeric characters`,
+			wantErr: `invalid entity ID: invalid EUID "AB": must be 3-18 upper-case letters A to Z and digits (ENTUQID-001, ENTUQID-004)`,
 		},
 		{
 			name:    "no rule number left",

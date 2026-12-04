@@ -499,8 +499,8 @@
     "module": "rule-lint",
     "severity": "Error",
     "title": "Malformed EUID",
-    "summary": "The EUID is not 3–18 alphanumeric characters.",
-    "fix": "Use an entity ID of 3 to 18 letters and digits, with no separators, and change the rule IDs to match.",
+    "summary": "The EUID is not 3–18 upper-case letters A to Z and digits (ENTUQID-001, ENTUQID-004).",
+    "fix": "Use an entity ID of 3 to 18 upper-case letters and digits, with no separators, and change the rule IDs to match.",
     "retired": false
   },
   {
