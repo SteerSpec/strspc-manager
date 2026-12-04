@@ -151,6 +151,14 @@ func TestCompute(t *testing.T) {
 			want:      []string{"SAV owasp.asvs@5.0:1 covered"},
 		},
 		{
+			name: "a Published successor beside an Implemented override maps (RUL-021 r2)",
+			child: file("SAV", refs,
+				[]entity.Rule{overriding("SAV-001", "I", "core:BASE-001"), overriding("SAV-002", "P", "core:BASE-001")},
+				map[string][]string{"SAV-001": {"owasp.asvs:1"}, "SAV-002": {"owasp.asvs:2"}}),
+			ancestors: []inherit.Hop{base(asvs5, "I")},
+			want:      []string{"SAV owasp.asvs@5.0:1 covered", "SAV owasp.asvs@5.0:2 mapped"},
+		},
+		{
 			name: "a Published override of a Published rule maps",
 			child: file("SAV", refs, []entity.Rule{overriding("SAV-001", "P", "core:BASE-001")},
 				map[string][]string{"SAV-001": {"owasp.asvs:1"}}),
