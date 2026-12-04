@@ -35,3 +35,13 @@ changelog:
       - "^docs:"
       - "^chore:"
       - "^ci:"
+
+# release-please creates the release as a draft, with its tag (draft and
+# force-tag-creation in release-please-config.json). GoReleaser uploads the
+# assets to that draft and keeps release-please's notes; the Release workflow
+# publishes it last, so a published release already has every asset, as
+# immutable releases require.
+release:
+  draft: true
+  use_existing_draft: true
+  mode: keep-existing
