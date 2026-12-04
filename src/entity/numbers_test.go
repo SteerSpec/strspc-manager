@@ -39,7 +39,16 @@ func TestNonDigitNumbers(t *testing.T) {
 }
 
 func TestNonDigitNumbers_InvalidJSON(t *testing.T) {
-	if _, err := NonDigitNumbers([]byte(`{"a":`)); err == nil {
-		t.Error("want an error for truncated JSON")
+	for name, data := range map[string]string{
+		"truncated":       `{"a":`,
+		"empty":           ``,
+		"two root values": `{} {}`,
+		"trailing number": `{"a":1} -0`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := NonDigitNumbers([]byte(data)); err == nil {
+				t.Errorf("want an error for %q", data)
+			}
+		})
 	}
 }

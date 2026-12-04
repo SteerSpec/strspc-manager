@@ -30,6 +30,11 @@ type NumberAt struct {
 // written, so a value the schema types as an integer, such as 10.0 or -0,
 // is found as well. An error means data is not one valid JSON value.
 func NonDigitNumbers(data []byte) ([]NumberAt, error) {
+	if !json.Valid(data) {
+		// Also refuses empty input and several top-level values, which the
+		// token loop below would accept.
+		return nil, errors.New("reading numbers: not one valid JSON value")
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
 	// Each open container: its path, whether it is an array, the next array
@@ -64,9 +69,6 @@ func NonDigitNumbers(data []byte) ([]NumberAt, error) {
 	for {
 		tok, err := dec.Token()
 		if errors.Is(err, io.EOF) {
-			if len(stack) > 0 {
-				return nil, fmt.Errorf("reading numbers: %w", io.ErrUnexpectedEOF)
-			}
 			break
 		}
 		if err != nil {
