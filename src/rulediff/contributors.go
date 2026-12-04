@@ -7,9 +7,12 @@ import (
 	"github.com/SteerSpec/strspc-manager/src/result"
 )
 
-// WithContributors gives the contributors the Realm declares (CTRB-004), as
-// entity.RealmContributors returns them, so the Differ runs RD023. An empty
-// list means the Realm declares none, and RD023 does not run.
+// WithContributors gives the contributors the Realm declares (CTRB-004), so
+// the Differ runs RD023. Pass the list base holds, as entity.RealmContributors
+// returns it for the base tree: a list read from head lets a change list its
+// own author, or drop the list, and pass. CompareDir takes the lists from base
+// itself, and uses this list only where no Realm holds a file. An empty list
+// means the Realm declares none, and RD023 does not run.
 func WithContributors(list []entity.Contributor) Option {
 	return func(c *Config) { c.Contributors = list }
 }
