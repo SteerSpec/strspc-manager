@@ -577,6 +577,7 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RL047 | Error | A rule of a Standard Realm that is not Abandoned, Retired or Terminated declares `overrides` (STDRLM-022), whatever Rule it names, a Rule of another Standard Realm included. A Draft fix that supersedes a live rule is not exempt. |
 | RL048 | Info | A note on a Published or Implemented rule cites, in the stored form `<EUID>-<NNN>`, a Draft rule of its Realm tree (NTE-045). Text in backticks counts (RUL-029); citations qualified with a Realm outside the tree, such as a dependency, are ignored. Qualified citations resolve only in `LintRealm`, which knows the tree. Info while NTE-045 is Draft in the pinned core, also under `--strict`. |
 | RL049 | Error | The `rule_set.hash` of the file's Entity, or of a contained Entity at any depth, is missing or null; it must be the Rule Set Hash of its Entity (RSTHSH-007). |
+| RL050 | Error | A number in the Entity file is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RL001). |
 
 #### `rule-diff` (RD)
 
@@ -666,6 +667,7 @@ RM999 is not emitted by `realm-lint`; it appears only as a placeholder in its st
 | RM030 | Error | The `added_by` of a Realm Note is not a contributor identifier `<idp>:<subject>` (CTRB-003). |
 | RM031 | Error | A `realm.json` declares a `license` that is neither an SPDX license identifier, made of letters, digits, dots and hyphens, nor `LicenseRef-` followed by one or more of those characters (RLMMNFST-016). Only the form is checked, not the SPDX License List. In a Realm of any kind. |
 | RM032 | Error | A sub-realm `realm.json` declares a dependency whose `realm_id` its parent also declares, at the same version or another; a sub-realm inherits its parent's dependencies (RLM-014, RLM-027). The parent's entry wins when the tree is resolved or linted from the parent; RM014–RM016 still check the repeated entry itself, and a sub-realm handled on its own is judged as written. |
+| RM033 | Error | A number in a `realm.json`, the Realm's or a sub-realm's, is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RM001, or RM009 for a sub-realm). |
 
 #### `realm-resolve` (RR)
 

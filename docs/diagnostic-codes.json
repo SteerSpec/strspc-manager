@@ -918,6 +918,15 @@
     "retired": false
   },
   {
+    "code": "RL050",
+    "module": "rule-lint",
+    "severity": "Error",
+    "title": "Number not written as digits only",
+    "summary": "A number in the Entity file is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RL001).",
+    "fix": "Write the number as decimal digits only, such as `0` for `-0`, then rehash the file with `strspc entity rehash`.",
+    "retired": false
+  },
+  {
     "code": "RM001",
     "module": "realm-lint",
     "severity": "Error",
@@ -1203,6 +1212,15 @@
     "title": "Sub-realm repeats a parent dependency",
     "summary": "A sub-realm `realm.json` declares a dependency whose `realm_id` its parent also declares, at the same version or another; a sub-realm inherits its parent's dependencies (RLM-014, RLM-027). The parent's entry wins when the tree is resolved or linted from the parent; RM014–RM016 still check the repeated entry itself, and a sub-realm handled on its own is judged as written.",
     "fix": "Remove the dependency from the sub-realm's `realm.json`. To move the whole tree to another version, change the parent's pin.",
+    "retired": false
+  },
+  {
+    "code": "RM033",
+    "module": "realm-lint",
+    "severity": "Error",
+    "title": "Number not written as digits only",
+    "summary": "A number in a `realm.json`, the Realm's or a sub-realm's, is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RM001, or RM009 for a sub-realm).",
+    "fix": "Write the number as decimal digits only, such as `0` for `-0`, then update the manifest's `hash` if it declares one.",
     "retired": false
   },
   {
