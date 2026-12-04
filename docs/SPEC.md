@@ -44,7 +44,7 @@ An Entity is what rules are written about (ENT-001 to ENT-004).
 Each entity carries its **Entity Unique Identifier** (EUID, ENT-005):
 
 - 3 to 18 characters in length.
-- Alphanumeric characters only (letters and numbers).
+- Upper-case letters A to Z and digits 0 to 9 only (ENTUQID-004).
 - Unique within the Realm.
 
 An entity MAY declare `inherits`, the EUID of one other entity whose effective rule set it inherits (ENT-006): the short EUID in the same Realm, or `<realm-id>:<EUID>` for an entity in a declared dependency (ENT-007). Chains MUST NOT cycle or exceed three hops (ENT-008). The field is omitted when the entity inherits nothing.
