@@ -69,6 +69,18 @@ func structuredFile(contents ...string) *entity.File {
 // writeQAJSON writes v to path.
 func writeQAJSON(t *testing.T, path string, v any) {
 	t.Helper()
+	// An Entity file holds its Rule Set Hash (RSTHSH-007), so a case reports
+	// only what it is about.
+	switch f := v.(type) {
+	case entity.File:
+		if f.RuleSet.Hash == nil {
+			v = hashedQAFile(t, f)
+		}
+	case *entity.File:
+		if f.RuleSet.Hash == nil {
+			v = hashedQAFile(t, *f)
+		}
+	}
 	data, err := json.Marshal(v)
 	if err != nil {
 		t.Fatal(err)
@@ -76,6 +88,21 @@ func writeQAJSON(t *testing.T, path string, v any) {
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// hashedQAFile returns f with its Rule Set Hash set.
+func hashedQAFile(t *testing.T, f entity.File) entity.File {
+	t.Helper()
+	data, err := json.Marshal(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := entity.ComputeHash(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.RuleSet.Hash = &h
+	return f
 }
 
 // sound is an entity file every module accepts.

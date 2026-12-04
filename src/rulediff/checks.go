@@ -676,7 +676,8 @@ func checkTimestamp(base, head *entity.File, res *result.Result, path string) {
 
 // checkHashBytes runs RD008: rule_set.hash must match the recomputed blake3
 // hash, for the file's own Entity and for each contained Entity at any depth,
-// each over its own JSON. A nil hash field is skipped (hash is optional).
+// each over its own JSON. A nil hash field is skipped: rule-lint's RL049
+// reports it (RSTHSH-007).
 func checkHashBytes(head *entity.File, headData []byte, res *result.Result, path string) {
 	mismatch := func(computed, stored, hashPath string) {
 		if computed == stored {

@@ -400,6 +400,14 @@ var codeTable = []CodeInfo{
 		Fix:      "Publish the cited rule. A note that never changes (NTE-010) can't be edited; any other note can drop the citation, with its revision moved.",
 	},
 	{
+		Code:     "RL049",
+		Module:   "rule-lint",
+		Severity: "Error",
+		Title:    "Rule Set hash is missing or null",
+		Summary:  "The `rule_set.hash` of the file's Entity, or of a contained Entity at any depth, is missing or null; it must be the Rule Set Hash of its Entity (RSTHSH-007).",
+		Fix:      "Write the hashes with `strspc entity rehash --all`.",
+	},
+	{
 		Code:     "RL050",
 		Module:   "rule-lint",
 		Severity: "Error",

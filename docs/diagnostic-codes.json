@@ -909,6 +909,15 @@
     "retired": false
   },
   {
+    "code": "RL049",
+    "module": "rule-lint",
+    "severity": "Error",
+    "title": "Rule Set hash is missing or null",
+    "summary": "The `rule_set.hash` of the file's Entity, or of a contained Entity at any depth, is missing or null; it must be the Rule Set Hash of its Entity (RSTHSH-007).",
+    "fix": "Write the hashes with `strspc entity rehash --all`.",
+    "retired": false
+  },
+  {
     "code": "RL050",
     "module": "rule-lint",
     "severity": "Error",

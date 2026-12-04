@@ -8,7 +8,7 @@
   "rule_set": {
     "version": "0.1.0",
     "timestamp": "2026-03-22T00:00:00Z",
-    "hash": null
+    "hash": "blake3:4b03d54f03461b46bf6dcde0a49558b2cfa255d9213051f7a9611ee28196a5c2"
   },
   "rules": [
     {
