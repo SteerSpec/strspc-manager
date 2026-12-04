@@ -10,9 +10,10 @@ import (
 // WithContributors gives the contributors the Realm declares (CTRB-004), so
 // the Differ runs RD023. Pass the list base holds, as entity.RealmContributors
 // returns it for the base tree: a list read from head lets a change list its
-// own author, or drop the list, and pass. CompareDir takes the lists from base
-// itself, and uses this list only where no Realm holds a file. An empty list
-// means the Realm declares none, and RD023 does not run.
+// own author, or drop the list, and pass. CompareDir chooses the lists itself,
+// from base by realm ID, and falls back to this one where no Realm holds a
+// file or its Realm declares none. An empty list means the Realm declares
+// none, and RD023 does not run.
 func WithContributors(list []entity.Contributor) Option {
 	return func(c *Config) { c.Contributors = list }
 }
