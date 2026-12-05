@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.68.0](https://github.com/SteerSpec/strspc-manager/compare/v1.67.0...v1.68.0) (2026-12-05)
+
+
+### Features
+
+* **lint:** report a number written with a sign (RL050, RM033, RSTHSH-008) ([#484](https://github.com/SteerSpec/strspc-manager/issues/484)) ([09ecdf2](https://github.com/SteerSpec/strspc-manager/commit/09ecdf205712a35f868fd5679b0b8771d53ad8dd))
+* **rulelint:** report a Rule Set hash that is null (RL049, RSTHSH-007) ([#483](https://github.com/SteerSpec/strspc-manager/issues/483)) ([68bd5f5](https://github.com/SteerSpec/strspc-manager/commit/68bd5f5b61c25ef6d410f1f26abb29dfe3f25e71))
+
+
+### Bug Fixes
+
+* **inherit:** keep a Published override Published beside an Implemented sibling (RUL-021 r2) ([#487](https://github.com/SteerSpec/strspc-manager/issues/487)) ([e3e763a](https://github.com/SteerSpec/strspc-manager/commit/e3e763a9128d6eb74fb24e462e4a35a063e4c44b))
+* **lint:** refuse a lower-case letter in an Entity ID (RL003, ENTUQID-004) ([#485](https://github.com/SteerSpec/strspc-manager/issues/485)) ([9d19f8c](https://github.com/SteerSpec/strspc-manager/commit/9d19f8c3672d09122b7628d008c3dc8fc3bc6a79))
+* **result:** say a collision rename works only for an Entity the base lacks (RM012, RR005, RR011) ([#486](https://github.com/SteerSpec/strspc-manager/issues/486)) ([690b2e1](https://github.com/SteerSpec/strspc-manager/commit/690b2e1c03e12244aa340551b69dc4ae349ab252))
+* **rulediff:** take a new sub-realm's list from its nearest ancestor in base (RD023, CTRB-006) ([#488](https://github.com/SteerSpec/strspc-manager/issues/488)) ([dbb81c3](https://github.com/SteerSpec/strspc-manager/commit/dbb81c3019cc2e92c035de7cd799c29f4e737ac1))
+
+
+### Documentation
+
+* **rulediff:** say WithContributors takes the base's list (RD023, CTRB-005) ([#482](https://github.com/SteerSpec/strspc-manager/issues/482)) ([af2b12f](https://github.com/SteerSpec/strspc-manager/commit/af2b12f672e201b8609f360335d3e4d3782f1426))
+
 ## [1.67.0](https://github.com/SteerSpec/strspc-manager/compare/v1.66.0...v1.67.0) (2026-12-04)
 
 
