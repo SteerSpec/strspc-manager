@@ -349,7 +349,7 @@ D (Draft) ──────→ P (Published) ──→ I (Implemented) ──�
    └─────────────→ A (Abandoned)
 ```
 
-Transitions are forward-only. No backward transitions. Each state is applied at most once to a given rule. No state may be skipped, with one exception: a Published rule MAY go to Terminated in or after the change in which a rule that supersedes it enters Published (RULST-012). The superseding rule must be of the same entity (RUL-012) and Published or later; a Draft successor may still change or be abandoned, so it does not count. A Published rule was never in force, so it skips Retired, which is for a rule still in force. `rule-diff` checks the condition (RD003) and `entityops.TerminateRule` applies the move.
+Transitions are forward-only. No backward transitions. Each state is applied at most once to a given rule. No state may be skipped, with one exception: a Published rule MAY go to Terminated in or after the change in which a rule that supersedes it enters Published (RULST-012). The superseding rule must be of the same entity (RUL-012) and Published or later; a Draft successor may still change or be abandoned, so it does not count. A Published rule was never in force, so it skips Retired, which is for a rule still in force. `rule-diff` checks the condition (RD003) and `entityops.TerminateRule` applies the move. In a Standard Realm, whose rules never become Implemented (STDRLM-010), a Published rule MAY go to Terminated with no successor, as it could not end otherwise: `entityops.TerminateRuleWith` takes the Realm's manifest (`TerminateOptions`) and allows it there, and `rule-diff` allows it under `WithStandardRealm`, which `CompareDir` sets for a file that is a Standard Realm's for every source root, in head and, when it existed, in base. A file that is one for some roots only keeps the condition.
 
 ### 3.3 Supersession
 
@@ -586,7 +586,7 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RD000 | Error | The base or head entity file is nil, cannot be read, or cannot be parsed, or a Realm comparison cannot read a directory or manifest it compares. |
 | RD001 | Error | A Draft rule's body, `overrides`, `supersedes`, `clause` or `profiles` was edited without incrementing the revision by exactly 1, however many of them changed (RUL-027), or its body or `overrides` changed in the change in which it leaves Draft (RUL-031). An `override_ack` note names the revision it acknowledges (RUL-022), so the target can't change under it. |
 | RD002 | Error | The body of a rule that has left Draft was edited. |
-| RD003 | Error | A state transition is not allowed by the state machine (§3.2), or a Published rule went to `T` while no rule that supersedes it is Published or later (RULST-012). |
+| RD003 | Error | A state transition is not allowed by the state machine (§3.2), or a Published rule went to `T` while no rule that supersedes it is Published or later (RULST-012), outside a Standard Realm (§3.2). |
 | RD004 | Error | A new rule has revision ≠ 0 or state ≠ `D`, or new rule numbers are not consecutive. |
 | RD005 | Error | A rule, sub-entity or entity file present in the base version was deleted. A file with a top-level `realm` key and no entity content holds no rules, so deleting it is not RD005. |
 | RD006 | Warning | A superseding rule reached `I` but the superseded rule is missing or in neither state `R` nor `T` (RULST-012 lets a superseded Published rule go to `T`). |
@@ -850,7 +850,7 @@ For each changed entity file, the validator compares the before and after states
 
 1. **Draft rule edited:** When the body, `overrides`, `supersedes`, `clause` or `profiles` changes, the revision must equal `previous_revision + 1`, once however many of them change (RUL-027), and the state must remain `D` (RUL-031).
 2. **Non-draft rule body edited:** Reject. The rule is immutable. The author must supersede it with a new rule.
-3. **State transition:** Must follow the state machine (§3.2). No skipping states, no backward transitions; the one skip is P→T for a superseded Published rule whose successor is Published or later in head (RULST-012).
+3. **State transition:** Must follow the state machine (§3.2). No skipping states, no backward transitions; the one skip is P→T for a superseded Published rule whose successor is Published or later in head (RULST-012), or for any Published rule of a Standard Realm (§3.2).
 4. **New rule added:** Must have `revision: 0`, `state: "D"`, and the next sequential number for that entity.
 5. **Rule removed:** Reject. Rules are never removed from the file. They transition to `A` or `T`.
 6. **Supersession consistency:** If a rule with `supersedes` reaches state `I`, the superseded rule must move to `R` (or to `T`, if it was Published) in the same PR or a linked subsequent PR.

@@ -807,6 +807,43 @@ func (c *realmComparison) compareFile(rel string) {
 	}
 }
 
+// standardFile reports whether the entity file at rel is a Standard Realm's in
+// head for every source root, and in base too when it existed there. Only then
+// may its Published rules go to Terminated with no successor: a root that sees
+// a code Realm's file keeps RULST-012. The roots are walked as compareFile
+// walks them.
+func (c *realmComparison) standardFile(rel string) bool {
+	existed := false
+	if c.base != "" {
+		var err error
+		if existed, err = realmfs.RegularUnder(c.base, rel); err != nil {
+			return false
+		}
+	}
+	root, rest := ".", rel
+	for lookUp := true; ; {
+		if lookUp {
+			if kindIn(c.headKinds, c.head, root, rel) != entity.KindStandard {
+				return false
+			}
+			if existed && kindIn(c.baseKinds, c.base, root, rel) != entity.KindStandard {
+				return false
+			}
+		}
+		dir, below, ok := strings.Cut(rest, "/")
+		if !ok {
+			return true
+		}
+		lookUp = c.hasManifest(root, existed)
+		if root == "." {
+			root = dir
+		} else {
+			root += "/" + dir
+		}
+		rest = below
+	}
+}
+
 // hasManifest reports whether the directory root of the tree holds a
 // manifest in head, or in base when the file existed there, so that its kind
 // is compared.
