@@ -680,6 +680,8 @@ func TestRL017_DuplicateOverrideTarget(t *testing.T) {
 		{"distinct targets", []entity.Rule{rule("001", "P", nil, p("ACCT-005")), rule("002", "D", nil, p("ACCT-006"))}, 0},
 		{"supersession restates override", []entity.Rule{rule("001", "R", nil, p("ACCT-005")), rule("002", "I", p("KID-001"), p("ACCT-005"))}, 0},
 		{"abandoned draft ignored", []entity.Rule{rule("001", "A", nil, p("core:ACCT-005")), rule("002", "D", nil, p("core:ACCT-005"))}, 0},
+		// A Retired rule is out of force (GH #453 4.1), so it holds no override.
+		{"retired override ignored", []entity.Rule{rule("001", "R", nil, p("ACCT-005")), rule("002", "D", nil, p("ACCT-005"))}, 0},
 		{"abandoned superseder keeps original live", []entity.Rule{rule("001", "I", nil, p("BASE-001")), rule("002", "A", p("KID-001"), p("BASE-001")), rule("003", "D", nil, p("BASE-001"))}, 1},
 	}
 	for _, tt := range tests {

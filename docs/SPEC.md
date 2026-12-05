@@ -321,7 +321,7 @@ The Configuration MAY declare which rule lifecycle states are sent to the evalua
 
 #### Fail Conditions
 
-The optional `fail_on` array (SPCFG-007) contains state codes (`D`, `A`, `P`, `I`, `R`, `T`) — when a rule in one of these states is violated, enforcement fails. Violations of evaluated rules whose state is not listed in `fail_on` are reported as warnings. Each state of `fail_on` MUST be a state of `evaluate_on` (SPCFG-013, Draft): a violation is found only by evaluating the rule, so a state left out could never fail a run. `ruleeval.New` refuses such a configuration, after applying the default `evaluate_on`, also in static-only mode. As for `evaluate_on`, the codes match the enforced state (SPCFG-010), so a Published override of an Implemented rule fails where its Implemented target would.
+The optional `fail_on` array (SPCFG-007) contains state codes (`D`, `A`, `P`, `I`, `R`, `T`) — when a rule in one of these states is violated, enforcement fails. Violations of evaluated rules whose state is not listed in `fail_on` are reported as warnings, and those of Retired rules as info: a Retired rule is out of force (GH #453 4.1). `fail_on` therefore can't name `R`, and `ruleeval.New` refuses a configuration that does. Each state of `fail_on` MUST be a state of `evaluate_on` (SPCFG-013, Draft): a violation is found only by evaluating the rule, so a state left out could never fail a run. `ruleeval.New` refuses such a configuration, after applying the default `evaluate_on`, also in static-only mode. As for `evaluate_on`, the codes match the enforced state (SPCFG-010), so a Published override of an Implemented rule fails where its Implemented target would.
 
 **Schema:** The `config.v1.schema.json` schema validates this configuration format. Unlike hand-maintained axioms (`bootstrap.schema.json`, `realm.v1.schema.json`), the config schema is **generated** from SPCFG entity rules by `tools/build-schema.py`. This follows the same self-referential pattern as `entity.v1.schema.json` — the rules define the schema that validates the artifact.
 
@@ -349,7 +349,7 @@ D (Draft) ──────→ P (Published) ──→ I (Implemented) ──�
    └─────────────→ A (Abandoned)
 ```
 
-Transitions are forward-only. No backward transitions. Each state is applied at most once to a given rule. No state may be skipped, with one exception: a Published rule MAY go to Terminated in or after the change in which a rule that supersedes it enters Published (RULST-012). The superseding rule must be of the same entity (RUL-012) and Published or later; a Draft successor may still change or be abandoned, so it does not count. A Published rule was never in force, so it skips Retired, which is for a rule still in force. `rule-diff` checks the condition (RD003) and `entityops.TerminateRule` applies the move. In a Standard Realm, whose rules never become Implemented (STDRLM-010), a Published rule MAY go to Terminated with no successor, as it could not end otherwise: `entityops.TerminateRuleWith` takes the Realm's manifest (`TerminateOptions`) and allows it there, and `rule-diff` allows it under `WithStandardRealm`, which `CompareDir` sets for a file that is a Standard Realm's for every source root, in head and, when it existed, in base. A file that is one for some roots only keeps the condition.
+Transitions are forward-only. No backward transitions. Each state is applied at most once to a given rule. No state may be skipped, with one exception: a Published rule MAY go to Terminated in or after the change in which a rule that supersedes it enters Published (RULST-012). The superseding rule must be of the same entity (RUL-012) and Published or later; a Draft successor may still change or be abandoned, so it does not count. A Published rule was never in force, so it skips Retired. A Retired rule is out of force and due to be removed (GH #453 4.1): it isn't live for RL017, RR015, RR016 or RR019, and a violation of one is Info (RE001). `rule-diff` checks the condition (RD003) and `entityops.TerminateRule` applies the move. In a Standard Realm, whose rules never become Implemented (STDRLM-010), a Published rule MAY go to Terminated with no successor, as it could not end otherwise: `entityops.TerminateRuleWith` takes the Realm's manifest (`TerminateOptions`) and allows it there, and `rule-diff` allows it under `WithStandardRealm`, which `CompareDir` sets for a file that is a Standard Realm's for every source root, in head and, when it existed, in base. A file that is one for some roots only keeps the condition.
 
 ### 3.3 Supersession
 
@@ -544,7 +544,7 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RL014 | Warning | A `supersedes`/`extends`/`related` note references an unqualified rule ID that was not found. |
 | RL015 | Error | Note numbers under a rule are duplicated or not sequential from 01. |
 | RL016 | Warning | An unqualified `inherits` target is not an entity in the scanned files, or an unqualified `overrides` target is not a rule in them. |
-| RL017 | Error | Two live rules of one entity override the same target. A rule is live unless it is `A` or `T` or a rule that is not `A` supersedes it. |
+| RL017 | Error | Two live rules of one entity override the same target. A rule is live unless it is `A`, `R` or `T` or a rule that is not `A` supersedes it. |
 | RL018 | Error | An `inherits` chain followed through the scanned files (or, for a single file, through its own entities) is cyclic or longer than three hops. |
 | RL019 | Warning | The body of a `D`, `P` or `I` rule references an unqualified rule ID that was not found. Text in backticks is ignored. |
 | RL020 | Warning | The body of a `D`, `P` or `I` rule, or an `extends`/`related` note on one, references an unqualified rule ID in state `A`. Text in backticks is ignored in bodies. |
@@ -692,7 +692,7 @@ RM999 is not emitted by `realm-lint`; it appears only as a placeholder in its st
 | RR016 | Warning | A live rule's `overrides` target exists in the chain but is not Published or Implemented, so it is not inherited and the override has no effect. |
 | RR017 | Error | A `supersedes`/`extends`/`related` note of a live rule qualifies a reference with a Realm outside the tree that is neither a dependency of the note's Realm nor a declared sub-realm of one (NTE-007). |
 | RR018 | Error | A `supersedes`/`extends`/`related` note of a live rule qualifies a reference with a known Realm that holds no such rule at the pinned version. |
-| RR019 | Warning | An `extends`/`related` note or the body of a live rule makes a qualified reference to a rule that is Abandoned, Terminated or superseded. Text in backticks is ignored in bodies. |
+| RR019 | Warning | An `extends`/`related` note or the body of a live rule makes a qualified reference to a rule that is Abandoned, Retired, Terminated or superseded. Text in backticks is ignored in bodies. |
 | RR020 | Warning | The body of a live rule qualifies a reference with a Realm outside the tree that is neither a dependency of the rule's Realm nor a declared sub-realm of one. Text in backticks is ignored. |
 | RR021 | Warning | The body of a live rule qualifies a reference with a known Realm that holds no such rule at the pinned version. Text in backticks is ignored. |
 | RR022 | Error | An entity inherits an entity whose visibility does not permit inheritance from its Realm (ENT-014, ENT-016). |
@@ -719,7 +719,7 @@ RSV001 is unassigned. `rule-resolve` has no strict mode.
 
 | Code | Severity | When it fires |
 |------|----------|---------------|
-| RE001 | Warning / Error | The diff violates a rule; Error when the rule's enforced state (SPCFG-010) is in `fail_on`, Warning otherwise. |
+| RE001 | Info / Warning / Error | The diff violates a rule; Error when the rule's enforced state (SPCFG-010) is in `fail_on`, Info when it is Retired, which is out of force, Warning otherwise. |
 | RE002 | Warning | The AI provider failed for a rule or entity, or returned no verdict or an unrecognized one. |
 | RE003 | Info | AI evaluation skipped because the evaluator runs in static-only mode. |
 | RE004 | Info | The diff, or the file set of an audit, is empty; nothing to evaluate. |

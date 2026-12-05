@@ -419,6 +419,11 @@ func New(provider Provider, opts ...Option) (*Evaluator, error) {
 			return nil, fmt.Errorf("ruleeval: invalid fail_on state code: %q", s)
 		}
 	}
+	// A Retired rule is out of force, so its violation is Info and can't fail
+	// a run (GH #453 4.1): a fail_on naming R promises what never happens.
+	if cfg.FailOn[entity.StateRetired] {
+		return nil, fmt.Errorf("ruleeval: fail_on state %q is Retired, which is out of force, so its violation never fails a run (GH #453 4.1)", entity.StateRetired)
+	}
 	if cfg.EvaluateStates == nil {
 		WithEvaluateStates(DefaultEvaluateStates)(&cfg)
 	}
@@ -638,7 +643,10 @@ func (e *Evaluator) evaluate(ctx context.Context, res *result.Result, inputs []R
 			// no diagnostic
 		case Violated:
 			sev := result.Warning
-			if e.cfg.FailOn[input.EnforcedState()] {
+			switch state := input.EnforcedState(); {
+			case state == entity.StateRetired:
+				sev = result.Info // Out of force (GH #453 4.1).
+			case e.cfg.FailOn[state]:
 				sev = result.Error
 			}
 			d := result.Diagnostic{

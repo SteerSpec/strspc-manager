@@ -1011,13 +1011,13 @@ func checkSemver(ef *entity.File, res *result.Result, path string) {
 // RL017: Within an entity, at most one live rule overrides a given inherited
 // rule (RUL-010). A rule superseded by a non-Abandoned rule anywhere in the
 // scope (see collectSuperseded) is not live, so a supersession chain that
-// restates the override (RUL-011) is not a conflict; Abandoned and
+// restates the override (RUL-011) is not a conflict; Abandoned, Retired and
 // Terminated rules are not live either.
 func checkOverrideConflicts(ef *entity.File, superseded map[string]bool, res *result.Result, path string) {
 	byTarget := make(map[string]string)
 	for _, r := range ef.Rules {
 		if r.Overrides == nil || superseded[r.ID] ||
-			r.State == entity.StateAbandoned || r.State == entity.StateTerminated {
+			r.State == entity.StateAbandoned || r.State == entity.StateRetired || r.State == entity.StateTerminated {
 			continue
 		}
 		target := *r.Overrides

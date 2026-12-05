@@ -115,7 +115,7 @@ func TestStandardRealmSkipsAreLoud(t *testing.T) {
 	}
 }
 
-// The message fits a real standard too: rule verify puts every state in
+// The message fits a real standard too: rule verify puts every state but R in
 // fail_on, so it must not say only that the rules were relabelled.
 func TestUnsafeSkipMessageFitsARealStandard(t *testing.T) {
 	e, err := ruleeval.New(auditMock{&mockProvider{}}, ruleeval.WithFailOn([]string{"P"}))
