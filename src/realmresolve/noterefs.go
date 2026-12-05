@@ -187,6 +187,8 @@ func (s *chainState) notLive(at *node, rule entity.Rule) string {
 		return ""
 	case rule.State == entity.StateAbandoned:
 		return fmt.Sprintf("rule %s is Abandoned", rule.ID)
+	case rule.State == entity.StateRetired:
+		return fmt.Sprintf("rule %s is Retired", rule.ID)
 	case rule.State == entity.StateTerminated:
 		return fmt.Sprintf("rule %s is Terminated", rule.ID)
 	default:

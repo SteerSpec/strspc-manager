@@ -328,10 +328,10 @@ func supersededRules(entities map[string]*entity.File) map[string]bool {
 	return out
 }
 
-// isLive reports whether r is in force: not Abandoned, Terminated or in
-// superseded.
+// isLive reports whether r is in force: not Abandoned, Retired, Terminated or
+// in superseded. A Retired rule is out of force (GH #453 4.1).
 func isLive(r entity.Rule, superseded map[string]bool) bool {
-	return r.State != entity.StateAbandoned && r.State != entity.StateTerminated && !superseded[r.ID]
+	return !outOfForce(r.State) && !superseded[r.ID]
 }
 
 // usesInheritance reports whether any entity declares inherits or has a
@@ -603,7 +603,7 @@ func depVersion(deps []entity.RealmDep, realmID string) string {
 // rule set it inherits from ancestors: RR015 when the target is not in that
 // set, RR016 when the target exists in the chain but is not Published or
 // Implemented, so the override has no effect. A rule is live unless it is
-// Abandoned, Terminated or in superseded.
+// Abandoned, Retired, Terminated or in superseded.
 func checkOverrides(child inherit.Hop, ancestors []inherit.Hop, superseded map[string]bool, path string, res *result.Result) {
 	var inherited map[string]inherit.Rule
 	for _, r := range child.Entity.Rules {

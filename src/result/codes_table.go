@@ -148,7 +148,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-lint",
 		Severity: "Error",
 		Title:    "Duplicate override",
-		Summary:  "Two live rules of one entity override the same target. A rule is live unless it is `A` or `T` or a rule that is not `A` supersedes it.",
+		Summary:  "Two live rules of one entity override the same target. A rule is live unless it is `A`, `R` or `T` or a rule that is not `A` supersedes it.",
 		Fix:      "Keep one override of the target. Abandon a Draft duplicate with `strspc rule abandon`, or replace a later-stage rule with `strspc rule supersede`.",
 	},
 	{
@@ -1125,7 +1125,7 @@ var codeTable = []CodeInfo{
 		Module:   "realm-resolve",
 		Severity: "Warning",
 		Title:    "Reference to a rule no longer in force",
-		Summary:  "An `extends`/`related` note or the body of a live rule makes a qualified reference to a rule that is Abandoned, Terminated or superseded. Text in backticks is ignored in bodies.",
+		Summary:  "An `extends`/`related` note or the body of a live rule makes a qualified reference to a rule that is Abandoned, Retired, Terminated or superseded. Text in backticks is ignored in bodies.",
 		Fix:      "Point the reference at the rule that replaced it, or remove it. In a body, wrap the text in backticks if it is not a reference.",
 	},
 	{
@@ -1243,9 +1243,9 @@ var codeTable = []CodeInfo{
 	{
 		Code:     "RE001",
 		Module:   "rule-eval",
-		Severity: "Warning / Error",
+		Severity: "Info / Warning / Error",
 		Title:    "Rule violated",
-		Summary:  "The diff violates a rule; Error when the rule's enforced state (SPCFG-010) is in `fail_on`, Warning otherwise.",
+		Summary:  "The diff violates a rule; Error when the rule's enforced state (SPCFG-010) is in `fail_on`, Info when it is Retired, which is out of force, Warning otherwise.",
 		Fix:      "Change the code to satisfy the rule, or supersede the rule if it no longer holds. The `fail_on` setting decides whether a violation blocks.",
 	},
 	{

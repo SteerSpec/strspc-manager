@@ -83,12 +83,14 @@ func TestNew_FailOnStateMustBeEvaluated(t *testing.T) {
 		{"fail_on I, evaluate_on D", []string{"I"}, []string{"D"}, `"I" is not in evaluate_on, so no violation of it can fail a run (fail_on [I], evaluate_on [D]; SPCFG-013)`},
 		{"fail_on I, empty evaluate_on", []string{"I"}, []string{}, `"I" is not in evaluate_on, so no violation of it can fail a run (fail_on [I], evaluate_on []; SPCFG-013)`},
 		{"no fail_on, any evaluate_on", nil, []string{"P"}, ""},
-		{"fail_on R, no evaluate_on", []string{"R"}, nil, `"R" is not in evaluate_on, so no violation of it can fail a run (fail_on [R], evaluate_on [D P I]; SPCFG-013)`},
+		// A Retired rule is out of force (GH #453 4.1): R is refused first.
+		{"fail_on R, no evaluate_on", []string{"R"}, nil, `"R" is Retired, which is out of force, so its violation never fails a run (GH #453 4.1)`},
 		// Both lists in lifecycle order whatever their given order, and the
 		// first missing state named.
-		{"fail_on T R I P, evaluate_on I P D", []string{"T", "R", "I", "P"}, []string{"I", "P", "D"}, `"R" is not in evaluate_on, so no violation of it can fail a run (fail_on [P I R T], evaluate_on [D P I]; SPCFG-013)`},
-		{"fail_on R, evaluate_on D P I R", []string{"R"}, []string{"D", "P", "I", "R"}, ""},
-		{"every state in both, as rule verify passes", []string{"D", "A", "P", "I", "R", "T"}, []string{"D", "A", "P", "I", "R", "T"}, ""},
+		{"fail_on T I P, evaluate_on I P D", []string{"T", "I", "P"}, []string{"I", "P", "D"}, `"T" is not in evaluate_on, so no violation of it can fail a run (fail_on [P I T], evaluate_on [D P I]; SPCFG-013)`},
+		{"fail_on R, evaluate_on D P I R", []string{"R"}, []string{"D", "P", "I", "R"}, `"R" is Retired, which is out of force, so its violation never fails a run (GH #453 4.1)`},
+		{"every state but R in both, as rule verify passes", []string{"D", "A", "P", "I", "T"}, []string{"D", "A", "P", "I", "R", "T"}, ""},
+		{"every state in both", []string{"D", "A", "P", "I", "R", "T"}, []string{"D", "A", "P", "I", "R", "T"}, `"R" is Retired, which is out of force, so its violation never fails a run (GH #453 4.1)`},
 	}
 	for _, tc := range tests {
 		for _, static := range []bool{false, true} {
@@ -211,6 +213,33 @@ func TestEvaluate_Violated_NotInFailOn(t *testing.T) {
 	}
 	if !res.OK() {
 		t.Error("expected result to be OK (only warnings)")
+	}
+}
+
+// A Retired rule is out of force (GH #453 4.1): evaluated on request, its
+// violation is Info, never a Warning or an Error. The enforced state decides,
+// as for fail_on.
+func TestEvaluate_Violated_RetiredIsInfo(t *testing.T) {
+	mp := &mockProvider{
+		responses: map[string]*ruleeval.EvalResponse{
+			"ENT-001": {Verdict: ruleeval.Violated, Explanation: "old rule"},
+			"ENT-002": {Verdict: ruleeval.Violated, Explanation: "enforced as retired"},
+		},
+	}
+	e, err := ruleeval.New(mp, ruleeval.WithFailOn([]string{"I"}), ruleeval.WithEvaluateStates([]string{"D", "P", "I", "R"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	enforced := makeInput("ENT-002", "I")
+	enforced.Enforced = "R"
+	res := e.Evaluate(context.Background(), []ruleeval.RuleInput{makeInput("ENT-001", "R"), enforced}, "diff")
+	if len(res.Diagnostics) != 2 {
+		t.Fatalf("expected 2 diagnostics, got %v", res.Diagnostics)
+	}
+	for _, d := range res.Diagnostics {
+		if d.Code != ruleeval.CodeViolated || d.Severity != result.Info {
+			t.Errorf("got %s %s, want %s Info: %s", d.Code, d.Severity, ruleeval.CodeViolated, d.Message)
+		}
 	}
 }
 

@@ -335,9 +335,9 @@
   {
     "code": "RE001",
     "module": "rule-eval",
-    "severity": "Warning / Error",
+    "severity": "Info / Warning / Error",
     "title": "Rule violated",
-    "summary": "The diff violates a rule; Error when the rule's enforced state (SPCFG-010) is in `fail_on`, Warning otherwise.",
+    "summary": "The diff violates a rule; Error when the rule's enforced state (SPCFG-010) is in `fail_on`, Info when it is Retired, which is out of force, Warning otherwise.",
     "fix": "Change the code to satisfy the rule, or supersede the rule if it no longer holds. The `fail_on` setting decides whether a violation blocks.",
     "retired": false
   },
@@ -625,7 +625,7 @@
     "module": "rule-lint",
     "severity": "Error",
     "title": "Duplicate override",
-    "summary": "Two live rules of one entity override the same target. A rule is live unless it is `A` or `T` or a rule that is not `A` supersedes it.",
+    "summary": "Two live rules of one entity override the same target. A rule is live unless it is `A`, `R` or `T` or a rule that is not `A` supersedes it.",
     "fix": "Keep one override of the target. Abandon a Draft duplicate with `strspc rule abandon`, or replace a later-stage rule with `strspc rule supersede`.",
     "retired": false
   },
@@ -1399,7 +1399,7 @@
     "module": "realm-resolve",
     "severity": "Warning",
     "title": "Reference to a rule no longer in force",
-    "summary": "An `extends`/`related` note or the body of a live rule makes a qualified reference to a rule that is Abandoned, Terminated or superseded. Text in backticks is ignored in bodies.",
+    "summary": "An `extends`/`related` note or the body of a live rule makes a qualified reference to a rule that is Abandoned, Retired, Terminated or superseded. Text in backticks is ignored in bodies.",
     "fix": "Point the reference at the rule that replaced it, or remove it. In a body, wrap the text in backticks if it is not a reference.",
     "retired": false
   },
