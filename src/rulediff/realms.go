@@ -81,6 +81,7 @@ func runRealms(baseDir, headDir string, opts ...Option) *realmComparison {
 		headDeps:     map[string][]depSource{},
 		baseVersions: map[string]map[string]string{},
 		headVersions: map[string]map[string]string{},
+		standard:     map[string]bool{},
 	}
 	c.run(baseDir, headDir)
 	if cfg.Strict {
@@ -106,6 +107,9 @@ type realmComparison struct {
 	baseDeps, headDeps map[string][]depSource
 	// versions records, by realm ID, the version each manifest declares.
 	baseVersions, headVersions map[string]map[string]string
+	// standard records the head files compareFile found to be a Standard
+	// Realm's for every source root (standardFile).
+	standard map[string]bool
 }
 
 // depSource is a dependency source declared by the manifest at rel.
@@ -766,13 +770,19 @@ func (c *realmComparison) compareFile(rel string) {
 		}
 	}
 
-	changed, standardRoot := false, ""
+	changed, standardRoot, everyRoot := false, "", true
 	root, rest := ".", rel
 	for lookUp := true; ; {
 		if lookUp {
 			was, now := "", kindIn(c.headKinds, c.head, root, rel)
+			if now != entity.KindStandard {
+				everyRoot = false
+			}
 			if existed {
 				was = kindIn(c.baseKinds, c.base, root, rel)
+				if was != entity.KindStandard {
+					everyRoot = false
+				}
 				if was != now && !changed {
 					changed = true
 					c.res.Add(result.Diagnostic{
@@ -802,46 +812,20 @@ func (c *realmComparison) compareFile(rel string) {
 		}
 		rest = below
 	}
+	if everyRoot {
+		c.standard[rel] = true
+	}
 	if standardRoot != "" {
 		c.checkSupersession(rel, existed, standardRoot)
 	}
 }
 
 // standardFile reports whether the entity file at rel is a Standard Realm's in
-// head for every source root, and in base too when it existed there. Only then
-// may its Published rules go to Terminated with no successor: a root that sees
-// a code Realm's file keeps RULST-012. The roots are walked as compareFile
-// walks them.
+// head for every source root, and in base too when it existed there, as
+// compareFile found. Only then may its Published rules go to Terminated with
+// no successor: a root that sees a code Realm's file keeps RULST-012.
 func (c *realmComparison) standardFile(rel string) bool {
-	existed := false
-	if c.base != "" {
-		var err error
-		if existed, err = realmfs.RegularUnder(c.base, rel); err != nil {
-			return false
-		}
-	}
-	root, rest := ".", rel
-	for lookUp := true; ; {
-		if lookUp {
-			if kindIn(c.headKinds, c.head, root, rel) != entity.KindStandard {
-				return false
-			}
-			if existed && kindIn(c.baseKinds, c.base, root, rel) != entity.KindStandard {
-				return false
-			}
-		}
-		dir, below, ok := strings.Cut(rest, "/")
-		if !ok {
-			return true
-		}
-		lookUp = c.hasManifest(root, existed)
-		if root == "." {
-			root = dir
-		} else {
-			root += "/" + dir
-		}
-		rest = below
-	}
+	return c.standard[rel]
 }
 
 // hasManifest reports whether the directory root of the tree holds a
