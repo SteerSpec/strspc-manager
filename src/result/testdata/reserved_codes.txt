@@ -64,6 +64,8 @@ RL045 active live-standard-rule-without-profiles
 RL046 active published-body-cites-draft
 RL047 active standard-rule-declares-overrides
 RL048 active note-on-published-cites-draft
+RL049 active rule-set-hash-null
+RL050 active number-not-digits
 RD000 active entity-unreadable
 RD001 active draft-body-edit-without-revision
 RD002 active non-draft-body-edited
@@ -177,6 +179,7 @@ RF008 active uncited-rule
 RM030 active realm-note-added-by-format
 RM031 active realm-license-form
 RM032 active sub-realm-repeats-parent-dependency
+RM033 active manifest-number-not-digits
 RD031 active dependency-source-changed
 RD032 active override-published-unacknowledged
 RD033 active override-ack-changed

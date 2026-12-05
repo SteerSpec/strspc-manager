@@ -171,6 +171,9 @@ func (l *RealmLinter) Lint(ctx context.Context, dir string) *result.Result {
 	// RM002: JSON Schema validation.
 	l.checkRealmSchema(ctx, data, realmPath, res)
 
+	// RM033: numbers written as digits only.
+	checkManifestNumbers(data, realmPath, res)
+
 	// RM007: Realm field validation.
 	checkRealmFields(rf, realmPath, res)
 
@@ -827,6 +830,7 @@ func (l *RealmLinter) checkSubRealms(ctx context.Context, dir string, rf *entity
 		// RM003/RM004 _schema/, RM014–RM016 dependencies.
 		sub := l.forSubRealm(srDir, srRF, rf)
 		sub.checkRealmSchema(ctx, srData, srRealmPath, res)
+		checkManifestNumbers(srData, srRealmPath, res)
 		checkRealmFields(srRF, srRealmPath, res)
 		checkManifestNotesAndHash(srRF, srData, srRealmPath, res)
 		checkSchemaDir(srDir, res)
@@ -1002,5 +1006,24 @@ func promoteWarnings(res *result.Result) {
 		if res.Diagnostics[i].Severity == result.Warning {
 			res.Diagnostics[i].Severity = result.Error
 		}
+	}
+}
+
+// checkManifestNumbers reports RM033 for each number of the manifest data at
+// path written other than as decimal digits only: with a sign, a fraction or
+// an exponent (RSTHSH-008).
+func checkManifestNumbers(data []byte, path string, res *result.Result) {
+	nums, err := entity.NonDigitNumbers(data)
+	if err != nil {
+		return // The manifest parsed, so this can't happen.
+	}
+	for _, n := range nums {
+		res.Add(result.Diagnostic{
+			Module:   module,
+			Code:     "RM033",
+			Severity: result.Error,
+			Message:  fmt.Sprintf("number %s at %s must be written as decimal digits only, with no sign, fraction or exponent (RSTHSH-008)", n.Literal, n.Path),
+			Path:     path,
+		})
 	}
 }

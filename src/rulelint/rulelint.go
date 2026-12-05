@@ -25,7 +25,7 @@ import (
 const module = "rule-lint"
 
 var (
-	euidRe   = regexp.MustCompile(`^[a-zA-Z0-9]{3,18}$`)
+	euidRe   = regexp.MustCompile(`^[A-Z0-9]{3,18}$`) // ENTUQID-001, ENTUQID-004
 	ruleIDRe = regexp.MustCompile(`^([A-Za-z0-9]+)-(\d{3})$`)
 	noteIDRe = regexp.MustCompile(`^([A-Za-z0-9]+-\d{3})/(\d{2})$`)
 	semverRe = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$`)
@@ -275,6 +275,9 @@ func (l *Linter) lintParsed(ctx context.Context, f *entity.File, data []byte, st
 
 	// RL011: Blake3 hash verification (requires raw bytes).
 	l.checkHash(f, data, res)
+
+	// RL050: numbers written as digits only (requires raw bytes).
+	checkNumbers(f, data, res)
 
 	// Remaining checks on parsed structure.
 	l.lintEntity(f, entity.VisibilityPublic, standard, res, "")
@@ -639,14 +642,15 @@ func (l *Linter) checkSchema(ctx context.Context, data []byte, res *result.Resul
 	}
 }
 
-// RL003: EUID format (3–18 alphanumeric characters).
+// RL003: EUID format, 3–18 upper-case letters A to Z and digits (ENTUQID-001,
+// ENTUQID-004).
 func checkEUID(ef *entity.File, res *result.Result, path string) {
 	if !euidRe.MatchString(ef.Entity.ID) {
 		res.Add(result.Diagnostic{
 			Module:   module,
 			Code:     "RL003",
 			Severity: result.Error,
-			Message:  fmt.Sprintf("invalid EUID %q: must be 3-18 alphanumeric characters", ef.Entity.ID),
+			Message:  fmt.Sprintf("invalid EUID %q: must be 3-18 upper-case letters A to Z and digits (ENTUQID-001, ENTUQID-004)", ef.Entity.ID),
 			Path:     path,
 		})
 	}
@@ -885,9 +889,12 @@ func checkNoteTypes(ef *entity.File, res *result.Result, path string) {
 }
 
 // RL011: Blake3 hash verification, for the file's own Entity and then for
-// each contained Entity at any depth, each over its own JSON.
+// each contained Entity at any depth, each over its own JSON. RL049: a missing
+// or null hash, which can't be the Rule Set Hash (RSTHSH-007).
 func (l *Linter) checkHash(ef *entity.File, data []byte, res *result.Result) {
-	if ef.RuleSet.Hash != nil { // hash is optional
+	if ef.RuleSet.Hash == nil {
+		nullHash(res, ef.Entity.ID+"/rule_set.hash")
+	} else {
 		hashPath := ef.Entity.ID + "/rule_set.hash"
 		if hashFormatOK(*ef.RuleSet.Hash, res, hashPath) {
 			computed, err := entity.ComputeHash(data)
@@ -917,13 +924,45 @@ func (l *Linter) checkHash(ef *entity.File, data []byte, res *result.Result) {
 		return
 	}
 	for _, c := range contained {
+		hashPath := ef.Entity.ID + " > " + strings.Join(c.Path, " > ") + "/rule_set.hash"
 		if c.Stored == nil {
+			nullHash(res, hashPath)
 			continue
 		}
-		hashPath := ef.Entity.ID + " > " + strings.Join(c.Path, " > ") + "/rule_set.hash"
 		if hashFormatOK(*c.Stored, res, hashPath) {
 			hashMatches(c.Computed, *c.Stored, res, hashPath)
 		}
+	}
+}
+
+// nullHash reports RL049 for the missing or null hash at hashPath (RSTHSH-007).
+func nullHash(res *result.Result, hashPath string) {
+	res.Add(result.Diagnostic{
+		Module:   module,
+		Code:     "RL049",
+		Severity: result.Error,
+		Message:  "rule_set.hash is missing or null; it must be the Rule Set Hash of its Entity (RSTHSH-007)",
+		Path:     hashPath,
+	})
+}
+
+// checkNumbers reports RL050 for each number of the file written other than
+// as decimal digits only: with a sign, a fraction or an exponent (RSTHSH-008).
+// A fraction or an exponent in a field typed as an integer already fails the
+// parse (RL001), so in practice this finds a sign, such as -0 or -1.
+func checkNumbers(ef *entity.File, data []byte, res *result.Result) {
+	nums, err := entity.NonDigitNumbers(data)
+	if err != nil {
+		return // The file parsed, so this can't happen.
+	}
+	for _, n := range nums {
+		res.Add(result.Diagnostic{
+			Module:   module,
+			Code:     "RL050",
+			Severity: result.Error,
+			Message:  fmt.Sprintf("number %s at %s must be written as decimal digits only, with no sign, fraction or exponent (RSTHSH-008)", n.Literal, n.Path),
+			Path:     ef.Entity.ID + "/" + n.Path,
+		})
 	}
 }
 

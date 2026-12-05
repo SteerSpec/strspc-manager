@@ -87,7 +87,8 @@ type Rule struct {
 	OverriddenReplaced bool
 	// Enforced is the enforced state of the rule when it differs from its
 	// State: Implemented for a Published rule that replaces a rule whose
-	// enforced state is Implemented (RUL-021, RUL-024). Read it through
+	// enforced state is Implemented, unless an Implemented rule of the same
+	// entity replaces that rule too (RUL-021 r2, RUL-024). Read it through
 	// EnforcedState; it is derived each time and never stored in a file.
 	Enforced string
 	// Standards holds the Standard References a `standard` note on the rule
@@ -285,11 +286,20 @@ func replaces(a Rule) bool {
 // rules override, then appends the added rules. Every added rule whose target
 // is in set gets it as Overridden; one that replaced it keeps Overrides, and
 // a Published one is enforced as Implemented when the target's enforced state
-// is Implemented (RUL-021). The others lose Overrides.
+// is Implemented and no Implemented rule of added replaces the same target
+// (RUL-021 r2). The others lose Overrides. added holds the rules of one entity.
 func apply(set, added []Rule) []Rule {
 	byID := make(map[string]Rule, len(set))
 	for _, r := range set {
 		byID[r.QualifiedID()] = r
+	}
+	// The targets an Implemented rule of the entity replaces: a Published
+	// sibling overriding one of them keeps its own state (RUL-021 r2).
+	implemented := make(map[string]bool)
+	for _, a := range added {
+		if _, ok := byID[a.Overrides]; ok && a.Overrides != "" && a.Rule.State == entity.StateImplemented {
+			implemented[a.Overrides] = true
+		}
 	}
 	remove := make(map[string]bool)
 	for i := range added {
@@ -305,7 +315,7 @@ func apply(set, added []Rule) []Rule {
 			continue
 		}
 		remove[a.Overrides] = true
-		if a.Rule.State == entity.StatePublished && target.EnforcedState() == entity.StateImplemented {
+		if a.Rule.State == entity.StatePublished && target.EnforcedState() == entity.StateImplemented && !implemented[a.Overrides] {
 			a.Enforced = entity.StateImplemented
 		}
 	}

@@ -36,8 +36,8 @@ var codeTable = []CodeInfo{
 		Module:   "rule-lint",
 		Severity: "Error",
 		Title:    "Malformed EUID",
-		Summary:  "The EUID is not 3–18 alphanumeric characters.",
-		Fix:      "Use an entity ID of 3 to 18 letters and digits, with no separators, and change the rule IDs to match.",
+		Summary:  "The EUID is not 3–18 upper-case letters A to Z and digits (ENTUQID-001, ENTUQID-004).",
+		Fix:      "Use an entity ID of 3 to 18 upper-case letters and digits, with no separators, and change the rule IDs to match.",
 	},
 	{
 		Code:     "RL004",
@@ -400,6 +400,22 @@ var codeTable = []CodeInfo{
 		Fix:      "Publish the cited rule. A note that never changes (NTE-010) can't be edited; any other note can drop the citation, with its revision moved.",
 	},
 	{
+		Code:     "RL049",
+		Module:   "rule-lint",
+		Severity: "Error",
+		Title:    "Rule Set hash is missing or null",
+		Summary:  "The `rule_set.hash` of the file's Entity, or of a contained Entity at any depth, is missing or null; it must be the Rule Set Hash of its Entity (RSTHSH-007).",
+		Fix:      "Write the hashes with `strspc entity rehash --all`.",
+	},
+	{
+		Code:     "RL050",
+		Module:   "rule-lint",
+		Severity: "Error",
+		Title:    "Number not written as digits only",
+		Summary:  "A number in the Entity file is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RL001).",
+		Fix:      "Write the number as decimal digits only, such as `0` for `-0`, then rehash the file with `strspc entity rehash`.",
+	},
+	{
 		Code:     "RD000",
 		Module:   "rule-diff",
 		Severity: "Error",
@@ -589,7 +605,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-diff",
 		Severity: "Error",
 		Title:    "added_by not a listed contributor",
-		Summary:  "The Realm declares `contributors` and the `added_by` of a new rule, new note or new Realm Note names none of them (CTRB-005). A sub-realm uses its parent's list (CTRB-006). A value that is not a contributor identifier is left to RL032 or RM030. For Realm Notes, `CompareRealms` takes the lists from base only, by realm ID: the ID base declares at the manifest's path, or head's for a new manifest; a sub-realm is one its parent lists in base, or a Realm base doesn't hold under a parent it does; a Realm that declares none, or whose base manifest doesn't parse, uses the `WithContributors` list; when the change sets another ID, the author must be listed for both Realms.",
+		Summary:  "The Realm declares `contributors` and the `added_by` of a new rule, new note or new Realm Note names none of them (CTRB-005). A sub-realm uses its parent's list (CTRB-006). A value that is not a contributor identifier is left to RL032 or RM030. For Realm Notes, `CompareRealms` takes the lists from base only, and `CompareDir` does the same for entity files, by realm ID: the ID base declares at the manifest's path, or head's for a new manifest; a sub-realm is one its parent lists in base, or a Realm base doesn't hold, which takes the list of its nearest ancestor base holds, however many new Realms lie between; a Realm that declares none, or whose base manifest doesn't parse, uses the `WithContributors` list; when the change sets another ID, the author must be listed for both Realms.",
 		Fix:      "Set `added_by` to a contributor the Realm lists, or add the contributor to `realm.contributors` of the top-level Realm.",
 	},
 	{
@@ -782,7 +798,7 @@ var codeTable = []CodeInfo{
 		Severity: "Error",
 		Title:    "EUID collision with a sub-realm",
 		Summary:  "An EUID in a sub-realm collides with the parent realm or a sibling sub-realm.",
-		Fix:      "Rename one of the entities so that each EUID appears once across the parent and its sub-realms.",
+		Fix:      "Rename the entity that the base doesn't hold yet, so that each EUID appears once across the parent and its sub-realms. An entity the base holds can't be renamed: rule-diff refuses its removal (RD005).",
 	},
 	{
 		Code:     "RM013",
@@ -945,6 +961,14 @@ var codeTable = []CodeInfo{
 		Fix:      "Remove the dependency from the sub-realm's `realm.json`. To move the whole tree to another version, change the parent's pin.",
 	},
 	{
+		Code:     "RM033",
+		Module:   "realm-lint",
+		Severity: "Error",
+		Title:    "Number not written as digits only",
+		Summary:  "A number in a `realm.json`, the Realm's or a sub-realm's, is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RM001, or RM009 for a sub-realm).",
+		Fix:      "Write the number as decimal digits only, such as `0` for `-0`, then update the manifest's `hash` if it declares one.",
+	},
+	{
 		Code:     "RR000",
 		Module:   "realm-resolve",
 		Severity: "Error",
@@ -990,7 +1014,7 @@ var codeTable = []CodeInfo{
 		Severity: "Error",
 		Title:    "EUID collision between Realms",
 		Summary:  "An EUID collides between the parent realm and a dependency, or between two dependencies.",
-		Fix:      "Rename the entity in a Realm you own, or drop one of the colliding dependencies.",
+		Fix:      "Rename the entity in a Realm you own if the base doesn't hold it yet; rule-diff refuses removing one the base holds (RD005). Otherwise keep the earlier version of the dependency that brought the collision, or drop that dependency. For a collision with `dev.steerspec.core` only the earlier version remains, since a top-level Realm must depend on it (RLM-031).",
 	},
 	{
 		Code:     "RR006",
@@ -1038,7 +1062,7 @@ var codeTable = []CodeInfo{
 		Severity: "Error",
 		Title:    "EUID collision with a sub-realm",
 		Summary:  "An EUID in a sub-realm collides with the parent, a sibling sub-realm, or an effective dependency.",
-		Fix:      "Rename the entity in the sub-realm, or in another Realm you own, so that the EUID is unique.",
+		Fix:      "Rename the entity in the sub-realm, or in another Realm you own, if the base doesn't hold it yet; rule-diff refuses removing one the base holds (RD005). Otherwise keep the earlier version of the dependency that brought the collision, or drop that dependency. For a collision with `dev.steerspec.core` only the earlier version remains, since a top-level Realm must depend on it (RLM-031).",
 	},
 	{
 		Code:     "RR012",

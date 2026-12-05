@@ -1,6 +1,7 @@
 package qa_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -68,6 +69,18 @@ func structuredFile(contents ...string) *entity.File {
 // writeQAJSON writes v to path.
 func writeQAJSON(t *testing.T, path string, v any) {
 	t.Helper()
+	// An Entity file holds its Rule Set Hash (RSTHSH-007), so a case reports
+	// only what it is about.
+	switch f := v.(type) {
+	case entity.File:
+		if f.RuleSet.Hash == nil {
+			v = hashedQAFile(t, f)
+		}
+	case *entity.File:
+		if f.RuleSet.Hash == nil {
+			v = hashedQAFile(t, *f)
+		}
+	}
 	data, err := json.Marshal(v)
 	if err != nil {
 		t.Fatal(err)
@@ -75,6 +88,21 @@ func writeQAJSON(t *testing.T, path string, v any) {
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// hashedQAFile returns f with its Rule Set Hash set.
+func hashedQAFile(t *testing.T, f entity.File) entity.File {
+	t.Helper()
+	data, err := json.Marshal(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := entity.ComputeHash(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.RuleSet.Hash = &h
+	return f
 }
 
 // sound is an entity file every module accepts.
@@ -183,6 +211,31 @@ var goCases = []goCase{
 				},
 			})
 			return rulelint.New(rulelint.WithStrict(true)).LintRealm(t.Context(), dir)
+		},
+	},
+	{
+		name: "rule-lint reports a number written with a sign",
+		want: []string{"RL002 info", "RL050 error"},
+		run: func(t *testing.T) *result.Result {
+			data := readFixture(t, sound)
+			signed := bytes.Replace(data, []byte(`"revision": 0`), []byte(`"revision": -0`), 1)
+			if bytes.Equal(signed, data) {
+				t.Fatal("fixture has no revision 0 to sign")
+			}
+			// -0 hashes as 0 (RSTHSH-005), so RL011 stays quiet.
+			return rulelint.New().LintBytes(t.Context(), signed)
+		},
+	},
+	{
+		name: "realm-lint reports a manifest number written with a sign",
+		want: []string{"RM002 info", "RM003 error", "RM005 info", "RM033 error"},
+		run: func(t *testing.T) *result.Result {
+			dir := t.TempDir()
+			manifest := `{"realm":{"id":"dev.qa.num","title":"N","version":"1.0.0"},"notes":[{"id":"1","type":"reference","content":"x","revision":-0,"added_by":"github:a","added_at":"2026-01-01"}]}`
+			if err := os.WriteFile(filepath.Join(dir, "realm.json"), []byte(manifest), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			return realmlint.New().Lint(t.Context(), dir)
 		},
 	},
 	{

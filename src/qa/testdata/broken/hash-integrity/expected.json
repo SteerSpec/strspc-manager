@@ -24,6 +24,12 @@
     "path": "realm/STALE.json: STALE/rule_set.hash"
   },
   {
+    "module": "rule-lint",
+    "code": "RL049",
+    "severity": "error",
+    "path": "realm/UNHASHED.json: UNHASHED/rule_set.hash"
+  },
+  {
     "module": "rule-resolve",
     "code": "RSV004",
     "severity": "error",

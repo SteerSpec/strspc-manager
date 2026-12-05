@@ -220,7 +220,7 @@
     "module": "rule-diff",
     "severity": "Error",
     "title": "added_by not a listed contributor",
-    "summary": "The Realm declares `contributors` and the `added_by` of a new rule, new note or new Realm Note names none of them (CTRB-005). A sub-realm uses its parent's list (CTRB-006). A value that is not a contributor identifier is left to RL032 or RM030. For Realm Notes, `CompareRealms` takes the lists from base only, by realm ID: the ID base declares at the manifest's path, or head's for a new manifest; a sub-realm is one its parent lists in base, or a Realm base doesn't hold under a parent it does; a Realm that declares none, or whose base manifest doesn't parse, uses the `WithContributors` list; when the change sets another ID, the author must be listed for both Realms.",
+    "summary": "The Realm declares `contributors` and the `added_by` of a new rule, new note or new Realm Note names none of them (CTRB-005). A sub-realm uses its parent's list (CTRB-006). A value that is not a contributor identifier is left to RL032 or RM030. For Realm Notes, `CompareRealms` takes the lists from base only, and `CompareDir` does the same for entity files, by realm ID: the ID base declares at the manifest's path, or head's for a new manifest; a sub-realm is one its parent lists in base, or a Realm base doesn't hold, which takes the list of its nearest ancestor base holds, however many new Realms lie between; a Realm that declares none, or whose base manifest doesn't parse, uses the `WithContributors` list; when the change sets another ID, the author must be listed for both Realms.",
     "fix": "Set `added_by` to a contributor the Realm lists, or add the contributor to `realm.contributors` of the top-level Realm.",
     "retired": false
   },
@@ -499,8 +499,8 @@
     "module": "rule-lint",
     "severity": "Error",
     "title": "Malformed EUID",
-    "summary": "The EUID is not 3–18 alphanumeric characters.",
-    "fix": "Use an entity ID of 3 to 18 letters and digits, with no separators, and change the rule IDs to match.",
+    "summary": "The EUID is not 3–18 upper-case letters A to Z and digits (ENTUQID-001, ENTUQID-004).",
+    "fix": "Use an entity ID of 3 to 18 upper-case letters and digits, with no separators, and change the rule IDs to match.",
     "retired": false
   },
   {
@@ -909,6 +909,24 @@
     "retired": false
   },
   {
+    "code": "RL049",
+    "module": "rule-lint",
+    "severity": "Error",
+    "title": "Rule Set hash is missing or null",
+    "summary": "The `rule_set.hash` of the file's Entity, or of a contained Entity at any depth, is missing or null; it must be the Rule Set Hash of its Entity (RSTHSH-007).",
+    "fix": "Write the hashes with `strspc entity rehash --all`.",
+    "retired": false
+  },
+  {
+    "code": "RL050",
+    "module": "rule-lint",
+    "severity": "Error",
+    "title": "Number not written as digits only",
+    "summary": "A number in the Entity file is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RL001).",
+    "fix": "Write the number as decimal digits only, such as `0` for `-0`, then rehash the file with `strspc entity rehash`.",
+    "retired": false
+  },
+  {
     "code": "RM001",
     "module": "realm-lint",
     "severity": "Error",
@@ -1013,7 +1031,7 @@
     "severity": "Error",
     "title": "EUID collision with a sub-realm",
     "summary": "An EUID in a sub-realm collides with the parent realm or a sibling sub-realm.",
-    "fix": "Rename one of the entities so that each EUID appears once across the parent and its sub-realms.",
+    "fix": "Rename the entity that the base doesn't hold yet, so that each EUID appears once across the parent and its sub-realms. An entity the base holds can't be renamed: rule-diff refuses its removal (RD005).",
     "retired": false
   },
   {
@@ -1197,6 +1215,15 @@
     "retired": false
   },
   {
+    "code": "RM033",
+    "module": "realm-lint",
+    "severity": "Error",
+    "title": "Number not written as digits only",
+    "summary": "A number in a `realm.json`, the Realm's or a sub-realm's, is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RM001, or RM009 for a sub-realm).",
+    "fix": "Write the number as decimal digits only, such as `0` for `-0`, then update the manifest's `hash` if it declares one.",
+    "retired": false
+  },
+  {
     "code": "RR000",
     "module": "realm-resolve",
     "severity": "Error",
@@ -1247,7 +1274,7 @@
     "severity": "Error",
     "title": "EUID collision between Realms",
     "summary": "An EUID collides between the parent realm and a dependency, or between two dependencies.",
-    "fix": "Rename the entity in a Realm you own, or drop one of the colliding dependencies.",
+    "fix": "Rename the entity in a Realm you own if the base doesn't hold it yet; rule-diff refuses removing one the base holds (RD005). Otherwise keep the earlier version of the dependency that brought the collision, or drop that dependency. For a collision with `dev.steerspec.core` only the earlier version remains, since a top-level Realm must depend on it (RLM-031).",
     "retired": false
   },
   {
@@ -1301,7 +1328,7 @@
     "severity": "Error",
     "title": "EUID collision with a sub-realm",
     "summary": "An EUID in a sub-realm collides with the parent, a sibling sub-realm, or an effective dependency.",
-    "fix": "Rename the entity in the sub-realm, or in another Realm you own, so that the EUID is unique.",
+    "fix": "Rename the entity in the sub-realm, or in another Realm you own, if the base doesn't hold it yet; rule-diff refuses removing one the base holds (RD005). Otherwise keep the earlier version of the dependency that brought the collision, or drop that dependency. For a collision with `dev.steerspec.core` only the earlier version remains, since a top-level Realm must depend on it (RLM-031).",
     "retired": false
   },
   {

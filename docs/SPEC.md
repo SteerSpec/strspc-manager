@@ -44,14 +44,14 @@ An Entity is what rules are written about (ENT-001 to ENT-004).
 Each entity carries its **Entity Unique Identifier** (EUID, ENT-005):
 
 - 3 to 18 characters in length.
-- Alphanumeric characters only (letters and numbers).
+- Upper-case letters A to Z and digits 0 to 9 only (ENTUQID-004).
 - Unique within the Realm.
 
 An entity MAY declare `inherits`, the EUID of one other entity whose effective rule set it inherits (ENT-006): the short EUID in the same Realm, or `<realm-id>:<EUID>` for an entity in a declared dependency (ENT-007). Chains MUST NOT cycle or exceed three hops (ENT-008). The field is omitted when the entity inherits nothing.
 
 **Effective rule set.** An inheriting entity's effective rule set is computed by the `inherit` package from its resolved chain. Starting from the root-most ancestor, each ancestor contributes its Published and Implemented rules after removing the inherited rules its own Published and Implemented rules override (ENT-020). Then the entity's own Published and Implemented rules remove the rules they override (RUL-019), and its own rules whose enforced state passes the consumer's evaluate states (default `D`, `P`, `I`) are added. A Draft override replaces nothing (RUL-018): the rule it overrides stays in force and is evaluated beside it, and a Draft override is not passed down to an inheriting entity. A Published override whose successor is in Draft keeps replacing. An inherited rule reappears once the rule overriding it is Retired or Terminated. Which rules are replaced does not depend on the evaluate states.
 
-**Enforced state.** The enforced state of a rule is Implemented when it is a Published override replacing a rule whose enforced state is Implemented, and its State otherwise (RUL-021, RUL-024); `inherit.Rule.EnforcedState` derives it each time the chain is resolved, and nothing stores it. `evaluate_on` and `fail_on` match against it (SPCFG-010), as do the evaluate states `inherit.Effective` keeps an entity's own rules by, so a Published override of an Implemented rule is never enforced below the rule it replaces. Every overriding rule whose target is in its inherited set carries that rule as `inherit.Rule.Overridden`, for a Draft override too, so that its evaluation can receive it as context (RUL-020). Inherited rules stay owned by their entity (ENT-009) and never count towards the inheriting entity's hash (ENT-010). Given an entity's resolved chain (`render.WithInheritance`), the Markdown renderer adds an "Inherited rules" section listing each inherited rule with its owner, Realm and state, and marking those the entity's own Published or Implemented rules replace, and those its Draft rules propose to override; the rules are listed, never copied into the entity.
+**Enforced state.** The enforced state of a rule is Implemented when it is a Published override replacing a rule whose enforced state is Implemented, unless an Implemented rule of its own entity replaces that rule too, and its State otherwise (RUL-021 r2, RUL-024); `inherit.Rule.EnforcedState` derives it each time the chain is resolved, and nothing stores it. `evaluate_on` and `fail_on` match against it (SPCFG-010), as do the evaluate states `inherit.Effective` keeps an entity's own rules by, so an Implemented rule is never replaced only by rules enforced below it. Every overriding rule whose target is in its inherited set carries that rule as `inherit.Rule.Overridden`, for a Draft override too, so that its evaluation can receive it as context (RUL-020). Inherited rules stay owned by their entity (ENT-009) and never count towards the inheriting entity's hash (ENT-010). Given an entity's resolved chain (`render.WithInheritance`), the Markdown renderer adds an "Inherited rules" section listing each inherited rule with its owner, Realm and state, and marking those the entity's own Published or Implemented rules replace, and those its Draft rules propose to override; the rules are listed, never copied into the entity.
 
 **Visibility.** An entity MAY declare `visibility`, which limits who may build on it (ENT-011). When it is absent, the entity takes the narrower of the visibility of the entity containing it and that of the entity it inherits, and is `public` when it has neither. Either can itself declare none, so the default is the narrowest `visibility` declared by any entity reached through `parent` and `inherits` links, and `public` when none declares one (ENT-011/02). An undeclared entity is therefore never wider than the entity it inherits (ENT-015).
 
@@ -130,7 +130,7 @@ A Rule Set groups all rules applicable to a specific entity. Every entity has ex
 |-------|------|-------------|
 | `version` | string | Semantic versioning format. |
 | `timestamp` | string | UTC ISO timestamp of the last change. |
-| `hash` | string or null | `blake3:<hex>` hash of the canonical JSON content. |
+| `hash` | string or null | `blake3:<hex>` hash of the canonical JSON content. The schema admits null, but the hash must be the Rule Set Hash of the Entity (RSTHSH-007), so rule-lint reports a missing or null one (RL049). |
 
 **Version bumping:** The Rule Set version must bump (to a strictly higher semver value) whenever any rule or note in the set changes — whether a revision increment, a state transition, a new rule, or a note added or revised. The system only enforces that `new_version > old_version`. The `entityops` operations follow this convention: minor on a state transition that promotes, retires or terminates a rule (D→P, P→I, I→R, R→T, and P→T for a superseded rule); patch on everything else (rule add, body update, abandon, supersede, note add, note update, `added_by` rewrite). Rule add, note add and supersede refuse an `added_by` that is not a contributor identifier (CTRB-003). The Realm Note operations change the manifest, not a Rule Set, and bump no version (§2 Realm Manifest).
 
@@ -530,7 +530,7 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RL000 | Error | The entity file is nil, or a file or directory cannot be read while scanning. |
 | RL001 | Error | The file is not valid JSON or does not parse into the entity structure. |
 | RL002 | Info / Error | Info if no schema fetcher is set; Error if the schema fails to load or validation fails. |
-| RL003 | Error | The EUID is not 3–18 alphanumeric characters. |
+| RL003 | Error | The EUID is not 3–18 upper-case letters A to Z and digits (ENTUQID-001, ENTUQID-004). |
 | RL004 | Error | A rule ID is not `<EUID>-<NNN>`, or its prefix differs from the entity ID. |
 | RL005 | Error | Rule numbers are duplicated or not sequential from 001. |
 | RL006 | Error | A rule state is outside `D`, `A`, `P`, `I`, `R`, `T`. |
@@ -576,6 +576,8 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RL046 | Error | The body of a Published or Implemented rule cites, in the stored form `<EUID>-<NNN>`, a Draft rule of its Realm tree (RULST-013). Text in backticks, the rule's own ID and citations qualified with a Realm outside the tree, such as a dependency, are ignored. Qualified citations resolve only in `LintRealm`, which knows the tree. |
 | RL047 | Error | A rule of a Standard Realm that is not Abandoned, Retired or Terminated declares `overrides` (STDRLM-022), whatever Rule it names, a Rule of another Standard Realm included. A Draft fix that supersedes a live rule is not exempt. |
 | RL048 | Info | A note on a Published or Implemented rule cites, in the stored form `<EUID>-<NNN>`, a Draft rule of its Realm tree (NTE-045). Text in backticks counts (RUL-029); citations qualified with a Realm outside the tree, such as a dependency, are ignored. Qualified citations resolve only in `LintRealm`, which knows the tree. Info while NTE-045 is Draft in the pinned core, also under `--strict`. |
+| RL049 | Error | The `rule_set.hash` of the file's Entity, or of a contained Entity at any depth, is missing or null; it must be the Rule Set Hash of its Entity (RSTHSH-007). |
+| RL050 | Error | A number in the Entity file is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RL001). |
 
 #### `rule-diff` (RD)
 
@@ -604,7 +606,7 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RD020 | Info / Error | `visibility` changed. Info for a new or changed value, naming the `realm.version` bump a narrowing or widening needs unless the absent value came from an inherited entity; Error when the key is removed. Also Info when `inherits` is added, changed or removed on an entity that declares no `visibility`, whose visibility follows the inherited entity (ENT-011). |
 | RD021 | Error | A rule's `revision` changed with no edit to it: an edit is a change to the body, or one to the `overrides`, `supersedes`, `clause` or `profiles` of a Draft rule, by one revision (RUL-027). A note never moves it (NTE-018). |
 | RD022 | Error | A note changed to or from type `standard` other than through `reference`, or a withdrawal to `reference` changed its content (NTE-017, NTE-019). |
-| RD023 | Error | The Realm declares `contributors` and the `added_by` of a new rule, new note or new Realm Note names none of them (CTRB-005). A sub-realm uses its parent's list (CTRB-006). A value that is not a contributor identifier is left to RL032 or RM030. For Realm Notes, `CompareRealms` takes the lists from base only, by realm ID: the ID base declares at the manifest's path, or head's for a new manifest; a sub-realm is one its parent lists in base, or a Realm base doesn't hold under a parent it does; a Realm that declares none, or whose base manifest doesn't parse, uses the `WithContributors` list; when the change sets another ID, the author must be listed for both Realms. |
+| RD023 | Error | The Realm declares `contributors` and the `added_by` of a new rule, new note or new Realm Note names none of them (CTRB-005). A sub-realm uses its parent's list (CTRB-006). A value that is not a contributor identifier is left to RL032 or RM030. For Realm Notes, `CompareRealms` takes the lists from base only, and `CompareDir` does the same for entity files, by realm ID: the ID base declares at the manifest's path, or head's for a new manifest; a sub-realm is one its parent lists in base, or a Realm base doesn't hold, which takes the list of its nearest ancestor base holds, however many new Realms lie between; a Realm that declares none, or whose base manifest doesn't parse, uses the `WithContributors` list; when the change sets another ID, the author must be listed for both Realms. |
 | RD024 | Error | `supersedes` was added, removed or retargeted on a rule that has left Draft (RUL-007) or in the change in which it leaves Draft (RUL-031). |
 | RD025 | Error | A `structured` note was added, changed or retyped on a rule that has left Draft (NTE-041). |
 | RD026 | Error | `clause` was added, removed or changed on a rule that has left Draft (RUL-007) or in the change in which it leaves Draft (RUL-031), whatever the kind of its Realm. |
@@ -618,7 +620,7 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RD034 | Info | A note, Realm Note or rule body that the change left as it was cites, in the stored form `<EUID>-<NNN>`, a rule of its Realm tree whose body changed, that a rule comes to supersede, or that became Retired or Terminated. A reading list for the reviewer, never an error, also under `--strict`. Abandoned, Retired and Terminated citers, and citations qualified with a Realm outside the tree, such as a dependency, are left out. `CompareRealms` only, with a base. |
 | RD035 | Error | A `realm.json` declares a `realm.version` lower, by semver precedence, than the highest version base declares for that realm ID, wherever the manifests are (RLMMNFST-019). A version that isn't semver is left to RM007 and RM002. |
 
-RD023 runs only when the caller passes the Realm's contributors with `WithContributors`, as `entity.RealmContributors` returns them; `Compare` and `CompareNew` read no manifest.
+RD023 runs only when the caller passes the Realm's contributors with `WithContributors`; `Compare` and `CompareNew` read no manifest. The list must be the one base holds, as `entity.RealmContributors` returns it for the base tree: a list read from head lets a change list its own author, or drop the list, and pass (CTRB-005). `CompareDir` chooses the lists itself, as described below: from base, by realm ID, for each side of the file, with the author in both when they differ.
 
 RD028 to RD030, RD034 and RD035 need both versions of the whole tree, as an entity file needn't change for them: `CompareRealms` takes the two directories, manifests included, and also reports RD011, RD013, RD014 and RD015 on Realm Notes. `CompareDir` runs it, with a missing base as an empty one (a dangling link or an empty path isn't missing: RD000); a head that is missing or not a directory is RD000 in both. `CompareDir` compares the entity files of the whole tree, sub-realms and other directories included, outside `_schema` directories, matched by their path below the directories: a file moved to another directory is deleted (RD005) and new. RD023 checks the new rules and notes of each entity file against a list from each side: that of the file's Realm there, the nearest manifest at or above it, chosen from base as for that Realm's Realm Notes, or the `WithContributors` list when no Realm holds the file on that side. When the two lists differ, as when a change adds, removes or moves a manifest, the author must be in both. A caller that uses only `Compare` gets RD026 and RD027 and none of those. A file's kind is found as the evaluator finds it (§8.3), from each directory at or above the file, as a source may be rooted at any of them; it depends only on the manifests from that directory down, so it is looked up once at the tree's root and once below each directory holding a manifest on either side, each manifest read once per tree. The two directories are Realm trees, such as the `rules/` directory a source names; a repository root is one only when the whole repository is. Every JSON file below them outside `_schema` directories is compared and every `realm.json` read as a manifest, so test fixtures meant to be invalid are reported as any other file (RD000 for a manifest that doesn't parse). No path can be left out, as a file left out is a change nobody compares.
 
@@ -665,6 +667,7 @@ RM999 is not emitted by `realm-lint`; it appears only as a placeholder in its st
 | RM030 | Error | The `added_by` of a Realm Note is not a contributor identifier `<idp>:<subject>` (CTRB-003). |
 | RM031 | Error | A `realm.json` declares a `license` that is neither an SPDX license identifier, made of letters, digits, dots and hyphens, nor `LicenseRef-` followed by one or more of those characters (RLMMNFST-016). Only the form is checked, not the SPDX License List. In a Realm of any kind. |
 | RM032 | Error | A sub-realm `realm.json` declares a dependency whose `realm_id` its parent also declares, at the same version or another; a sub-realm inherits its parent's dependencies (RLM-014, RLM-027). The parent's entry wins when the tree is resolved or linted from the parent; RM014–RM016 still check the repeated entry itself, and a sub-realm handled on its own is judged as written. |
+| RM033 | Error | A number in a `realm.json`, the Realm's or a sub-realm's, is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RM001, or RM009 for a sub-realm). |
 
 #### `realm-resolve` (RR)
 
@@ -802,7 +805,7 @@ github://<owner>/<repo>@<ref>[/<path>]
 
 1. Valid JSON (parseable).
 2. Passes JSON Schema validation against `entity.v1.schema.json`.
-3. Entity ID conforms to EUID rules (3–18 alphanumeric characters).
+3. Entity ID conforms to EUID rules (3–18 upper-case letters A to Z and digits).
 4. Each rule's ID is prefixed with its entity ID.
 5. Rule numbers are sequential within each entity — no gaps, no duplicates.
 6. State values are in the allowed enum (`D`, `A`, `P`, `I`, `R`, `T`).
@@ -810,7 +813,7 @@ github://<owner>/<repo>@<ref>[/<path>]
 8. Each note's `rule_ref` points to an existing rule in the same entity.
 9. Note IDs follow the `<rule_id>/<incremental>` format.
 10. Note types are in the closed enum.
-11. If `rule_set.hash` is present, recompute Blake3 over canonical JSON and verify match.
+11. Recompute Blake3 over canonical JSON and verify that `rule_set.hash` matches, for the file's Entity and each contained Entity (RL011). A missing or null hash is RL049 (RSTHSH-007).
 12. Cross-file references: each rule's `supersedes` points to an existing rule ID within the scanned realm.
 13. `rule_set.version` is valid semver.
 14. Relation notes (`supersedes`, `extends`, `related`): every unqualified `<EUID>-<NNN>` reference in the note content points to an existing rule ID within the scanned realm. Qualified `<realm-id>:<EUID>-<NNN>` references target another realm and are checked by `realm-resolve` (RR017 to RR019).
@@ -1025,7 +1028,7 @@ The JSON Schema (`_schema/entity.v1.schema.json`) is the machine-readable expres
 | **Evaluator** | The AI provider configuration used for rule enforcement (SPCFGEVAL). |
 | **Fail Condition** | A rule lifecycle state code that, when violated, causes enforcement failure (SPCFGFAIL). |
 | **Cross-Realm Reference** | A qualified reference using `<realm-id>:<EUID>` format to identify an entity in another Realm (RLM-024). |
-| **EUID** | Entity Unique Identifier. 3–18 alphanumeric characters. |
+| **EUID** | Entity Unique Identifier. 3–18 upper-case letters A to Z and digits. |
 | **Supersession** | The process of replacing an immutable rule with a new rule that declares `supersedes`. |
 | **Canonical JSON** | JSON serialized with sorted keys and no extraneous whitespace, used as input for Blake3 hashing. |
 | **Rule Set Hash** | Blake3 hash of the canonical JSON content of an entity file, used for fast-track change detection. |
