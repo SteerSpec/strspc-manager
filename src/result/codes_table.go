@@ -821,7 +821,7 @@ var codeTable = []CodeInfo{
 		Module:   "realm-lint",
 		Severity: "Warning",
 		Title:    "_schema/ differs from the pinned core",
-		Summary:  "A file in `_schema/` holds different JSON from the file of the same name in the pinned `dev.steerspec.core`, or cannot be compared with it, or that the pinned core lacks, as it has no copy to match. Core files the Realm lacks are ignored. Skipped when the fetched core is not the one pinned, which RM014 reports.",
+		Summary:  "A file in `_schema/` holds different JSON from the file of the same name in the pinned `dev.steerspec.core`, or cannot be compared with it; or has no counterpart, because the pinned core has no file of that name. Core files the Realm lacks are ignored. Skipped when the fetched core is not the one pinned, which RM014 reports.",
 		Fix:      "Copy the file from the pinned `dev.steerspec.core` release into `_schema/`, or pin the release you meant. Remove a file the core has no copy of.",
 	},
 	{
