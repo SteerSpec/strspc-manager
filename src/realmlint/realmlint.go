@@ -507,8 +507,9 @@ func declaresCore(rf *entity.RealmFile) bool {
 	return rf.DependsOn(coreRealmID)
 }
 
-// RM015: Files in _schema/ must match the core Realm's copies. Only files both
-// hold are compared: a Realm need not copy every core schema. Parsed JSON is
+// RM015: Files in _schema/ must match the core Realm's copies. A file the core
+// lacks has no copy to match, so it is reported too; a core file the Realm
+// lacks is not, as a Realm need not copy every core schema. Parsed JSON is
 // compared, so formatting is not reported as drift.
 func checkSchemaDrift(dir, coreDir string, res *result.Result) {
 	if coreDir == "" {
@@ -527,10 +528,17 @@ func checkSchemaDrift(dir, coreDir string, res *result.Result) {
 			continue
 		}
 		corePath := filepath.Join(coreDir, "_schema", e.Name())
+		localPath := filepath.Join(schemaDir, e.Name())
 		if _, err := os.Stat(corePath); os.IsNotExist(err) {
+			res.Add(result.Diagnostic{
+				Module:   module,
+				Code:     "RM015",
+				Severity: result.Warning,
+				Message:  "the pinned core has no file of this name to match; remove it or pin the core release that holds it",
+				Path:     localPath,
+			})
 			continue
 		}
-		localPath := filepath.Join(schemaDir, e.Name())
 		same, err := sameJSON(localPath, corePath)
 		if err != nil {
 			res.Add(result.Diagnostic{
