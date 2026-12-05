@@ -444,7 +444,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-diff",
 		Severity: "Error",
 		Title:    "Illegal state transition",
-		Summary:  "A state transition is not allowed by the state machine (§3.2), or a Published rule went to `T` while no rule that supersedes it is Published or later (RULST-012).",
+		Summary:  "A state transition is not allowed by the state machine (§3.2), or a Published rule went to `T` while no rule that supersedes it is Published or later (RULST-012), outside a Standard Realm (§3.2).",
 		Fix:      "Use only D→P, D→A, P→I, I→R and R→T, plus P→T for a Published rule that a Published or later rule supersedes; `A` and `T` are final. `strspc rule promote`, `retire`, `terminate` and `abandon` apply these.",
 	},
 	{

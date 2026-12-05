@@ -30,6 +30,9 @@ type Config struct {
 	// Contributors lists the Realm's contributors; RD023 runs when it is
 	// not empty.
 	Contributors []entity.Contributor
+	// StandardRealm reports that the entity file is a Standard Realm's, whose
+	// Published rules may go to Terminated with no successor (GH #453 4.5).
+	StandardRealm bool
 }
 
 // Option configures the Differ.
@@ -38,6 +41,15 @@ type Option func(*Config)
 // WithStrict causes warnings to be reported as errors.
 func WithStrict(b bool) Option {
 	return func(c *Config) { c.Strict = b }
+}
+
+// WithStandardRealm tells the Differ the entity file is a Standard Realm's.
+// Its rules never become Implemented, so a Published rule may go to Terminated
+// with no rule that supersedes it, which RD003 otherwise refuses (RULST-012).
+// CompareDir sets it for each file that is a Standard Realm's for every source
+// root.
+func WithStandardRealm(b bool) Option {
+	return func(c *Config) { c.StandardRealm = b }
 }
 
 // Differ validates lifecycle transitions between entity file versions.
@@ -179,7 +191,7 @@ func (d *Differ) DiffNew(head *entity.File) *result.Result {
 // baseVisibility is the effective visibility in base of the entity containing
 // this one, "" when it cannot be known here (see visibilityOf).
 func (d *Differ) diffEntityTree(base, head *entity.File, baseVisibility string, res *result.Result, path string) {
-	checkRules(base, head, res, path)
+	checkRules(base, head, d.cfg.StandardRealm, res, path)
 	checkInherits(base, head, res, path)
 	checkVisibility(base, head, baseVisibility, res, path)
 	baseVisibility = visibilityOf(&base.Entity, baseVisibility)
@@ -365,12 +377,13 @@ func CompareDir(baseDir, headDir string, opts ...Option) *result.Result {
 }
 
 // fileOpts returns opts for the entity file at the slash path rel, with the
-// contributors c gives for it, or opts when there is no comparison.
+// contributors c gives for it and whether it is a Standard Realm's, or opts
+// when there is no comparison.
 func fileOpts(c *realmComparison, rel string, opts []Option) []Option {
 	if c == nil {
 		return opts
 	}
-	return append(slices.Clip(opts), WithContributors(c.fileContributors(rel)))
+	return append(slices.Clip(opts), WithContributors(c.fileContributors(rel)), WithStandardRealm(c.standardFile(rel)))
 }
 
 // baseLinkMessage explains RD000 for a link in base at path.
