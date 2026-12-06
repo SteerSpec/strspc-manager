@@ -444,7 +444,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-diff",
 		Severity: "Error",
 		Title:    "Illegal state transition",
-		Summary:  "A state transition is not allowed by the state machine (§3.2), or a Published rule went to `T` while no rule that supersedes it is Published or later (RULST-012).",
+		Summary:  "A state transition is not allowed by the state machine (§3.2), or a Published rule went to `T` while no rule that supersedes it is Published or later (RULST-012), outside a Standard Realm (§3.2).",
 		Fix:      "Use only D→P, D→A, P→I, I→R and R→T, plus P→T for a Published rule that a Published or later rule supersedes; `A` and `T` are final. `strspc rule promote`, `retire`, `terminate` and `abandon` apply these.",
 	},
 	{
@@ -821,8 +821,8 @@ var codeTable = []CodeInfo{
 		Module:   "realm-lint",
 		Severity: "Warning",
 		Title:    "_schema/ differs from the pinned core",
-		Summary:  "A file in `_schema/` holds different JSON from the file of the same name in the pinned `dev.steerspec.core`, or cannot be compared with it. Files the core lacks are ignored, as are core files the Realm lacks. Skipped when the fetched core is not the one pinned, which RM014 reports.",
-		Fix:      "Copy the file from the pinned `dev.steerspec.core` release into `_schema/`, or pin the release you meant.",
+		Summary:  "A file in `_schema/` holds different JSON from the file of the same name in the pinned `dev.steerspec.core`, or cannot be compared with it; or has no counterpart, because the pinned core has no file of that name. Core files the Realm lacks are ignored. Skipped when the fetched core is not the one pinned, which RM014 reports.",
+		Fix:      "Copy the file from the pinned `dev.steerspec.core` release into `_schema/`, or pin the release you meant. Remove a file the core has no copy of.",
 	},
 	{
 		Code:     "RM016",

@@ -135,7 +135,29 @@ func RetireRule(f *entity.File, ruleID string) error {
 // Published or later (RULST-012): a Published rule's text can't be edited, so a
 // wrong text is fixed by a superseding rule, and the old rule, never in force,
 // skips Retired. R→T is the same move as RetireRule makes from Retired.
+// It doesn't know the Realm: use TerminateRuleWith for a Standard Realm's rule.
 func TerminateRule(f *entity.File, ruleID string) error {
+	return terminate(f, ruleID, false)
+}
+
+// TerminateOptions holds the Realm a rule is terminated in.
+type TerminateOptions struct {
+	// Realm is the manifest of the Realm holding the entity, as for
+	// PromoteOptions.Realm. Only its kind is read.
+	Realm *entity.RealmMeta
+}
+
+// TerminateRuleWith is TerminateRule knowing the Realm. In a Standard Realm a
+// Published rule goes to Terminated with no rule that supersedes it: its rules
+// never become Implemented (STDRLM-010), so it could not end otherwise (GH #453
+// item 4.5). Elsewhere it is TerminateRule.
+func TerminateRuleWith(f *entity.File, ruleID string, opts TerminateOptions) error {
+	return terminate(f, ruleID, opts.Realm != nil && opts.Realm.Kind == entity.KindStandard)
+}
+
+// terminate is TerminateRule, with no successor needed for P→T when standard
+// is set.
+func terminate(f *entity.File, ruleID string, standard bool) error {
 	r, err := findRule(f, ruleID)
 	if err != nil {
 		return err
@@ -143,14 +165,19 @@ func TerminateRule(f *entity.File, ruleID string) error {
 
 	switch r.State {
 	case entity.StatePublished:
-		if err := entity.ValidateSupersededTermination(ruleID, slices.Values(f.Rules)); err != nil {
-			return err
+		if !standard {
+			if err := entity.ValidateSupersededTermination(ruleID, slices.Values(f.Rules)); err != nil {
+				return err
+			}
 		}
 	case entity.StateRetired:
 		if err := entity.ValidateTransition(r.State, entity.StateTerminated); err != nil {
 			return err
 		}
 	default:
+		if standard {
+			return fmt.Errorf("rule %q is in state %q: only a Published rule that is superseded, a Published rule of a Standard Realm, or a Retired rule can be terminated", ruleID, r.State)
+		}
 		return fmt.Errorf("rule %q is in state %q: only a Published rule that is superseded, or a Retired rule, can be terminated", ruleID, r.State)
 	}
 

@@ -17,8 +17,9 @@ import (
 var ruleNumRe = regexp.MustCompile(`-(\d{3})$`)
 
 // checkRules runs RD001–RD006, RD010–RD016, RD018, RD021, RD022, RD024–RD027 and RD033 for one entity's rules and notes.
-// RD017 (entity inherits) is run by checkInherits.
-func checkRules(base, head *entity.File, res *result.Result, path string) {
+// RD017 (entity inherits) is run by checkInherits. standard reports that the
+// entity is a Standard Realm's (see validateTransition).
+func checkRules(base, head *entity.File, standard bool, res *result.Result, path string) {
 	baseMap, baseNums := buildRuleIndex(base.Rules)
 	headMap := buildRuleMap(head.Rules)
 
@@ -40,7 +41,7 @@ func checkRules(base, head *entity.File, res *result.Result, path string) {
 	for _, id := range slices.Sorted(maps.Keys(headMap)) {
 		h := headMap[id]
 		if b, exists := baseMap[id]; exists {
-			checkExistingRule(b, h, headMap, res, path+"/"+id)
+			checkExistingRule(b, h, headMap, standard, res, path+"/"+id)
 		} else {
 			checkNewRule(h, baseNums, res, path+"/"+id)
 			if n := extractRuleNum(h.ID); n >= 0 {
@@ -88,7 +89,7 @@ func checkOverrideAcks(baseMap map[string]entity.Rule, head *entity.File, res *r
 }
 
 // checkExistingRule runs RD001, RD002, RD003, RD006 for a rule present in both versions.
-func checkExistingRule(b, h entity.Rule, headMap map[string]entity.Rule, res *result.Result, path string) {
+func checkExistingRule(b, h entity.Rule, headMap map[string]entity.Rule, standard bool, res *result.Result, path string) {
 	// RD001: an edit of a Draft rule moves its revision by exactly one, however
 	// many of its body, `overrides`, `supersedes`, `clause` and `profiles` it
 	// changes (RUL-027), so the revision counts its edits: an override_ack
@@ -214,9 +215,10 @@ func checkExistingRule(b, h entity.Rule, headMap map[string]entity.Rule, res *re
 
 	// RD003: state transitions must follow the forward-only state machine. A
 	// Published rule may also go to Terminated once a rule that supersedes it
-	// is Published in head, in this change or an earlier one (RULST-012).
+	// is Published in head, in this change or an earlier one (RULST-012), or
+	// at any time in a Standard Realm.
 	if h.State != b.State {
-		if err := validateTransition(b, h, headMap); err != nil {
+		if err := validateTransition(b, h, headMap, standard); err != nil {
 			res.Add(result.Diagnostic{
 				Module:   module,
 				Code:     "RD003",
@@ -258,9 +260,14 @@ func checkExistingRule(b, h entity.Rule, headMap map[string]entity.Rule, res *re
 
 // validateTransition checks the move of rule b to h's state. The state machine
 // covers every move but P→T, which RULST-012 allows only for a rule that a rule
-// in head, of the same entity, supersedes and is Published or later.
-func validateTransition(b, h entity.Rule, headMap map[string]entity.Rule) error {
+// in head, of the same entity, supersedes and is Published or later. In a
+// Standard Realm (standard) P→T needs no successor: its rules never become
+// Implemented, so a Published rule could not end otherwise (GH #453 4.5).
+func validateTransition(b, h entity.Rule, headMap map[string]entity.Rule, standard bool) error {
 	if b.State == entity.StatePublished && h.State == entity.StateTerminated {
+		if standard {
+			return nil
+		}
 		return entity.ValidateSupersededTermination(h.ID, maps.Values(headMap))
 	}
 	return entity.ValidateTransition(b.State, h.State)

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/SteerSpec/strspc-manager/src/entity"
@@ -117,7 +118,8 @@ func TestRM015_SchemaDrift(t *testing.T) {
 		{"same", map[string]string{"entity.v1.schema.json": `{"a": 1, "b": 2}`}, false},
 		{"same value, other formatting", map[string]string{"entity.v1.schema.json": "{\n  \"b\": 2,\n  \"a\": 1\n}\n"}, false},
 		{"different", map[string]string{"entity.v1.schema.json": `{"a": 1}`}, true},
-		{"file only in the realm", map[string]string{"entity.v1.schema.json": `{"a": 1, "b": 2}`, "local.schema.json": `{}`}, false},
+		{"file only in the realm", map[string]string{"entity.v1.schema.json": `{"a": 1, "b": 2}`, "local.schema.json": `{}`}, true},
+		{"core file the realm lacks", map[string]string{"entity.v1.schema.json": `{"a": 1, "b": 2}`}, false},
 		{"invalid JSON", map[string]string{"entity.v1.schema.json": `{`}, true},
 	}
 	for _, tt := range tests {
@@ -130,6 +132,31 @@ func TestRM015_SchemaDrift(t *testing.T) {
 				t.Errorf("RM015 = %v, want %v: %v", got, tt.want, res.Diagnostics)
 			}
 		})
+	}
+}
+
+// A file the pinned core lacks has no copy to match, so it is reported on its
+// own path with a message that says so.
+func TestRM015_FileTheCoreLacks(t *testing.T) {
+	dir, core := t.TempDir(), t.TempDir()
+	writeRealm(t, core, coreRealmID, "9.9.9", nil, nil, map[string]string{"entity.v1.schema.json": `{}`})
+	writeRealm(t, dir, "dev.example.test", "0.1.0", coreDep("9.9.9", coreSource), nil,
+		map[string]string{"entity.v1.schema.json": `{}`, "local.schema.json": `{}`, "notes.txt": "x"})
+	res := New(WithDependencyFetcher(fetchFrom(core))).Lint(context.Background(), dir)
+	var got []result.Diagnostic
+	for _, d := range res.Diagnostics {
+		if d.Code == "RM015" {
+			got = append(got, d)
+		}
+	}
+	if len(got) != 1 {
+		t.Fatalf("want one RM015, got %v", res.Diagnostics)
+	}
+	if got[0].Severity != result.Warning || got[0].Path != filepath.Join(dir, "_schema", "local.schema.json") {
+		t.Errorf("RM015 = %+v, want a Warning on local.schema.json", got[0])
+	}
+	if !strings.Contains(got[0].Message, "core has no") {
+		t.Errorf("RM015 message %q doesn't say the core lacks the file", got[0].Message)
 	}
 }
 

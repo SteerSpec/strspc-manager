@@ -40,7 +40,7 @@
     "module": "rule-diff",
     "severity": "Error",
     "title": "Illegal state transition",
-    "summary": "A state transition is not allowed by the state machine (§3.2), or a Published rule went to `T` while no rule that supersedes it is Published or later (RULST-012).",
+    "summary": "A state transition is not allowed by the state machine (§3.2), or a Published rule went to `T` while no rule that supersedes it is Published or later (RULST-012), outside a Standard Realm (§3.2).",
     "fix": "Use only D→P, D→A, P→I, I→R and R→T, plus P→T for a Published rule that a Published or later rule supersedes; `A` and `T` are final. `strspc rule promote`, `retire`, `terminate` and `abandon` apply these.",
     "retired": false
   },
@@ -1057,8 +1057,8 @@
     "module": "realm-lint",
     "severity": "Warning",
     "title": "_schema/ differs from the pinned core",
-    "summary": "A file in `_schema/` holds different JSON from the file of the same name in the pinned `dev.steerspec.core`, or cannot be compared with it. Files the core lacks are ignored, as are core files the Realm lacks. Skipped when the fetched core is not the one pinned, which RM014 reports.",
-    "fix": "Copy the file from the pinned `dev.steerspec.core` release into `_schema/`, or pin the release you meant.",
+    "summary": "A file in `_schema/` holds different JSON from the file of the same name in the pinned `dev.steerspec.core`, or cannot be compared with it; or has no counterpart, because the pinned core has no file of that name. Core files the Realm lacks are ignored. Skipped when the fetched core is not the one pinned, which RM014 reports.",
+    "fix": "Copy the file from the pinned `dev.steerspec.core` release into `_schema/`, or pin the release you meant. Remove a file the core has no copy of.",
     "retired": false
   },
   {
