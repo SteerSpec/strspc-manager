@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.69.0](https://github.com/SteerSpec/strspc-manager/compare/v1.68.0...v1.69.0) (2026-12-06)
+
+
+### Features
+
+* **realmlint:** RM015 warns on a _schema/ file the pinned core lacks ([#493](https://github.com/SteerSpec/strspc-manager/issues/493)) ([4ee4e23](https://github.com/SteerSpec/strspc-manager/commit/4ee4e238c6b5bb127b5f3f10b4439f8c27bf3e1f))
+* **rulediff:** let a Standard Realm's Published rule end with no successor ([#494](https://github.com/SteerSpec/strspc-manager/issues/494)) ([e5de3f6](https://github.com/SteerSpec/strspc-manager/commit/e5de3f6cdb0265e3ea521382fbe73052fbc70061))
+
+
+### Documentation
+
+* **result:** say what the pinned core lacks in the RM015 summary ([#495](https://github.com/SteerSpec/strspc-manager/issues/495)) ([65b38ca](https://github.com/SteerSpec/strspc-manager/commit/65b38ca2e61c4fe69be45824a67bb3d4329c40dd))
+
 ## [1.68.0](https://github.com/SteerSpec/strspc-manager/compare/v1.67.0...v1.68.0) (2026-12-05)
 
 
