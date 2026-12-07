@@ -367,10 +367,8 @@ func decode(data []byte, questions map[string]Question, model string) (*Response
 			if !unit(a.Confidence) {
 				return nil, fmt.Errorf("%w: choice answer %q has confidence %v outside [0, 1]", ErrMalformed, name, a.Confidence)
 			}
-			for opt, p := range a.Probabilities {
-				if !unit(p) {
-					return nil, fmt.Errorf("%w: choice answer %q gives %q probability %v outside [0, 1]", ErrMalformed, name, opt, p)
-				}
+			if err := checkChoice(name, a, q, fields["probabilities"]); err != nil {
+				return nil, err
 			}
 		case TypeNoul:
 			if a.Noul == nil {
@@ -384,6 +382,61 @@ func decode(data []byte, questions map[string]Question, model string) (*Response
 		}
 	}
 	return &resp, nil
+}
+
+// checkChoice checks a choice answer against its question: every
+// probability is set and in [0, 1], and when the criteria are a map, the
+// choice is one of its options and the probabilities name exactly those
+// options.
+func checkChoice(name string, a Answer, q Question, rawProbs json.RawMessage) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(rawProbs, &raw); err != nil {
+		return fmt.Errorf("%w: choice answer %q: probabilities: %w", ErrMalformed, name, err)
+	}
+	for opt, p := range a.Probabilities {
+		if !present(raw[opt]) || !unit(p) {
+			return fmt.Errorf("%w: choice answer %q gives %q probability %s, not in [0, 1]", ErrMalformed, name, opt, raw[opt])
+		}
+	}
+	opts := options(q.Criteria)
+	if opts == nil {
+		return nil
+	}
+	if !opts[a.Choice] {
+		return fmt.Errorf("%w: choice answer %q picks %q, not an option asked", ErrMalformed, name, a.Choice)
+	}
+	if len(a.Probabilities) != len(opts) {
+		return fmt.Errorf("%w: choice answer %q gives %d probabilities for %d options", ErrMalformed, name, len(a.Probabilities), len(opts))
+	}
+	for opt := range a.Probabilities {
+		if !opts[opt] {
+			return fmt.Errorf("%w: choice answer %q gives a probability for %q, not an option asked", ErrMalformed, name, opt)
+		}
+	}
+	return nil
+}
+
+// options returns the option names of a choice question's criteria, or
+// nil when they are not a map this client can read.
+func options(criteria any) map[string]bool {
+	var names []string
+	switch c := criteria.(type) {
+	case map[string]string:
+		for k := range c {
+			names = append(names, k)
+		}
+	case map[string]any:
+		for k := range c {
+			names = append(names, k)
+		}
+	default:
+		return nil
+	}
+	out := make(map[string]bool, len(names))
+	for _, n := range names {
+		out[n] = true
+	}
+	return out
 }
 
 // present reports whether a raw JSON field is set and not null.

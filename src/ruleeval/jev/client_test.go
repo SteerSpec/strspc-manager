@@ -34,7 +34,7 @@ func newTestClient(t *testing.T, srv *httptest.Server, cfg Config) *Client {
 
 func choiceQuestions() map[string]Question {
 	return map[string]Question{
-		"R-001": {Type: TypeChoice, Instructions: "Does the code comply?", Criteria: map[string]string{"compliant": "yes", "violated": "no"}},
+		"R-001": {Type: TypeChoice, Instructions: "Does the code comply?", Criteria: map[string]string{"compliant": "yes", "violated": "no", "not_applicable": "n/a"}},
 		"N":     {Type: TypeNoul, Instructions: "Is it new?"},
 	}
 }
@@ -271,18 +271,22 @@ func TestAsk_BadRequestCarriesDetail(t *testing.T) {
 
 func TestAsk_MalformedResponse(t *testing.T) {
 	for name, body := range map[string]string{
-		"not json":             `<html>`,
-		"no model":             `{"answers":{},"usage":{"input_tokens":1,"output_tokens":0}}`,
-		"no answers":           `{"model":"jev-1.14.0","usage":{"input_tokens":1,"output_tokens":0}}`,
-		"wrong answer":         `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice"}},"usage":{"input_tokens":1,"output_tokens":0}}`,
-		"missing answer":       `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":0.9}}},"usage":{"input_tokens":1,"output_tokens":0}}`,
-		"no confidence":        `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
-		"null confidence":      `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":null,"probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
-		"confidence over 1":    `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":1.5,"probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
-		"negative probability": `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":-0.1}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
-		"noul over 1":          `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
-		"other model":          `{"model":"jev-1.13.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
-		"type mismatch":        `{"model":"jev-1.14.0","answers":{"R-001":{"type":"noul","noul":0.2},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"not json":                `<html>`,
+		"no model":                `{"answers":{},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"no answers":              `{"model":"jev-1.14.0","usage":{"input_tokens":1,"output_tokens":0}}`,
+		"wrong answer":            `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice"}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"missing answer":          `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":0.9}}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"no confidence":           `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"null confidence":         `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":null,"probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"confidence over 1":       `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":1.5,"probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"negative probability":    `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":-0.1}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"noul over 1":             `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"other model":             `{"model":"jev-1.13.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"choice not an option":    `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"maybe","confidence":0.9,"probabilities":{"compliant":0.9,"violated":0.1}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"missing probability key": `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"extra probability key":   `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":0.8,"maybe":0.2}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"null probability":        `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":0.9,"violated":null}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"type mismatch":           `{"model":"jev-1.14.0","answers":{"R-001":{"type":"noul","noul":0.2},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -517,5 +521,24 @@ func TestModel(t *testing.T) {
 	}
 	if c.Model() != DefaultModel {
 		t.Errorf("Model = %q, want %q", c.Model(), DefaultModel)
+	}
+}
+
+func TestOptions(t *testing.T) {
+	cases := []struct {
+		name     string
+		criteria any
+		want     int
+	}{
+		{"string map", map[string]string{"a": "x", "b": "y"}, 2},
+		{"any map", map[string]any{"a": "x"}, 1},
+		{"unreadable", []string{"a"}, -1},
+		{"none", nil, -1},
+	}
+	for _, tc := range cases {
+		got := options(tc.criteria)
+		if (got == nil && tc.want != -1) || (got != nil && len(got) != tc.want) {
+			t.Errorf("%s: options = %v, want %d", tc.name, got, tc.want)
+		}
 	}
 }
