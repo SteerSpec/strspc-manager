@@ -221,7 +221,7 @@ func TestBackoff_DoublesUpToMax(t *testing.T) {
 }
 
 func TestAsk_UnauthorizedIsUnavailable(t *testing.T) {
-	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound} {
 		var calls atomic.Int32
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			calls.Add(1)
@@ -271,13 +271,18 @@ func TestAsk_BadRequestCarriesDetail(t *testing.T) {
 
 func TestAsk_MalformedResponse(t *testing.T) {
 	for name, body := range map[string]string{
-		"not json":       `<html>`,
-		"no model":       `{"answers":{},"usage":{"input_tokens":1,"output_tokens":0}}`,
-		"no answers":     `{"model":"jev-1.14.0","usage":{"input_tokens":1,"output_tokens":0}}`,
-		"wrong answer":   `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice"}},"usage":{"input_tokens":1,"output_tokens":0}}`,
-		"missing answer": `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":0.9}}},"usage":{"input_tokens":1,"output_tokens":0}}`,
-		"no confidence":  `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
-		"type mismatch":  `{"model":"jev-1.14.0","answers":{"R-001":{"type":"noul","noul":0.2},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"not json":             `<html>`,
+		"no model":             `{"answers":{},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"no answers":           `{"model":"jev-1.14.0","usage":{"input_tokens":1,"output_tokens":0}}`,
+		"wrong answer":         `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice"}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"missing answer":       `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":0.9}}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"no confidence":        `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"null confidence":      `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":null,"probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"confidence over 1":    `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":1.5,"probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"negative probability": `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":-0.1}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"noul over 1":          `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"other model":          `{"model":"jev-1.13.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"type mismatch":        `{"model":"jev-1.14.0","answers":{"R-001":{"type":"noul","noul":0.2},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -411,6 +416,9 @@ func TestRetryAfter(t *testing.T) {
 		{"HTTP date in the past", "Retry-After", past, 0, true},
 		{"unparseable", "Retry-After", "soon", 0, false},
 		{"negative milliseconds", "retry-after-ms", "-5", 0, false},
+		{"NaN", "Retry-After", "NaN", 0, false},
+		{"infinite milliseconds", "retry-after-ms", "Inf", 0, false},
+		{"huge seconds are capped", "Retry-After", "1e300", maxRetryAfter, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -456,6 +464,28 @@ func TestAsk_RefusesOversizedResponse(t *testing.T) {
 	c := newTestClient(t, srv, Config{})
 	if _, err := c.Ask(context.Background(), "s", choiceQuestions()); !errors.Is(err, ErrMalformed) {
 		t.Fatalf("err = %v, want ErrMalformed", err)
+	}
+}
+
+func TestAsk_OversizedErrorKeepsItsClass(t *testing.T) {
+	cases := map[int]error{
+		http.StatusUnauthorized:          ruleeval.ErrUnavailable,
+		http.StatusRequestEntityTooLarge: ErrDoesNotFit,
+	}
+	for status, want := range cases {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, strings.Repeat("x", maxResponseBytes+1))
+		}))
+		c := newTestClient(t, srv, Config{})
+		_, err := c.Ask(context.Background(), "s", choiceQuestions())
+		if !errors.Is(err, want) {
+			t.Errorf("status %d: err class lost (%.80v), want %v", status, err, want)
+		}
+		if len(err.Error()) > maxErrorBodyLen+200 {
+			t.Errorf("status %d: error not bounded (%d bytes)", status, len(err.Error()))
+		}
+		srv.Close()
 	}
 }
 

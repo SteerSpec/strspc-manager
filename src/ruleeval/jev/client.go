@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"math/rand/v2"
 	"net/http"
 	"os"
@@ -303,15 +304,19 @@ func (c *Client) send(ctx context.Context, body []byte, long bool, questions map
 	if err != nil {
 		return nil, 0, false, &retryable{fmt.Errorf("jev: read response: %w", err)}
 	}
-	if len(data) > maxResponseBytes {
-		return nil, 0, false, fmt.Errorf("%w: %s: body over %d bytes", ErrMalformed, res.Status, maxResponseBytes)
+	oversize := len(data) > maxResponseBytes
+	if oversize {
+		data = data[:maxResponseBytes]
 	}
 
 	switch s := res.StatusCode; {
+	case s == http.StatusOK && oversize:
+		return nil, 0, false, fmt.Errorf("%w: body over %d bytes", ErrMalformed, maxResponseBytes)
 	case s == http.StatusOK:
-		resp, err := decode(data, questions)
+		resp, err := decode(data, questions, c.cfg.Model)
 		return resp, 0, false, err
-	case s == http.StatusUnauthorized || s == http.StatusForbidden:
+	case s == http.StatusUnauthorized || s == http.StatusForbidden || s == http.StatusNotFound:
+		// 404: an unknown model or a wrong endpoint, which no retry fixes.
 		return nil, 0, false, fmt.Errorf("%w: jev: %s", ruleeval.ErrUnavailable, statusError(res, data))
 	case s == http.StatusRequestTimeout || s == http.StatusTooManyRequests || s >= 500:
 		wait, hinted := retryAfter(res.Header)
@@ -327,7 +332,7 @@ func (c *Client) send(ctx context.Context, body []byte, long bool, questions map
 
 // decode parses a 200 response and checks that every question asked has an
 // answer of its type, with the fields of that type.
-func decode(data []byte, questions map[string]Question) (*Response, error) {
+func decode(data []byte, questions map[string]Question, model string) (*Response, error) {
 	var resp Response
 	if err := json.Unmarshal(data, &resp); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrMalformed, err)
@@ -342,6 +347,9 @@ func decode(data []byte, questions map[string]Question) (*Response, error) {
 	if resp.Model == "" || resp.Answers == nil {
 		return nil, fmt.Errorf("%w: missing model or answers", ErrMalformed)
 	}
+	if resp.Model != model {
+		return nil, fmt.Errorf("%w: answered by %s, not the pinned %s", ErrMalformed, resp.Model, model)
+	}
 	for name, q := range questions {
 		a, ok := resp.Answers[name]
 		if !ok {
@@ -353,12 +361,23 @@ func decode(data []byte, questions map[string]Question) (*Response, error) {
 		fields := raw.Answers[name]
 		switch a.Type {
 		case TypeChoice:
-			if a.Choice == "" || len(a.Probabilities) == 0 || fields["confidence"] == nil {
+			if a.Choice == "" || len(a.Probabilities) == 0 || !present(fields["confidence"]) {
 				return nil, fmt.Errorf("%w: choice answer %q lacks choice, confidence or probabilities", ErrMalformed, name)
+			}
+			if !unit(a.Confidence) {
+				return nil, fmt.Errorf("%w: choice answer %q has confidence %v outside [0, 1]", ErrMalformed, name, a.Confidence)
+			}
+			for opt, p := range a.Probabilities {
+				if !unit(p) {
+					return nil, fmt.Errorf("%w: choice answer %q gives %q probability %v outside [0, 1]", ErrMalformed, name, opt, p)
+				}
 			}
 		case TypeNoul:
 			if a.Noul == nil {
 				return nil, fmt.Errorf("%w: noul answer %q lacks noul", ErrMalformed, name)
+			}
+			if !unit(*a.Noul) {
+				return nil, fmt.Errorf("%w: noul answer %q is %v, outside [0, 1]", ErrMalformed, name, *a.Noul)
 			}
 		default:
 			return nil, fmt.Errorf("%w: answer %q has unsupported type %q", ErrMalformed, name, a.Type)
@@ -366,6 +385,15 @@ func decode(data []byte, questions map[string]Question) (*Response, error) {
 	}
 	return &resp, nil
 }
+
+// present reports whether a raw JSON field is set and not null.
+func present(raw json.RawMessage) bool {
+	return raw != nil && strings.TrimSpace(string(raw)) != "null"
+}
+
+// unit reports whether p is a probability: in [0, 1], which also rules out
+// NaN.
+func unit(p float64) bool { return p >= 0 && p <= 1 }
 
 // needsLongContext estimates the request's tokens: it needs the long
 // context when the whole request, or the state with any one question, is
@@ -417,26 +445,32 @@ func statusError(res *http.Response, data []byte) string {
 // Retry-After (seconds or an HTTP date), capped at maxRetryAfter, and
 // whether it asked: an explicit zero means retry at once.
 func retryAfter(h http.Header) (time.Duration, bool) {
-	var d time.Duration
+	var secs float64
 	if v := h.Get("retry-after-ms"); v != "" {
 		ms, err := strconv.ParseFloat(v, 64)
-		if err != nil || ms < 0 {
+		if err != nil || !finite(ms) || ms < 0 {
 			return 0, false
 		}
-		d = time.Duration(ms * float64(time.Millisecond))
+		secs = ms / 1000
 	} else if v := h.Get("Retry-After"); v != "" {
-		if s, err := strconv.ParseFloat(v, 64); err == nil && s >= 0 {
-			d = time.Duration(s * float64(time.Second))
+		if s, err := strconv.ParseFloat(v, 64); err == nil {
+			if !finite(s) || s < 0 {
+				return 0, false
+			}
+			secs = s
 		} else if t, err := http.ParseTime(v); err == nil {
-			d = max(time.Until(t), 0)
+			secs = max(time.Until(t).Seconds(), 0)
 		} else {
 			return 0, false
 		}
 	} else {
 		return 0, false
 	}
-	return min(d, maxRetryAfter), true
+	// Clamp in seconds, before the conversion that could overflow.
+	return time.Duration(min(secs, maxRetryAfter.Seconds()) * float64(time.Second)), true
 }
+
+func finite(f float64) bool { return !math.IsNaN(f) && !math.IsInf(f, 0) }
 
 // backoff returns the wait before retry attempt+1: backoffInitial doubled
 // each attempt up to backoffMax, less up to backoffJitter of it at random.
