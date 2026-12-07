@@ -52,9 +52,10 @@ func TestEvaluator_DiffWithCache(t *testing.T) {
 	if c := codes(res); c["RE001"] != 1 || c["RE002"] != 0 {
 		t.Errorf("diagnostics = %+v", res.Diagnostics)
 	}
+	jevCalls, claudeCalls := len(fast.asked), len(full.reqs)
 	e.Evaluate(context.Background(), inputs, "+x")
-	if len(fast.asked) != 1 || len(full.reqs) != 1 {
-		t.Errorf("rerun not served from the cache: %d Jev, %d Claude requests", len(fast.asked), len(full.reqs))
+	if len(fast.asked) != jevCalls || len(full.reqs) != claudeCalls {
+		t.Errorf("rerun not served from the cache: %d Jev, %d Claude requests after %d, %d", len(fast.asked), len(full.reqs), jevCalls, claudeCalls)
 	}
 }
 

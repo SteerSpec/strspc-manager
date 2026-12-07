@@ -16,11 +16,15 @@ import (
 // fakeFast answers every question from probs (rule ID → P(compliant),
 // P(violated), P(not_applicable)) unless err is set.
 type fakeFast struct {
-	mu     sync.Mutex
-	probs  map[string][3]float64
-	err    error
-	states []any
-	asked  []map[string]jev.Question
+	mu    sync.Mutex
+	probs map[string][3]float64
+	extra map[string]jev.Answer // answers to other questions (probes)
+	err   error
+	// failFrom, when positive, fails the call of that number (1-based) and
+	// every later one, instead of err failing every call.
+	failFrom int
+	states   []any
+	asked    []map[string]jev.Question
 }
 
 func (f *fakeFast) Ask(_ context.Context, state any, qs map[string]jev.Question) (*jev.Response, error) {
@@ -28,11 +32,15 @@ func (f *fakeFast) Ask(_ context.Context, state any, qs map[string]jev.Question)
 	defer f.mu.Unlock()
 	f.states = append(f.states, state)
 	f.asked = append(f.asked, qs)
-	if f.err != nil {
+	if f.err != nil && (f.failFrom == 0 || len(f.asked) >= f.failFrom) {
 		return nil, f.err
 	}
 	resp := &jev.Response{Model: "jev-1.14.0", Answers: map[string]jev.Answer{}}
 	for id := range qs {
+		if a, ok := f.extra[id]; ok {
+			resp.Answers[id] = a
+			continue
+		}
 		p, ok := f.probs[id]
 		if !ok {
 			continue
@@ -57,6 +65,7 @@ func (f *fakeFast) Usage() ruleeval.Usage { return ruleeval.Usage{InputTokens: 1
 // requests.
 type fakeFull struct {
 	mu       sync.Mutex
+	verdicts map[string]ruleeval.Verdict // default violated
 	reqs     []ruleeval.BatchRequest
 	err      error
 	audit    string
@@ -80,7 +89,11 @@ func (f *fakeFull) EvaluateBatch(_ context.Context, req ruleeval.BatchRequest) (
 	}
 	out := &ruleeval.BatchResponse{Verdicts: map[string]*ruleeval.EvalResponse{}}
 	for _, in := range req.Inputs {
-		out.Verdicts[in.Rule.ID] = &ruleeval.EvalResponse{Verdict: ruleeval.Violated, Explanation: "full: " + in.Rule.ID}
+		v := ruleeval.Violated
+		if fv, ok := f.verdicts[in.Rule.ID]; ok {
+			v = fv
+		}
+		out.Verdicts[in.Rule.ID] = &ruleeval.EvalResponse{Verdict: v, Explanation: "full: " + in.Rule.ID}
 	}
 	return out, nil
 }

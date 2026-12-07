@@ -15,7 +15,6 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
-	"strings"
 
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/jev"
@@ -118,7 +117,7 @@ func (p *Provider) AuditPromptVersion() string {
 }
 
 func (p *Provider) version(full string) string {
-	return "triage/jev=" + questionVersion + ",t=" + strconv.FormatFloat(p.cfg.Threshold, 'g', -1, 64) + "/" + full
+	return "triage/jev=" + questionVersion + "+" + probeVersion + ",t=" + strconv.FormatFloat(p.cfg.Threshold, 'g', -1, 64) + "/" + full
 }
 
 // Usage sums both evaluators' usage.
@@ -226,6 +225,25 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 		out.Verdicts[id] = v
 	}
 	out.Errors = append(out.Errors, full.Errors...)
+
+	// Probe the violations for hints. A probe failure keeps the verdicts
+	// and is reported, which also keeps the batch out of the cache.
+	if ids := violatedIDs(rest.Inputs, out.Verdicts); len(ids) > 0 {
+		byID := make(map[string]ruleeval.RuleInput, len(rest.Inputs))
+		for _, in := range rest.Inputs {
+			byID[in.Rule.ID] = in
+		}
+		hints, err := p.probe(ctx, req, byID, ids)
+		if err != nil {
+			out.Errors = append(out.Errors, fmt.Errorf("triage: Jev probes failed: %w", err))
+			return out, nil
+		}
+		for id, h := range hints {
+			v := *out.Verdicts[id]
+			v.Explanation += h
+			out.Verdicts[id] = &v
+		}
+	}
 	return out, nil
 }
 
@@ -276,21 +294,26 @@ const (
 
 // question asks Jev whether the diff or file set complies with in.
 func question(in ruleeval.RuleInput, audit bool) jev.Question {
-	intro, crit := diffInstructions, map[string]string{
+	crit := map[string]string{
 		optCompliant:     "The change touches what the rule governs and satisfies it.",
 		optViolated:      "The change breaks the rule.",
 		optNotApplicable: "The change touches nothing the rule governs.",
 	}
 	if audit {
-		intro, crit = auditInstructions, map[string]string{
+		crit = map[string]string{
 			optCompliant:     "The code satisfies the rule.",
 			optViolated:      "The code breaks the rule, or lacks something the rule requires.",
 			optNotApplicable: "Nothing in the code is governed by the rule.",
 		}
 	}
-	var b strings.Builder
-	b.WriteString(intro)
-	b.WriteString("\n\n")
-	b.WriteString(prompt.RulesBlock([]ruleeval.RuleInput{in}))
-	return jev.Question{Type: jev.TypeChoice, Instructions: b.String(), Criteria: crit}
+	return jev.Question{Type: jev.TypeChoice, Instructions: instructions(in, audit), Criteria: crit}
+}
+
+// instructions introduces the state, then gives the rule.
+func instructions(in ruleeval.RuleInput, audit bool) string {
+	intro := diffInstructions
+	if audit {
+		intro = auditInstructions
+	}
+	return intro + "\n\n" + prompt.RulesBlock([]ruleeval.RuleInput{in})
 }
