@@ -271,10 +271,13 @@ func TestAsk_BadRequestCarriesDetail(t *testing.T) {
 
 func TestAsk_MalformedResponse(t *testing.T) {
 	for name, body := range map[string]string{
-		"not json":     `<html>`,
-		"no model":     `{"answers":{},"usage":{"input_tokens":1,"output_tokens":0}}`,
-		"no answers":   `{"model":"jev-1.14.0","usage":{"input_tokens":1,"output_tokens":0}}`,
-		"wrong answer": `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice"}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"not json":       `<html>`,
+		"no model":       `{"answers":{},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"no answers":     `{"model":"jev-1.14.0","usage":{"input_tokens":1,"output_tokens":0}}`,
+		"wrong answer":   `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice"}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"missing answer": `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":0.9}}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"no confidence":  `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"type mismatch":  `{"model":"jev-1.14.0","answers":{"R-001":{"type":"noul","noul":0.2},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -394,18 +397,76 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestRetryAfter(t *testing.T) {
-	h := http.Header{}
-	h.Set("Retry-After", time.Now().Add(2*time.Hour).UTC().Format(http.TimeFormat))
-	if got := retryAfter(h); got != maxRetryAfter {
-		t.Errorf("HTTP date far ahead: %v, want the cap %v", got, maxRetryAfter)
+	future := time.Now().Add(2 * time.Hour).UTC().Format(http.TimeFormat)
+	past := time.Now().Add(-time.Hour).UTC().Format(http.TimeFormat)
+	cases := []struct {
+		name, header, value string
+		want                time.Duration
+		hinted              bool
+	}{
+		{"none", "", "", 0, false},
+		{"zero seconds", "Retry-After", "0", 0, true},
+		{"zero milliseconds", "retry-after-ms", "0", 0, true},
+		{"HTTP date far ahead is capped", "Retry-After", future, maxRetryAfter, true},
+		{"HTTP date in the past", "Retry-After", past, 0, true},
+		{"unparseable", "Retry-After", "soon", 0, false},
+		{"negative milliseconds", "retry-after-ms", "-5", 0, false},
 	}
-	h.Set("Retry-After", time.Now().Add(-time.Hour).UTC().Format(http.TimeFormat))
-	if got := retryAfter(h); got != 0 {
-		t.Errorf("HTTP date in the past: %v, want 0", got)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := http.Header{}
+			if tc.header != "" {
+				h.Set(tc.header, tc.value)
+			}
+			got, hinted := retryAfter(h)
+			if got != tc.want || hinted != tc.hinted {
+				t.Errorf("retryAfter = %v, %v; want %v, %v", got, hinted, tc.want, tc.hinted)
+			}
+		})
 	}
-	h.Set("Retry-After", "soon")
-	if got := retryAfter(h); got != 0 {
-		t.Errorf("unparseable: %v, want 0", got)
+}
+
+func TestAsk_ZeroRetryAfterRetriesAtOnce(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) == 1 {
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_, _ = io.WriteString(w, okBody)
+	}))
+	defer srv.Close()
+	c := newTestClient(t, srv, Config{})
+	var slept []time.Duration
+	c.sleep = func(_ context.Context, d time.Duration) error { slept = append(slept, d); return nil }
+	if _, err := c.Ask(context.Background(), "s", choiceQuestions()); err != nil {
+		t.Fatal(err)
+	}
+	if len(slept) != 1 || slept[0] != 0 {
+		t.Errorf("slept %v, want [0s]", slept)
+	}
+}
+
+func TestAsk_RefusesOversizedResponse(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, strings.Repeat(" ", maxResponseBytes+1))
+	}))
+	defer srv.Close()
+	c := newTestClient(t, srv, Config{})
+	if _, err := c.Ask(context.Background(), "s", choiceQuestions()); !errors.Is(err, ErrMalformed) {
+		t.Fatalf("err = %v, want ErrMalformed", err)
+	}
+}
+
+func TestNew_RefusesModelAlias(t *testing.T) {
+	for _, m := range []string{"jev-latest", "jev-preview", "jev-1.14", "claude-haiku-5-5"} {
+		if _, err := New(Config{APIKey: "k", Model: m}); err == nil {
+			t.Errorf("New accepted model %q", m)
+		}
+	}
+	if _, err := New(Config{APIKey: "k", Model: "jev-1.13.0"}); err != nil {
+		t.Errorf("New refused a versioned model: %v", err)
 	}
 }
 
