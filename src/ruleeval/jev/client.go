@@ -15,6 +15,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -64,7 +65,15 @@ const (
 	backoffJitter   = 0.25
 	maxRetryAfter   = time.Minute
 	maxErrorBodyLen = 4096
+	// maxResponseBytes bounds how much of a response is read: an answer per
+	// question is a few hundred bytes, so a larger body is refused rather
+	// than buffered.
+	maxResponseBytes = 8 << 20
 )
+
+// versionedModel matches a versioned model ID such as jev-1.14.0. Aliases
+// (jev-latest, jev-preview) are refused: they move when a release ships.
+var versionedModel = regexp.MustCompile(`^jev-\d+\.\d+\.\d+$`)
 
 // Question types.
 const (
@@ -80,7 +89,8 @@ var (
 	// with the long context: estimated before sending, or refused by the
 	// API.
 	ErrDoesNotFit = errors.New("jev: request too long for the model context")
-	// ErrMalformed is returned when a response is not the expected JSON.
+	// ErrMalformed is returned when a response is not the expected JSON,
+	// lacks an answer to a question asked, or is too large.
 	ErrMalformed = errors.New("jev: malformed response")
 )
 
@@ -88,7 +98,8 @@ var (
 type Config struct {
 	// APIKey defaults to $JEV_API_KEY, then $TYPESAFE_API_KEY.
 	APIKey string
-	// Model is the Jev model ID; DefaultModel when empty.
+	// Model is a versioned Jev model ID such as jev-1.14.0; DefaultModel
+	// when empty. An alias such as jev-latest is refused.
 	Model string
 	// BaseURL is the API endpoint; DefaultBaseURL when empty. It must be
 	// https, or http to a loopback host.
@@ -184,6 +195,9 @@ func New(cfg Config) (*Client, error) {
 	if cfg.Model == "" {
 		cfg.Model = DefaultModel
 	}
+	if !versionedModel.MatchString(cfg.Model) {
+		return nil, fmt.Errorf("jev: model %q is not a versioned model ID such as %s", cfg.Model, DefaultModel)
+	}
 	if cfg.BaseURL == "" {
 		cfg.BaseURL = DefaultBaseURL
 	}
@@ -234,7 +248,7 @@ func (c *Client) Ask(ctx context.Context, state any, questions map[string]Questi
 	}
 
 	for attempt := 0; ; attempt++ {
-		resp, wait, err := c.send(ctx, body, long)
+		resp, wait, hinted, err := c.send(ctx, body, long, questions)
 		if err == nil {
 			c.mu.Lock()
 			c.usage.InputTokens += resp.Usage.InputTokens
@@ -250,7 +264,7 @@ func (c *Client) Ask(ctx context.Context, state any, questions map[string]Questi
 			}
 			return nil, err
 		}
-		if wait <= 0 {
+		if !hinted {
 			wait = c.backoff(attempt)
 		}
 		if err := c.sleep(ctx, wait); err != nil {
@@ -266,11 +280,11 @@ func (r *retryable) Error() string { return r.err.Error() }
 func (r *retryable) Unwrap() error { return r.err }
 
 // send makes one attempt. A retryable failure is wrapped in *retryable,
-// with the wait the server asked for, if any.
-func (c *Client) send(ctx context.Context, body []byte, long bool) (*Response, time.Duration, error) {
+// with the wait the server asked for; hinted reports whether it asked.
+func (c *Client) send(ctx context.Context, body []byte, long bool, questions map[string]Question) (resp *Response, wait time.Duration, hinted bool, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.BaseURL+systemOnePath, bytes.NewReader(body))
 	if err != nil {
-		return nil, 0, fmt.Errorf("jev: build request: %w", err)
+		return nil, 0, false, fmt.Errorf("jev: build request: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+c.cfg.APIKey)
 	req.Header.Set("Content-Type", "application/json")
@@ -280,49 +294,74 @@ func (c *Client) send(ctx context.Context, body []byte, long bool) (*Response, t
 	res, err := c.http.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, 0, ctx.Err()
+			return nil, 0, false, ctx.Err()
 		}
-		return nil, 0, &retryable{fmt.Errorf("jev: %w", err)}
+		return nil, 0, false, &retryable{fmt.Errorf("jev: %w", err)}
 	}
 	defer func() { _ = res.Body.Close() }()
-	data, err := io.ReadAll(res.Body)
+	data, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBytes+1))
 	if err != nil {
-		return nil, 0, &retryable{fmt.Errorf("jev: read response: %w", err)}
+		return nil, 0, false, &retryable{fmt.Errorf("jev: read response: %w", err)}
+	}
+	if len(data) > maxResponseBytes {
+		return nil, 0, false, fmt.Errorf("%w: %s: body over %d bytes", ErrMalformed, res.Status, maxResponseBytes)
 	}
 
 	switch s := res.StatusCode; {
 	case s == http.StatusOK:
-		resp, err := decode(data)
-		return resp, 0, err
+		resp, err := decode(data, questions)
+		return resp, 0, false, err
 	case s == http.StatusUnauthorized || s == http.StatusForbidden:
-		return nil, 0, fmt.Errorf("%w: jev: %s", ruleeval.ErrUnavailable, statusError(res, data))
+		return nil, 0, false, fmt.Errorf("%w: jev: %s", ruleeval.ErrUnavailable, statusError(res, data))
 	case s == http.StatusRequestTimeout || s == http.StatusTooManyRequests || s >= 500:
-		return nil, retryAfter(res.Header), &retryable{fmt.Errorf("jev: %s", statusError(res, data))}
+		wait, hinted := retryAfter(res.Header)
+		return nil, wait, hinted, &retryable{fmt.Errorf("jev: %s", statusError(res, data))}
 	case s == http.StatusBadRequest && tooLong(data):
-		return nil, 0, fmt.Errorf("%w: %s", ErrDoesNotFit, statusError(res, data))
+		return nil, 0, false, fmt.Errorf("%w: %s", ErrDoesNotFit, statusError(res, data))
 	case s == http.StatusRequestEntityTooLarge:
-		return nil, 0, fmt.Errorf("%w: %s", ErrDoesNotFit, statusError(res, data))
+		return nil, 0, false, fmt.Errorf("%w: %s", ErrDoesNotFit, statusError(res, data))
 	default:
-		return nil, 0, fmt.Errorf("jev: %s", statusError(res, data))
+		return nil, 0, false, fmt.Errorf("jev: %s", statusError(res, data))
 	}
 }
 
-// decode parses a 200 response and checks every answer has the fields of
-// its type.
-func decode(data []byte) (*Response, error) {
+// decode parses a 200 response and checks that every question asked has an
+// answer of its type, with the fields of that type.
+func decode(data []byte, questions map[string]Question) (*Response, error) {
 	var resp Response
 	if err := json.Unmarshal(data, &resp); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrMalformed, err)
+	}
+	// Field presence, which the typed answers cannot tell from a zero value.
+	var raw struct {
+		Answers map[string]map[string]json.RawMessage `json:"answers"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrMalformed, err)
 	}
 	if resp.Model == "" || resp.Answers == nil {
 		return nil, fmt.Errorf("%w: missing model or answers", ErrMalformed)
 	}
-	for name, a := range resp.Answers {
-		switch {
-		case a.Type == TypeChoice && a.Choice != "" && len(a.Probabilities) > 0:
-		case a.Type == TypeNoul && a.Noul != nil:
+	for name, q := range questions {
+		a, ok := resp.Answers[name]
+		if !ok {
+			return nil, fmt.Errorf("%w: no answer to question %q", ErrMalformed, name)
+		}
+		if a.Type != q.Type {
+			return nil, fmt.Errorf("%w: answer %q is of type %q, want %q", ErrMalformed, name, a.Type, q.Type)
+		}
+		fields := raw.Answers[name]
+		switch a.Type {
+		case TypeChoice:
+			if a.Choice == "" || len(a.Probabilities) == 0 || fields["confidence"] == nil {
+				return nil, fmt.Errorf("%w: choice answer %q lacks choice, confidence or probabilities", ErrMalformed, name)
+			}
+		case TypeNoul:
+			if a.Noul == nil {
+				return nil, fmt.Errorf("%w: noul answer %q lacks noul", ErrMalformed, name)
+			}
 		default:
-			return nil, fmt.Errorf("%w: answer %q of type %q lacks its fields", ErrMalformed, name, a.Type)
+			return nil, fmt.Errorf("%w: answer %q has unsupported type %q", ErrMalformed, name, a.Type)
 		}
 	}
 	return &resp, nil
@@ -375,25 +414,28 @@ func statusError(res *http.Response, data []byte) string {
 }
 
 // retryAfter returns the wait a response asks for through retry-after-ms or
-// Retry-After (seconds or an HTTP date), capped at maxRetryAfter; 0 when
-// none.
-func retryAfter(h http.Header) time.Duration {
+// Retry-After (seconds or an HTTP date), capped at maxRetryAfter, and
+// whether it asked: an explicit zero means retry at once.
+func retryAfter(h http.Header) (time.Duration, bool) {
 	var d time.Duration
 	if v := h.Get("retry-after-ms"); v != "" {
-		if ms, err := strconv.ParseFloat(v, 64); err == nil && ms > 0 {
-			d = time.Duration(ms * float64(time.Millisecond))
+		ms, err := strconv.ParseFloat(v, 64)
+		if err != nil || ms < 0 {
+			return 0, false
 		}
+		d = time.Duration(ms * float64(time.Millisecond))
 	} else if v := h.Get("Retry-After"); v != "" {
-		if s, err := strconv.ParseFloat(v, 64); err == nil && s > 0 {
+		if s, err := strconv.ParseFloat(v, 64); err == nil && s >= 0 {
 			d = time.Duration(s * float64(time.Second))
 		} else if t, err := http.ParseTime(v); err == nil {
-			d = time.Until(t)
+			d = max(time.Until(t), 0)
+		} else {
+			return 0, false
 		}
+	} else {
+		return 0, false
 	}
-	if d < 0 {
-		return 0
-	}
-	return min(d, maxRetryAfter)
+	return min(d, maxRetryAfter), true
 }
 
 // backoff returns the wait before retry attempt+1: backoffInitial doubled
