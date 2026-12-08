@@ -251,11 +251,6 @@ func (c *Client) Ask(ctx context.Context, state any, questions map[string]Questi
 	for attempt := 0; ; attempt++ {
 		resp, wait, hinted, err := c.send(ctx, body, long, questions)
 		if err == nil {
-			c.mu.Lock()
-			c.usage.InputTokens += resp.Usage.InputTokens
-			c.usage.OutputTokens += resp.Usage.OutputTokens
-			c.usage.Requests++
-			c.mu.Unlock()
 			return resp, nil
 		}
 		var re *retryable
@@ -300,8 +295,11 @@ func (c *Client) send(ctx context.Context, body []byte, long bool, questions map
 		return nil, 0, false, &retryable{fmt.Errorf("jev: %w", err)}
 	}
 	defer func() { _ = res.Body.Close() }()
+	// A body that fails to read is retried only on a 200, which cannot be
+	// judged without it; any other status keeps its class, with the part
+	// read as its detail.
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBytes+1))
-	if err != nil {
+	if err != nil && res.StatusCode == http.StatusOK {
 		return nil, 0, false, &retryable{fmt.Errorf("jev: read response: %w", err)}
 	}
 	oversize := len(data) > maxResponseBytes
@@ -311,8 +309,10 @@ func (c *Client) send(ctx context.Context, body []byte, long bool, questions map
 
 	switch s := res.StatusCode; {
 	case s == http.StatusOK && oversize:
+		c.record(nil)
 		return nil, 0, false, fmt.Errorf("%w: body over %d bytes", ErrMalformed, maxResponseBytes)
 	case s == http.StatusOK:
+		c.record(data)
 		resp, err := decode(data, questions, c.cfg.Model)
 		return resp, 0, false, err
 	case s == http.StatusUnauthorized || s == http.StatusForbidden || s == http.StatusNotFound:
@@ -328,6 +328,21 @@ func (c *Client) send(ctx context.Context, body []byte, long bool, questions map
 	default:
 		return nil, 0, false, fmt.Errorf("jev: %s", statusError(res, data))
 	}
+}
+
+// record counts a completed request and the usage its body reports, before
+// the answers are checked: a response refused as malformed is still billed.
+// A body whose usage cannot be read counts the request alone.
+func (c *Client) record(data []byte) {
+	var u struct {
+		Usage Usage `json:"usage"`
+	}
+	_ = json.Unmarshal(data, &u)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.usage.InputTokens += u.Usage.InputTokens
+	c.usage.OutputTokens += u.Usage.OutputTokens
+	c.usage.Requests++
 }
 
 // decode parses a 200 response and checks that every question asked has an

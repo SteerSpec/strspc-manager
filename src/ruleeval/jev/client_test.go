@@ -542,3 +542,83 @@ func TestOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestAsk_RejectedResponseStillCountsUsage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"model":"jev-1.13.0","answers":{},"usage":{"input_tokens":5,"output_tokens":2}}`)
+	}))
+	defer srv.Close()
+	c := newTestClient(t, srv, Config{})
+	if _, err := c.Ask(context.Background(), "s", choiceQuestions()); !errors.Is(err, ErrMalformed) {
+		t.Fatalf("err = %v, want ErrMalformed", err)
+	}
+	if u := c.Usage(); u.InputTokens != 5 || u.OutputTokens != 2 || u.Requests != 1 {
+		t.Errorf("Usage = %+v, want the rejected response's usage and 1 request", u)
+	}
+}
+
+// failingBody yields some bytes, then fails, as a connection reset does.
+type failingBody struct{ sent bool }
+
+func (b *failingBody) Read(p []byte) (int, error) {
+	if !b.sent {
+		b.sent = true
+		return copy(p, `{"error":{"type":"max_tok`), nil
+	}
+	return 0, errors.New("connection reset")
+}
+
+func (b *failingBody) Close() error { return nil }
+
+func TestAsk_StatusKeptWhenBodyReadFails(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		want   error
+	}{
+		{http.StatusUnauthorized, ruleeval.ErrUnavailable},
+		{http.StatusForbidden, ruleeval.ErrUnavailable},
+		{http.StatusRequestEntityTooLarge, ErrDoesNotFit},
+	} {
+		t.Run(http.StatusText(tc.status), func(t *testing.T) {
+			srv := httptest.NewServer(http.NotFoundHandler())
+			defer srv.Close()
+			c := newTestClient(t, srv, Config{})
+			var calls atomic.Int32
+			c.http.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				calls.Add(1)
+				return &http.Response{StatusCode: tc.status, Status: http.StatusText(tc.status), Header: http.Header{}, Body: &failingBody{}, Request: r}, nil
+			})
+			_, err := c.Ask(context.Background(), "s", choiceQuestions())
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("err = %v, want %v", err, tc.want)
+			}
+			if calls.Load() != 1 {
+				t.Errorf("%d calls, want 1: the status is final", calls.Load())
+			}
+		})
+	}
+}
+
+func TestAsk_RetriesWhenSuccessBodyReadFails(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, okBody)
+	}))
+	defer srv.Close()
+	c := newTestClient(t, srv, Config{})
+	var calls atomic.Int32
+	c.http.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if calls.Add(1) == 1 {
+			return &http.Response{StatusCode: http.StatusOK, Status: "200 OK", Header: http.Header{}, Body: &failingBody{}, Request: r}, nil
+		}
+		return http.DefaultTransport.RoundTrip(r)
+	})
+	if _, err := c.Ask(context.Background(), "s", choiceQuestions()); err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != 2 {
+		t.Errorf("%d calls, want 2", calls.Load())
+	}
+	if u := c.Usage(); u.Requests != 1 {
+		t.Errorf("Usage = %+v, want 1 request", u)
+	}
+}
