@@ -322,8 +322,10 @@ type DiffFile struct {
 	Hunks []string
 }
 
-// SplitDiff splits a unified diff into its files and their hunks, as the
-// provider chunks it. A preamble before the first file header is dropped.
+// SplitDiff splits a git diff into its files and their hunks, as the
+// provider chunks it: a file starts at its "diff --git" header, so a diff
+// without those headers is one file. A preamble before the first file
+// header is dropped.
 func SplitDiff(diff string) []DiffFile {
 	var out []DiffFile
 	for _, f := range splitFiles(diff) {

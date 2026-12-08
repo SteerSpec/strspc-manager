@@ -34,6 +34,11 @@ const (
 
 	optNone = "none"
 	optBody = "body"
+
+	// File probe options are a path behind one of these prefixes, which
+	// keeps a file named "none" apart from optNone.
+	optFile = "file:"
+	optDir  = "dir:"
 )
 
 // The kinds of violation the kind probe offers.
@@ -61,7 +66,7 @@ type target struct {
 // set, as file probe options, and each file's hunks or line ranges.
 type subject struct {
 	audit   bool
-	options map[string]string   // file probe options (no "none")
+	options map[string]string   // file probe options (no "none"), optFile or optDir + path
 	grouped bool                // options are directories, not files
 	targets map[string][]target // per file
 }
@@ -83,7 +88,7 @@ func newSubject(req ruleeval.BatchRequest) subject {
 	s.options = map[string]string{}
 	if len(paths) < maxOptions {
 		for _, p := range paths {
-			s.options[p] = "The file " + p + "."
+			s.options[optFile+p] = "The file " + p + "."
 		}
 		return s
 	}
@@ -93,29 +98,27 @@ func newSubject(req ruleeval.BatchRequest) subject {
 }
 
 // dirOptions groups paths by directory, cutting the directories to fewer
-// levels until the groups, with "none", fit in one question. It returns nil
-// when even the top-level directories do not fit, which leaves the file
-// probe out.
+// levels until the groups, with "none", fit in one question. At depth 0
+// every file is under "./", which always fits.
 func dirOptions(paths []string) map[string]string {
 	depth := 0
 	for _, p := range paths {
 		depth = max(depth, len(dirParts(p)))
 	}
-	for ; depth >= 1; depth-- {
+	for ; ; depth-- {
 		opts := map[string]string{}
 		for _, p := range paths {
 			parts := dirParts(p)
 			d := "./"
-			if len(parts) > 0 {
+			if len(parts) > 0 && depth > 0 {
 				d = strings.Join(parts[:min(depth, len(parts))], "/") + "/"
 			}
-			opts[d] = "A file under " + d + "."
+			opts[optDir+d] = "A file under " + d + "."
 		}
-		if len(opts) < maxOptions {
+		if len(opts) < maxOptions || depth == 0 {
 			return opts
 		}
 	}
-	return nil
 }
 
 // dirParts returns the directories of p, outermost first; none for a file
@@ -168,7 +171,7 @@ func (p *Provider) probe(ctx context.Context, req ruleeval.BatchRequest, inputs 
 		ask := func(name, q string, crit any, typ string) {
 			first[id+":"+name] = jev.Question{Type: typ, Instructions: probeInstructions(in, sub.audit, q), Criteria: crit}
 		}
-		if sub.options != nil {
+		if len(sub.options) > 0 {
 			crit := map[string]string{optNone: "No single file or place can be named."}
 			for k, v := range sub.options {
 				crit[k] = v
@@ -192,15 +195,22 @@ func (p *Provider) probe(ctx context.Context, req ruleeval.BatchRequest, inputs 
 		return nil, err
 	}
 
+	// The hunk round: a file with one hunk or range needs no question.
 	second := map[string]jev.Question{}
 	files := map[string]string{}
+	only := map[string]target{}
 	for _, id := range ids {
 		a, ok := resp.Answers[id+":file"]
-		if !ok || sub.grouped || a.Choice == optNone || a.Probabilities[a.Choice] < hunkThreshold {
+		if !ok || sub.grouped || !strings.HasPrefix(a.Choice, optFile) || a.Probabilities[a.Choice] < hunkThreshold {
 			continue
 		}
-		ts := sub.targets[a.Choice]
-		if len(ts) < 2 || len(ts) > maxOptions {
+		file := strings.TrimPrefix(a.Choice, optFile)
+		ts := sub.targets[file]
+		if len(ts) == 1 {
+			only[id] = ts[0]
+			continue
+		}
+		if len(ts) == 0 || len(ts) > maxOptions {
 			continue
 		}
 		prefix := "h"
@@ -211,12 +221,12 @@ func (p *Provider) probe(ctx context.Context, req ruleeval.BatchRequest, inputs 
 		for i, t := range ts {
 			crit[prefix+strconv.Itoa(i+1)] = t.label
 		}
-		where := "Which hunk of " + a.Choice + " holds the violation?"
+		where := "Which hunk of " + file + " holds the violation?"
 		if sub.audit {
-			where = "Which lines of " + a.Choice + " hold the violation?"
+			where = "Which lines of " + file + " hold the violation?"
 		}
 		second[id+":hunk"] = jev.Question{Type: jev.TypeChoice, Instructions: probeInstructions(inputs[id], sub.audit, where), Criteria: crit}
-		files[id] = a.Choice
+		files[id] = file
 	}
 	var hunks *jev.Response
 	if len(second) > 0 {
@@ -229,8 +239,11 @@ func (p *Provider) probe(ctx context.Context, req ruleeval.BatchRequest, inputs 
 	for _, id := range ids {
 		var parts []string
 		if a, ok := resp.Answers[id+":file"]; ok && a.Choice != optNone {
-			part := fmt.Sprintf("in %s (p=%.2f)", a.Choice, a.Probabilities[a.Choice])
-			if hunks != nil {
+			where := strings.TrimPrefix(strings.TrimPrefix(a.Choice, optFile), optDir)
+			part := fmt.Sprintf("in %s (p=%.2f)", where, a.Probabilities[a.Choice])
+			if t, ok := only[id]; ok {
+				part += fmt.Sprintf(", near line %d, %s", t.line, quoteLabel(t.label, sub.audit))
+			} else if hunks != nil {
 				if h, ok := hunks.Answers[id+":hunk"]; ok {
 					if t, ok := pick(sub.targets[files[id]], h.Choice); ok {
 						part += fmt.Sprintf(", near line %d, %s (p=%.2f)", t.line, quoteLabel(t.label, sub.audit), h.Probabilities[h.Choice])

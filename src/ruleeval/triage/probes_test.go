@@ -33,7 +33,7 @@ func withNotes(in ruleeval.RuleInput) ruleeval.RuleInput {
 
 func TestProbes_HintsOnAViolation(t *testing.T) {
 	fast := violatedFast(map[string]jev.Answer{
-		"E-001:file": choice("a.go", 0.82),
+		"E-001:file": choice("file:a.go", 0.82),
 		"E-001:kind": choice("missing", 0.64),
 		"E-001:note": choice("E-001/01", 0.55),
 		"E-001:new":  noul(0.9),
@@ -68,7 +68,7 @@ func TestProbes_HintsOnAViolation(t *testing.T) {
 		}
 	}
 	files, _ := probes["E-001:file"].Criteria.(map[string]string)
-	if len(files) != 3 || files["a.go"] == "" || files["b.go"] == "" || files[optNone] == "" {
+	if len(files) != 3 || files["file:a.go"] == "" || files["file:b.go"] == "" || files[optNone] == "" {
 		t.Errorf("file options = %v", files)
 	}
 	hunks, _ := fast.asked[2]["E-001:hunk"].Criteria.(map[string]string)
@@ -98,7 +98,7 @@ func TestProbes_OnlyViolationsAreProbed(t *testing.T) {
 
 func TestProbes_NoHunkProbeWhenFileUncertain(t *testing.T) {
 	fast := violatedFast(map[string]jev.Answer{
-		"E-001:file": choice("a.go", 0.4),
+		"E-001:file": choice("file:a.go", 0.4),
 		"E-001:kind": choice("wrong", 0.5),
 		"E-001:new":  noul(0.2),
 	})
@@ -151,14 +151,14 @@ func TestProbes_ManyFilesGroupedByDirectory(t *testing.T) {
 		fmt.Fprintf(&b, "diff --git a/d%d/f.go b/d%d/f.go\n--- a/d%d/f.go\n+++ b/d%d/f.go\n@@ -1 +1 @@\n+x\n", i%20, i%20, i%20, i%20)
 		fmt.Fprintf(&b, "diff --git a/d%d/g%d.go b/d%d/g%d.go\n--- a/d%d/g%d.go\n+++ b/d%d/g%d.go\n@@ -1 +1 @@\n+x\n", i%20, i, i%20, i, i%20, i, i%20, i)
 	}
-	fast := violatedFast(map[string]jev.Answer{"E-001:file": choice("d3/", 0.9)})
+	fast := violatedFast(map[string]jev.Answer{"E-001:file": choice("dir:d3/", 0.9)})
 	p := newTriage(t, fast, &fakeFull{}, Config{})
 	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{Diff: b.String(), Inputs: []ruleeval.RuleInput{input("E-001")}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	opts, _ := fast.asked[1]["E-001:file"].Criteria.(map[string]string)
-	if len(opts) != 21 || opts["d3/"] == "" {
+	if len(opts) != 21 || opts["dir:d3/"] == "" {
 		t.Errorf("%d options, want 20 directories and none: %v", len(opts), opts)
 	}
 	if len(fast.asked) != 2 {
@@ -173,7 +173,7 @@ func TestProbes_Audit(t *testing.T) {
 	lines := strings.Repeat("line\n", 100)
 	files := []ruleeval.File{{Path: "a.go", Content: lines}, {Path: "b.go", Content: "package b\n"}}
 	fast := violatedFast(map[string]jev.Answer{
-		"E-001:file": choice("a.go", 0.9),
+		"E-001:file": choice("file:a.go", 0.9),
 		"E-001:hunk": choice("r2", 0.6),
 	})
 	p := newTriage(t, fast, &fakeFull{audit: "a3"}, Config{})
@@ -199,13 +199,62 @@ func TestProbes_ManyDirectoriesGroupedHigher(t *testing.T) {
 		f := fmt.Sprintf("t%d/s%d/f.go", i%10, i)
 		fmt.Fprintf(&b, "diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1 +1 @@\n+x\n", f, f, f, f)
 	}
-	fast := violatedFast(map[string]jev.Answer{"E-001:file": choice("t3/", 0.9)})
+	fast := violatedFast(map[string]jev.Answer{"E-001:file": choice("dir:t3/", 0.9)})
 	p := newTriage(t, fast, &fakeFull{}, Config{})
 	if _, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{Diff: b.String(), Inputs: []ruleeval.RuleInput{input("E-001")}}); err != nil {
 		t.Fatal(err)
 	}
 	opts, _ := fast.asked[1]["E-001:file"].Criteria.(map[string]string)
-	if len(opts) != 11 || opts["t3/"] == "" {
+	if len(opts) != 11 || opts["dir:t3/"] == "" {
 		t.Errorf("%d options, want 10 top directories and none: %v", len(opts), opts)
+	}
+}
+
+func TestProbes_FileNamedNone(t *testing.T) {
+	diff := "diff --git a/none b/none\n--- a/none\n+++ b/none\n@@ -1 +1,2 @@\n+x\n" + probeDiff
+	fast := violatedFast(map[string]jev.Answer{"E-001:file": choice("file:none", 0.4)})
+	p := newTriage(t, fast, &fakeFull{}, Config{})
+	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{Diff: diff, Inputs: []ruleeval.RuleInput{input("E-001")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts, _ := fast.asked[1]["E-001:file"].Criteria.(map[string]string)
+	if len(opts) != 4 || opts[optNone] == "" || opts["file:none"] == "" {
+		t.Errorf("file options = %v, want none apart from the file named none", opts)
+	}
+	if got := resp.Verdicts["E-001"].Explanation; !strings.Contains(got, "in none (p=0.40)") {
+		t.Errorf("explanation = %s", got)
+	}
+}
+
+func TestProbes_SingleHunkNamedWithoutAsking(t *testing.T) {
+	diff := "diff --git a/c.go b/c.go\n--- a/c.go\n+++ b/c.go\n@@ -3 +7,2 @@ func C() {\n+x\n"
+	fast := violatedFast(map[string]jev.Answer{"E-001:file": choice("file:c.go", 0.9)})
+	p := newTriage(t, fast, &fakeFull{}, Config{})
+	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{Diff: diff, Inputs: []ruleeval.RuleInput{input("E-001")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fast.asked) != 2 {
+		t.Errorf("%d Jev requests, want no hunk round for one hunk", len(fast.asked))
+	}
+	if got := resp.Verdicts["E-001"].Explanation; !strings.Contains(got, "in c.go (p=0.90), near line 7, hunk") || !strings.Contains(got, "func C()") {
+		t.Errorf("explanation = %s", got)
+	}
+}
+
+func TestProbes_ManyRootFilesGroupedAtRoot(t *testing.T) {
+	var b strings.Builder
+	for i := range 300 {
+		fmt.Fprintf(&b, "diff --git a/f%d.go b/f%d.go\n--- a/f%d.go\n+++ b/f%d.go\n@@ -1 +1 @@\n+x\n", i, i, i, i)
+	}
+	fast := violatedFast(nil)
+	p := newTriage(t, fast, &fakeFull{}, Config{})
+	if _, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{Diff: b.String(), Inputs: []ruleeval.RuleInput{input("E-001")}}); err != nil {
+		t.Fatal(err)
+	}
+	opts, _ := fast.asked[1]["E-001:file"].Criteria.(map[string]string)
+	if len(opts) != 2 || opts["dir:./"] == "" {
+		t.Errorf("file options = %v, want ./ and none", opts)
 	}
 }
