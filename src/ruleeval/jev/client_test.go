@@ -34,7 +34,7 @@ func newTestClient(t *testing.T, srv *httptest.Server, cfg Config) *Client {
 
 func choiceQuestions() map[string]Question {
 	return map[string]Question{
-		"R-001": {Type: TypeChoice, Instructions: "Does the code comply?", Criteria: map[string]string{"compliant": "yes", "violated": "no"}},
+		"R-001": {Type: TypeChoice, Instructions: "Does the code comply?", Criteria: map[string]string{"compliant": "yes", "violated": "no", "not_applicable": "n/a"}},
 		"N":     {Type: TypeNoul, Instructions: "Is it new?"},
 	}
 }
@@ -221,7 +221,7 @@ func TestBackoff_DoublesUpToMax(t *testing.T) {
 }
 
 func TestAsk_UnauthorizedIsUnavailable(t *testing.T) {
-	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound} {
 		var calls atomic.Int32
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			calls.Add(1)
@@ -271,13 +271,22 @@ func TestAsk_BadRequestCarriesDetail(t *testing.T) {
 
 func TestAsk_MalformedResponse(t *testing.T) {
 	for name, body := range map[string]string{
-		"not json":       `<html>`,
-		"no model":       `{"answers":{},"usage":{"input_tokens":1,"output_tokens":0}}`,
-		"no answers":     `{"model":"jev-1.14.0","usage":{"input_tokens":1,"output_tokens":0}}`,
-		"wrong answer":   `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice"}},"usage":{"input_tokens":1,"output_tokens":0}}`,
-		"missing answer": `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":0.9}}},"usage":{"input_tokens":1,"output_tokens":0}}`,
-		"no confidence":  `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
-		"type mismatch":  `{"model":"jev-1.14.0","answers":{"R-001":{"type":"noul","noul":0.2},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"not json":                `<html>`,
+		"no model":                `{"answers":{},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"no answers":              `{"model":"jev-1.14.0","usage":{"input_tokens":1,"output_tokens":0}}`,
+		"wrong answer":            `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice"}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"missing answer":          `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":0.9}}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"no confidence":           `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"null confidence":         `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":null,"probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"confidence over 1":       `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":1.5,"probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"negative probability":    `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":-0.1}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"noul over 1":             `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"other model":             `{"model":"jev-1.13.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"choice not an option":    `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"maybe","confidence":0.9,"probabilities":{"compliant":0.9,"violated":0.1}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"missing probability key": `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":0.9}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"extra probability key":   `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":0.8,"maybe":0.2}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"null probability":        `{"model":"jev-1.14.0","answers":{"R-001":{"type":"choice","choice":"compliant","confidence":0.9,"probabilities":{"compliant":0.9,"violated":null}},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
+		"type mismatch":           `{"model":"jev-1.14.0","answers":{"R-001":{"type":"noul","noul":0.2},"N":{"type":"noul","noul":0.2}},"usage":{"input_tokens":1,"output_tokens":0}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -411,6 +420,9 @@ func TestRetryAfter(t *testing.T) {
 		{"HTTP date in the past", "Retry-After", past, 0, true},
 		{"unparseable", "Retry-After", "soon", 0, false},
 		{"negative milliseconds", "retry-after-ms", "-5", 0, false},
+		{"NaN", "Retry-After", "NaN", 0, false},
+		{"infinite milliseconds", "retry-after-ms", "Inf", 0, false},
+		{"huge seconds are capped", "Retry-After", "1e300", maxRetryAfter, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -459,6 +471,28 @@ func TestAsk_RefusesOversizedResponse(t *testing.T) {
 	}
 }
 
+func TestAsk_OversizedErrorKeepsItsClass(t *testing.T) {
+	cases := map[int]error{
+		http.StatusUnauthorized:          ruleeval.ErrUnavailable,
+		http.StatusRequestEntityTooLarge: ErrDoesNotFit,
+	}
+	for status, want := range cases {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, strings.Repeat("x", maxResponseBytes+1))
+		}))
+		c := newTestClient(t, srv, Config{})
+		_, err := c.Ask(context.Background(), "s", choiceQuestions())
+		if !errors.Is(err, want) {
+			t.Errorf("status %d: err class lost (%.80v), want %v", status, err, want)
+		}
+		if len(err.Error()) > maxErrorBodyLen+200 {
+			t.Errorf("status %d: error not bounded (%d bytes)", status, len(err.Error()))
+		}
+		srv.Close()
+	}
+}
+
 func TestNew_RefusesModelAlias(t *testing.T) {
 	for _, m := range []string{"jev-latest", "jev-preview", "jev-1.14", "claude-haiku-5-5"} {
 		if _, err := New(Config{APIKey: "k", Model: m}); err == nil {
@@ -487,5 +521,104 @@ func TestModel(t *testing.T) {
 	}
 	if c.Model() != DefaultModel {
 		t.Errorf("Model = %q, want %q", c.Model(), DefaultModel)
+	}
+}
+
+func TestOptions(t *testing.T) {
+	cases := []struct {
+		name     string
+		criteria any
+		want     int
+	}{
+		{"string map", map[string]string{"a": "x", "b": "y"}, 2},
+		{"any map", map[string]any{"a": "x"}, 1},
+		{"unreadable", []string{"a"}, -1},
+		{"none", nil, -1},
+	}
+	for _, tc := range cases {
+		got := options(tc.criteria)
+		if (got == nil && tc.want != -1) || (got != nil && len(got) != tc.want) {
+			t.Errorf("%s: options = %v, want %d", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestAsk_RejectedResponseStillCountsUsage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"model":"jev-1.13.0","answers":{},"usage":{"input_tokens":5,"output_tokens":2}}`)
+	}))
+	defer srv.Close()
+	c := newTestClient(t, srv, Config{})
+	if _, err := c.Ask(context.Background(), "s", choiceQuestions()); !errors.Is(err, ErrMalformed) {
+		t.Fatalf("err = %v, want ErrMalformed", err)
+	}
+	if u := c.Usage(); u.InputTokens != 5 || u.OutputTokens != 2 || u.Requests != 1 {
+		t.Errorf("Usage = %+v, want the rejected response's usage and 1 request", u)
+	}
+}
+
+// failingBody yields some bytes, then fails, as a connection reset does.
+type failingBody struct{ sent bool }
+
+func (b *failingBody) Read(p []byte) (int, error) {
+	if !b.sent {
+		b.sent = true
+		return copy(p, `{"error":{"type":"max_tok`), nil
+	}
+	return 0, errors.New("connection reset")
+}
+
+func (b *failingBody) Close() error { return nil }
+
+func TestAsk_StatusKeptWhenBodyReadFails(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		want   error
+	}{
+		{http.StatusUnauthorized, ruleeval.ErrUnavailable},
+		{http.StatusForbidden, ruleeval.ErrUnavailable},
+		{http.StatusRequestEntityTooLarge, ErrDoesNotFit},
+	} {
+		t.Run(http.StatusText(tc.status), func(t *testing.T) {
+			srv := httptest.NewServer(http.NotFoundHandler())
+			defer srv.Close()
+			c := newTestClient(t, srv, Config{})
+			var calls atomic.Int32
+			c.http.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				calls.Add(1)
+				return &http.Response{StatusCode: tc.status, Status: http.StatusText(tc.status), Header: http.Header{}, Body: &failingBody{}, Request: r}, nil
+			})
+			_, err := c.Ask(context.Background(), "s", choiceQuestions())
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("err = %v, want %v", err, tc.want)
+			}
+			if calls.Load() != 1 {
+				t.Errorf("%d calls, want 1: the status is final", calls.Load())
+			}
+		})
+	}
+}
+
+func TestAsk_RetriesWhenSuccessBodyReadFails(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, okBody)
+	}))
+	defer srv.Close()
+	c := newTestClient(t, srv, Config{})
+	var calls atomic.Int32
+	c.http.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if calls.Add(1) == 1 {
+			return &http.Response{StatusCode: http.StatusOK, Status: "200 OK", Header: http.Header{}, Body: &failingBody{}, Request: r}, nil
+		}
+		return http.DefaultTransport.RoundTrip(r)
+	})
+	if _, err := c.Ask(context.Background(), "s", choiceQuestions()); err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != 2 {
+		t.Errorf("%d calls, want 2", calls.Load())
+	}
+	if u := c.Usage(); u.Requests != 1 {
+		t.Errorf("Usage = %+v, want 1 request", u)
 	}
 }
