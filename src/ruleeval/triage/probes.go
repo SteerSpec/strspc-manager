@@ -88,14 +88,44 @@ func newSubject(req ruleeval.BatchRequest) subject {
 		return s
 	}
 	s.grouped = true
-	for _, p := range paths {
-		d := path.Dir(p) + "/"
-		s.options[d] = "A file under " + d + "."
-	}
-	if len(s.options) >= maxOptions {
-		s.options = nil // too many directories as well: no file probe
-	}
+	s.options = dirOptions(paths)
 	return s
+}
+
+// dirOptions groups paths by directory, cutting the directories to fewer
+// levels until the groups, with "none", fit in one question. It returns nil
+// when even the top-level directories do not fit, which leaves the file
+// probe out.
+func dirOptions(paths []string) map[string]string {
+	depth := 0
+	for _, p := range paths {
+		depth = max(depth, len(dirParts(p)))
+	}
+	for ; depth >= 1; depth-- {
+		opts := map[string]string{}
+		for _, p := range paths {
+			parts := dirParts(p)
+			d := "./"
+			if len(parts) > 0 {
+				d = strings.Join(parts[:min(depth, len(parts))], "/") + "/"
+			}
+			opts[d] = "A file under " + d + "."
+		}
+		if len(opts) < maxOptions {
+			return opts
+		}
+	}
+	return nil
+}
+
+// dirParts returns the directories of p, outermost first; none for a file
+// at the root.
+func dirParts(p string) []string {
+	d := path.Dir(p)
+	if d == "." || d == "/" {
+		return nil
+	}
+	return strings.Split(strings.TrimPrefix(d, "/"), "/")
 }
 
 var hunkStart = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)`)

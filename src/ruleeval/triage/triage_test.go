@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"sync"
 	"testing"
@@ -430,7 +431,7 @@ func TestNew_Validates(t *testing.T) {
 	if _, err := New(&fakeFast{}, nil, Config{}); err == nil {
 		t.Error("New accepted no full provider")
 	}
-	for _, th := range []float64{-0.1, 1, 1.5} {
+	for _, th := range []float64{-0.1, 1, 1.5, math.NaN()} {
 		if _, err := New(&fakeFast{}, &fakeFull{}, Config{Threshold: th}); err == nil {
 			t.Errorf("New accepted threshold %v", th)
 		}
@@ -438,5 +439,39 @@ func TestNew_Validates(t *testing.T) {
 	p := newTriage(t, &fakeFast{}, &fakeFull{}, Config{})
 	if p.cfg.Threshold != DefaultThreshold {
 		t.Errorf("Threshold = %v, want %v", p.cfg.Threshold, DefaultThreshold)
+	}
+}
+
+func TestEvaluateBatch_ClearsOnlyJevsChoice(t *testing.T) {
+	ans := func(top string, c, v, na float64) jev.Answer {
+		return jev.Answer{Type: jev.TypeChoice, Choice: top, Confidence: 0.5,
+			Probabilities: map[string]float64{"compliant": c, "violated": v, "not_applicable": na}}
+	}
+	fast := &fakeFast{extra: map[string]jev.Answer{
+		"E-001": ans("violated", 0.60, 0.01, 0.39),       // chose violated: to Claude
+		"E-002": ans("not_applicable", 0.60, 0.01, 0.39), // cleared as Jev chose
+	}}
+	full := &fakeFull{}
+	p := newTriage(t, fast, full, Config{})
+	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{
+		EntityID: "E", Diff: "+x", Inputs: []ruleeval.RuleInput{input("E-001"), input("E-002")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(full.sentIDs(), ","); got != "E-001" {
+		t.Errorf("sent to Claude: %s, want E-001", got)
+	}
+	if v := resp.Verdicts["E-002"]; v == nil || v.Verdict != ruleeval.NotApplicable {
+		t.Errorf("E-002: %+v, want not_applicable", v)
+	}
+}
+
+func TestEvaluate_ReportsBatchErrors(t *testing.T) {
+	fast := &fakeFast{probs: map[string][3]float64{"E-001": {0.1, 0.8, 0.1}}, err: errors.New("jev: 500"), failFrom: 2}
+	p := newTriage(t, fast, &fakeFull{}, Config{})
+	in := input("E-001")
+	if _, err := p.Evaluate(context.Background(), ruleeval.EvalRequest{Rule: in.Rule, EntityID: "E", Diff: "+x"}); err == nil || !strings.Contains(err.Error(), "probe") {
+		t.Errorf("err = %v, want the probe failure", err)
 	}
 }

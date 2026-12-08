@@ -192,3 +192,20 @@ func TestProbes_Audit(t *testing.T) {
 		t.Errorf("explanation = %s", resp.Verdicts["E-001"].Explanation)
 	}
 }
+
+func TestProbes_ManyDirectoriesGroupedHigher(t *testing.T) {
+	var b strings.Builder
+	for i := range 300 {
+		f := fmt.Sprintf("t%d/s%d/f.go", i%10, i)
+		fmt.Fprintf(&b, "diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1 +1 @@\n+x\n", f, f, f, f)
+	}
+	fast := violatedFast(map[string]jev.Answer{"E-001:file": choice("t3/", 0.9)})
+	p := newTriage(t, fast, &fakeFull{}, Config{})
+	if _, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{Diff: b.String(), Inputs: []ruleeval.RuleInput{input("E-001")}}); err != nil {
+		t.Fatal(err)
+	}
+	opts, _ := fast.asked[1]["E-001:file"].Criteria.(map[string]string)
+	if len(opts) != 11 || opts["t3/"] == "" {
+		t.Errorf("%d options, want 10 top directories and none: %v", len(opts), opts)
+	}
+}

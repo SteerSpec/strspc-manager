@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
@@ -91,7 +92,7 @@ func New(fast Fast, full Full, cfg Config) (*Provider, error) {
 	if cfg.Threshold == 0 {
 		cfg.Threshold = DefaultThreshold
 	}
-	if cfg.Threshold < 0 || cfg.Threshold >= 1 {
+	if math.IsNaN(cfg.Threshold) || cfg.Threshold < 0 || cfg.Threshold >= 1 {
 		return nil, fmt.Errorf("triage: threshold %v is not in [0, 1)", cfg.Threshold)
 	}
 	return &Provider{fast: fast, full: full, cfg: cfg}, nil
@@ -167,11 +168,13 @@ func (p *Provider) Evaluate(ctx context.Context, req ruleeval.EvalRequest) (*rul
 	if err != nil {
 		return nil, err
 	}
+	// An error fails the rule even beside a verdict, as the claude
+	// provider's Evaluate does: the verdict is incomplete.
+	if len(resp.Errors) > 0 {
+		return nil, fmt.Errorf("triage: evaluation incomplete: %w", errors.Join(resp.Errors...))
+	}
 	if v, ok := resp.Verdicts[req.Rule.ID]; ok {
 		return v, nil
-	}
-	if len(resp.Errors) > 0 {
-		return nil, errors.Join(resp.Errors...)
 	}
 	return nil, fmt.Errorf("triage: no verdict for rule %s", req.Rule.ID)
 }
@@ -248,18 +251,18 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 }
 
 // clear returns the verdict of a rule Jev clears, or nil when the rule
-// goes to the full evaluator: its probability of violation is not under
-// the threshold, or the verdict it would get must be detailed, which Jev
-// cannot do.
+// goes to the full evaluator: Jev did not choose compliant or not
+// applicable, its probability of violation is not under the threshold, or
+// the verdict it would get must be detailed, which Jev cannot do.
 func (p *Provider) clear(a jev.Answer, detail ruleeval.Detail, model string) *ruleeval.EvalResponse {
+	if a.Choice != optCompliant && a.Choice != optNotApplicable {
+		return nil
+	}
 	pv := a.Probabilities[optViolated]
 	if pv >= p.cfg.Threshold {
 		return nil
 	}
-	v := ruleeval.Compliant
-	if a.Probabilities[optNotApplicable] > a.Probabilities[optCompliant] {
-		v = ruleeval.NotApplicable
-	}
+	v := ruleeval.Verdict(a.Choice)
 	if detail.Covers(v) {
 		return nil
 	}
