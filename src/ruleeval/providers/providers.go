@@ -116,7 +116,7 @@ func newProvider(name string, o Options) (ruleeval.Provider, error) {
 	}
 }
 
-// withTriage wraps full with the triage evaluator t names.
+// withTriage puts the triage evaluator that t names in front of full.
 func withTriage(full ruleeval.Provider, t TriageOptions, hc *http.Client) (ruleeval.Provider, error) {
 	f, ok := full.(triage.Full)
 	if !ok {

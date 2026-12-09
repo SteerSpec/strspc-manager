@@ -27,7 +27,7 @@ evaluator:
   # model: claude-haiku-5-5    # uncomment to pin a model; unset follows the provider default
   # effort: medium             # low | medium | high
   # Triage (docs/SPEC.md §8.3): Jev clears rules cheaply and Claude judges the
-  # rest. Needs JEV_API_KEY, and a strspc that reads the key.
+  # rest. Needs JEV_API_KEY (else TYPESAFE_API_KEY), and a strspc that reads the key.
   # triage:
   #   provider: jev
   #   threshold: 0.05          # P(violated) under which a rule is cleared

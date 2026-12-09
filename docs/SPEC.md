@@ -933,7 +933,7 @@ evaluator:
   model: claude-haiku-5-5   # provider default when omitted
   effort: medium            # low | medium | high | xhigh | max
   triage:                   # optional: clear rules cheaply before the provider
-    provider: jev           # requires JEV_API_KEY
+    provider: jev           # requires JEV_API_KEY, else TYPESAFE_API_KEY
     threshold: 0.05         # P(violated) under which a rule is cleared
 
 cache:
