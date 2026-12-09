@@ -85,3 +85,83 @@ func TestNew_ClaudeRequiresHTTPS(t *testing.T) {
 		t.Errorf("loopback http endpoint rejected: %v", err)
 	}
 }
+
+// fakeJevKey stands in for a Jev key; no request is sent.
+const fakeJevKey = "j"
+
+func float(f float64) *float64 { return &f }
+
+func TestNew_Triage(t *testing.T) {
+	jev := func(o providers.TriageOptions) providers.Options {
+		if o.Provider == "" {
+			o.Provider = "jev"
+		}
+		if o.APIKey == "" {
+			o.APIKey = fakeJevKey
+		}
+		return providers.Options{APIKey: "k", Model: "claude-haiku-5-5", Triage: &o}
+	}
+	p, err := providers.New("claude", jev(providers.TriageOptions{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, ok := p.(ruleeval.Describer)
+	if !ok || d.Model() != "jev-1.14.0+claude-haiku-5-5" || !strings.Contains(d.PromptVersion(), ",t=0.05/") {
+		t.Errorf("triage provider = %T, want Jev at the default threshold before Claude", p)
+	}
+	if _, ok := p.(ruleeval.BatchProvider); !ok {
+		t.Error("triage provider should support batching")
+	}
+
+	p, err = providers.New("claude", jev(providers.TriageOptions{Model: "jev-1.14.0", Threshold: float(0.2)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := p.(ruleeval.Describer).PromptVersion(); !strings.Contains(v, ",t=0.2/") {
+		t.Errorf("PromptVersion = %q, want t=0.2", v)
+	}
+	p, err = providers.New("claude", jev(providers.TriageOptions{Threshold: float(0)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := p.(ruleeval.Describer).PromptVersion(); !strings.Contains(v, ",t=0/") {
+		t.Errorf("PromptVersion = %q, want an explicit zero kept", v)
+	}
+}
+
+func TestNew_TriageRefused(t *testing.T) {
+	for name, tc := range map[string]struct {
+		provider string
+		o        providers.TriageOptions
+		want     error
+	}{
+		"threshold 1":      {"claude", providers.TriageOptions{Provider: "jev", APIKey: "j", Threshold: float(1)}, nil},
+		"model alias":      {"claude", providers.TriageOptions{Provider: "jev", APIKey: "j", Model: "jev-latest"}, nil},
+		"no provider":      {"claude", providers.TriageOptions{APIKey: "j"}, providers.ErrUnknownProvider},
+		"unknown":          {"claude", providers.TriageOptions{Provider: "haiku", APIKey: "j"}, providers.ErrUnknownProvider},
+		"static evaluator": {"static", providers.TriageOptions{Provider: "jev", APIKey: "j"}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			o := tc.o
+			p, err := providers.New(tc.provider, providers.Options{APIKey: "k", Triage: &o})
+			if err == nil || p != nil {
+				t.Fatalf("New = %v, %v; want an error", p, err)
+			}
+			if errors.Is(err, providers.ErrStatic) {
+				t.Errorf("err = %v: triage must not be dropped silently", err)
+			}
+			if tc.want != nil && !errors.Is(err, tc.want) {
+				t.Errorf("err = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestNew_TriageWithoutKey(t *testing.T) {
+	t.Setenv("JEV_API_KEY", "")
+	t.Setenv("TYPESAFE_API_KEY", "")
+	_, err := providers.New("claude", providers.Options{APIKey: "k", Triage: &providers.TriageOptions{Provider: "jev"}})
+	if !errors.Is(err, ruleeval.ErrUnavailable) || !strings.Contains(err.Error(), "JEV_API_KEY") {
+		t.Errorf("err = %v; want ErrUnavailable naming JEV_API_KEY", err)
+	}
+}
