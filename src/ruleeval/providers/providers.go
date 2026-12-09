@@ -79,9 +79,14 @@ type TriageOptions struct {
 //	"jev"         → jev.New
 //	anything else → ErrUnknownProvider
 //
-// Triage with a static-only name is an error, not ErrStatic, so that the
-// configuration is not run without it unnoticed.
+// The triage name is checked before either provider is built, so an unknown
+// one is reported ahead of a missing key. Triage with a static-only name is
+// an error, not ErrStatic, so that the configuration is not run without it
+// unnoticed.
 func New(name string, o Options) (ruleeval.Provider, error) {
+	if o.Triage != nil && triageName(o.Triage.Provider) != "jev" {
+		return nil, fmt.Errorf("%w: triage %q", ErrUnknownProvider, o.Triage.Provider)
+	}
 	p, err := newProvider(name, o)
 	if err != nil {
 		if o.Triage != nil && errors.Is(err, ErrStatic) {
@@ -122,18 +127,16 @@ func withTriage(full ruleeval.Provider, t TriageOptions, hc *http.Client) (rulee
 	if !ok {
 		return nil, fmt.Errorf("providers: %T cannot be triaged: it lacks batching or a model description", full)
 	}
-	switch strings.ToLower(strings.TrimSpace(t.Provider)) {
-	case "jev":
-		fast, err := jev.New(jev.Config{APIKey: t.APIKey, Model: t.Model, HTTPClient: hc})
-		if err != nil {
-			return nil, err
-		}
-		p, err := triage.New(fast, f, triage.Config{Threshold: t.Threshold})
-		if err != nil {
-			return nil, err // not a typed nil in the interface
-		}
-		return p, nil
-	default:
-		return nil, fmt.Errorf("%w: triage %q", ErrUnknownProvider, t.Provider)
+	// New has checked the name: "jev" is the only triage evaluator.
+	fast, err := jev.New(jev.Config{APIKey: t.APIKey, Model: t.Model, HTTPClient: hc})
+	if err != nil {
+		return nil, err
 	}
+	p, err := triage.New(fast, f, triage.Config{Threshold: t.Threshold})
+	if err != nil {
+		return nil, err // not a typed nil in the interface
+	}
+	return p, nil
 }
+
+func triageName(s string) string { return strings.ToLower(strings.TrimSpace(s)) }

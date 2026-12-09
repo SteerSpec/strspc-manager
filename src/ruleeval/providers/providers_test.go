@@ -157,6 +157,18 @@ func TestNew_TriageRefused(t *testing.T) {
 	}
 }
 
+// An unknown triage name is a configuration error, reported before any
+// provider looks for its key.
+func TestNew_UnknownTriageBeforeKeys(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	for _, name := range []string{"claude", "static"} {
+		_, err := providers.New(name, providers.Options{Triage: &providers.TriageOptions{Provider: "bogus"}})
+		if !errors.Is(err, providers.ErrUnknownProvider) {
+			t.Errorf("New(%q) err = %v, want ErrUnknownProvider", name, err)
+		}
+	}
+}
+
 func TestNew_TriageWithoutKey(t *testing.T) {
 	t.Setenv("JEV_API_KEY", "")
 	t.Setenv("TYPESAFE_API_KEY", "")
