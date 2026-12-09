@@ -23,7 +23,7 @@ import (
 )
 
 // DefaultThreshold is the probability of violation under which a rule is
-// cleared, when Config.Threshold is zero. It is conservative until a
+// cleared, when Config.Threshold is nil. It is conservative until a
 // benchmark measures Jev's false clears.
 const DefaultThreshold = 0.05
 
@@ -60,16 +60,17 @@ type Full interface {
 // Config configures the Provider.
 type Config struct {
 	// Threshold is the probability of violation under which a rule is
-	// cleared, in [0, 1); DefaultThreshold when zero.
-	Threshold float64
+	// cleared, in [0, 1); DefaultThreshold when nil. Zero clears nothing,
+	// which leaves Jev only the probes.
+	Threshold *float64
 }
 
 // Provider is a ruleeval.Provider that triages rules with Fast and sends
 // the rest to Full. It is safe for concurrent use when both are.
 type Provider struct {
-	fast Fast
-	full Full
-	cfg  Config
+	fast      Fast
+	full      Full
+	threshold float64
 }
 
 // Compile-time capability checks: the Evaluator finds them by type
@@ -89,13 +90,14 @@ func New(fast Fast, full Full, cfg Config) (*Provider, error) {
 	if fast == nil || full == nil {
 		return nil, errors.New("triage: both a fast and a full evaluator are needed")
 	}
-	if cfg.Threshold == 0 {
-		cfg.Threshold = DefaultThreshold
+	t := DefaultThreshold
+	if cfg.Threshold != nil {
+		t = *cfg.Threshold
 	}
-	if math.IsNaN(cfg.Threshold) || cfg.Threshold < 0 || cfg.Threshold >= 1 {
-		return nil, fmt.Errorf("triage: threshold %v is not in [0, 1)", cfg.Threshold)
+	if math.IsNaN(t) || t < 0 || t >= 1 {
+		return nil, fmt.Errorf("triage: threshold %v is not in [0, 1)", t)
 	}
-	return &Provider{fast: fast, full: full, cfg: cfg}, nil
+	return &Provider{fast: fast, full: full, threshold: t}, nil
 }
 
 // Model names both models, Jev's first, as cache keys need: either one
@@ -118,7 +120,7 @@ func (p *Provider) AuditPromptVersion() string {
 }
 
 func (p *Provider) version(full string) string {
-	return "triage/jev=" + questionVersion + "+" + probeVersion + ",t=" + strconv.FormatFloat(p.cfg.Threshold, 'g', -1, 64) + "/" + full
+	return "triage/jev=" + questionVersion + "+" + probeVersion + ",t=" + strconv.FormatFloat(p.threshold, 'g', -1, 64) + "/" + full
 }
 
 // Usage sums both evaluators' usage.
@@ -259,7 +261,7 @@ func (p *Provider) clear(a jev.Answer, detail ruleeval.Detail, model string) *ru
 		return nil
 	}
 	pv := a.Probabilities[optViolated]
-	if pv >= p.cfg.Threshold {
+	if pv >= p.threshold {
 		return nil
 	}
 	v := ruleeval.Verdict(a.Choice)
@@ -270,7 +272,7 @@ func (p *Provider) clear(a jev.Answer, detail ruleeval.Detail, model string) *ru
 		Verdict:    v,
 		Confidence: 1 - pv,
 		Explanation: fmt.Sprintf("Cleared by Jev triage (%s): P(violated)=%.3f, under the threshold %g; P(%s)=%.3f.",
-			model, pv, p.cfg.Threshold, v, a.Probabilities[string(v)]),
+			model, pv, p.threshold, v, a.Probabilities[string(v)]),
 	}
 }
 

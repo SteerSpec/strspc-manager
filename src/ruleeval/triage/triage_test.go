@@ -147,7 +147,7 @@ func TestEvaluateBatch_ClearsByThreshold(t *testing.T) {
 		"E-004": {0.10, 0.85, 0.05}, // violated: to Claude
 	}}
 	full := &fakeFull{}
-	p := newTriage(t, fast, full, Config{Threshold: 0.10})
+	p := newTriage(t, fast, full, Config{Threshold: ptr(0.10)})
 
 	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{
 		EntityID: "E", Diff: "+x",
@@ -407,7 +407,7 @@ func TestCacheIdentity(t *testing.T) {
 	if m := base.Model(); m != "jev-1.14.0+claude-haiku-5-5" {
 		t.Errorf("Model = %q", m)
 	}
-	other := newTriage(t, &fakeFast{}, &fakeFull{audit: "a3"}, Config{Threshold: 0.2})
+	other := newTriage(t, &fakeFast{}, &fakeFull{audit: "a3"}, Config{Threshold: ptr(0.2)})
 	if base.PromptVersion() == other.PromptVersion() {
 		t.Error("PromptVersion ignores the threshold")
 	}
@@ -432,13 +432,13 @@ func TestNew_Validates(t *testing.T) {
 		t.Error("New accepted no full provider")
 	}
 	for _, th := range []float64{-0.1, 1, 1.5, math.NaN()} {
-		if _, err := New(&fakeFast{}, &fakeFull{}, Config{Threshold: th}); err == nil {
+		if _, err := New(&fakeFast{}, &fakeFull{}, Config{Threshold: &th}); err == nil {
 			t.Errorf("New accepted threshold %v", th)
 		}
 	}
 	p := newTriage(t, &fakeFast{}, &fakeFull{}, Config{})
-	if p.cfg.Threshold != DefaultThreshold {
-		t.Errorf("Threshold = %v, want %v", p.cfg.Threshold, DefaultThreshold)
+	if p.threshold != DefaultThreshold {
+		t.Errorf("Threshold = %v, want %v", p.threshold, DefaultThreshold)
 	}
 }
 
@@ -473,5 +473,22 @@ func TestEvaluate_ReportsBatchErrors(t *testing.T) {
 	in := input("E-001")
 	if _, err := p.Evaluate(context.Background(), ruleeval.EvalRequest{Rule: in.Rule, EntityID: "E", Diff: "+x"}); err == nil || !strings.Contains(err.Error(), "probe") {
 		t.Errorf("err = %v, want the probe failure", err)
+	}
+}
+
+func ptr(f float64) *float64 { return &f }
+
+func TestEvaluateBatch_ZeroThresholdClearsNothing(t *testing.T) {
+	fast := &fakeFast{probs: map[string][3]float64{"E-001": {0.99, 0.0, 0.01}}}
+	full := &fakeFull{}
+	p := newTriage(t, fast, full, Config{Threshold: ptr(0)})
+	if _, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{EntityID: "E", Diff: "+x", Inputs: []ruleeval.RuleInput{input("E-001")}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(full.sentIDs(), ","); got != "E-001" {
+		t.Errorf("sent to Claude: %q, want E-001: a zero threshold clears nothing", got)
+	}
+	if v := p.PromptVersion(); !strings.Contains(v, ",t=0/") {
+		t.Errorf("PromptVersion = %q, want t=0", v)
 	}
 }
