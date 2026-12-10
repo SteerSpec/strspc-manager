@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.70.0](https://github.com/SteerSpec/strspc-manager/compare/v1.69.0...v1.70.0) (2026-12-10)
+
+
+### Features
+
+* **ruleeval:** add a client for TypeSafe's Jev model ([#500](https://github.com/SteerSpec/strspc-manager/issues/500)) ([a09aa39](https://github.com/SteerSpec/strspc-manager/commit/a09aa39f9dbf2d84f8e5e8344cbf9c096e5f37cd))
+* **ruleeval:** put Jev triage in front of the provider from evaluator.triage ([#503](https://github.com/SteerSpec/strspc-manager/issues/503)) ([38b157d](https://github.com/SteerSpec/strspc-manager/commit/38b157de34a407b09f6b489e3f4e415195f5c9ef))
+* **ruleeval:** triage rules with Jev before Claude and probe its violations ([#501](https://github.com/SteerSpec/strspc-manager/issues/501)) ([a56a99a](https://github.com/SteerSpec/strspc-manager/commit/a56a99af821a498d8379facac4e60128ad2476a1))
+
 ## [1.69.0](https://github.com/SteerSpec/strspc-manager/compare/v1.68.0...v1.69.0) (2026-12-06)
 
 
