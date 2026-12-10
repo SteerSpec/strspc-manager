@@ -5,9 +5,11 @@ name: Jev benchmark
 # It calls Jev only, never Claude; a run costs about $0.15. The report lands in
 # the job summary and, with the raw answers, in the jev-bench artifact.
 #
-# Run it from the Actions tab or with `gh workflow run jev-bench.yml` on
-# develop. It has no pull_request trigger: that would run a PR's own code with
-# the key in its environment.
+# Run it from the Actions tab or with `gh workflow run jev-bench.yml`. It runs
+# on develop only, the reviewed code, and has no pull_request trigger: either
+# would run unreviewed code with the key in its environment. A dispatch takes
+# the workflow from the ref it names, so the guard stops mistakes, not someone
+# with write access, who can already run org secrets from their own branch.
 
 on:
   workflow_dispatch:
@@ -34,6 +36,7 @@ concurrency:
 
 jobs:
   bench:
+    if: github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
