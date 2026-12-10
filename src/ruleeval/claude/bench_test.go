@@ -590,7 +590,8 @@ func ruleInputs(ctx context.Context, t *testing.T, root string) ([]ruleeval.Rule
 type commit struct{ sha, title, diff string }
 
 // recentCommits returns the diffs of the latest n commits of HEAD's first
-// parent history that change more than .beads/.
+// parent history that change more than .beads/, a merge's against its first
+// parent.
 func recentCommits(t *testing.T, root string, n int) []commit {
 	t.Helper()
 	out, err := exec.Command("git", "-C", root, "log", "--first-parent", "--format=%H %h %s", "-n", strconv.Itoa(n), "HEAD", "--", ".", ":(exclude).beads").Output()
@@ -601,7 +602,7 @@ func recentCommits(t *testing.T, root string, n int) []commit {
 	sc := bufio.NewScanner(strings.NewReader(string(out)))
 	for sc.Scan() {
 		sha, title, _ := strings.Cut(sc.Text(), " ")
-		diff, err := exec.Command("git", "-C", root, "show", "--format=", "--no-color", sha, "--", ".", ":(exclude).beads").Output()
+		diff, err := exec.Command("git", "-C", root, "show", "--format=", "--no-color", "--diff-merges=first-parent", sha, "--", ".", ":(exclude).beads").Output()
 		if err != nil {
 			t.Fatalf("git show %s: %v", sha, err)
 		}
