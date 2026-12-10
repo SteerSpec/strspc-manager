@@ -11,6 +11,8 @@ import (
 
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/claude"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/jev"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/triage"
 )
 
 // Sentinel errors returned by New; test with errors.Is.
@@ -42,8 +44,26 @@ type Options struct {
 	// ruleeval.RuleGrouper.
 	MaxRulesPerRequest int
 
+	// Triage, from evaluator.triage, puts a cheap evaluator in front of the
+	// provider; nil for none.
+	Triage *TriageOptions
+
 	// HTTPClient overrides the transport (tests).
 	HTTPClient *http.Client
+}
+
+// TriageOptions carries evaluator.triage from .strspc/config.yaml.
+type TriageOptions struct {
+	// Provider names the triage evaluator. Only "jev" is known.
+	Provider string
+	// Model takes the triage provider's default when empty.
+	Model string
+	// Threshold is the probability of violation under which a rule is
+	// cleared, in [0, 1); triage.DefaultThreshold when nil. Core's schema
+	// allows 1, which is refused: it would clear almost every rule.
+	Threshold *float64
+	// APIKey defaults to the triage provider's environment variables.
+	APIKey string
 }
 
 // New returns a Provider for name. Names are matched case-insensitively.
@@ -52,7 +72,35 @@ type Options struct {
 //	"claude"                            → claude.New
 //	"openai", "ollama"                  → ErrProviderNotImplemented
 //	anything else                       → ErrUnknownProvider
+//
+// With o.Triage set, the provider is wrapped by triage.New with the triage
+// evaluator in front:
+//
+//	"jev"         → jev.New
+//	anything else → ErrUnknownProvider
+//
+// The triage name is checked before either provider is built, so an unknown
+// one is reported ahead of a missing key. Triage with a static-only name is
+// an error, not ErrStatic, so that the configuration is not run without it
+// unnoticed.
 func New(name string, o Options) (ruleeval.Provider, error) {
+	if o.Triage != nil && triageName(o.Triage.Provider) != "jev" {
+		return nil, fmt.Errorf("%w: triage %q", ErrUnknownProvider, o.Triage.Provider)
+	}
+	p, err := newProvider(name, o)
+	if err != nil {
+		if o.Triage != nil && errors.Is(err, ErrStatic) {
+			return nil, fmt.Errorf("providers: evaluator.triage needs an AI provider, not %q", name)
+		}
+		return nil, err
+	}
+	if o.Triage == nil {
+		return p, nil
+	}
+	return withTriage(p, *o.Triage, o.HTTPClient)
+}
+
+func newProvider(name string, o Options) (ruleeval.Provider, error) {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "", "null", "static", "static-only":
 		return nil, ErrStatic
@@ -72,3 +120,23 @@ func New(name string, o Options) (ruleeval.Provider, error) {
 		return nil, fmt.Errorf("%w: %q", ErrUnknownProvider, name)
 	}
 }
+
+// withTriage puts the triage evaluator that t names in front of full.
+func withTriage(full ruleeval.Provider, t TriageOptions, hc *http.Client) (ruleeval.Provider, error) {
+	f, ok := full.(triage.Full)
+	if !ok {
+		return nil, fmt.Errorf("providers: %T cannot be triaged: it lacks batching or a model description", full)
+	}
+	// New has checked the name: "jev" is the only triage evaluator.
+	fast, err := jev.New(jev.Config{APIKey: t.APIKey, Model: t.Model, HTTPClient: hc})
+	if err != nil {
+		return nil, err
+	}
+	p, err := triage.New(fast, f, triage.Config{Threshold: t.Threshold})
+	if err != nil {
+		return nil, err // not a typed nil in the interface
+	}
+	return p, nil
+}
+
+func triageName(s string) string { return strings.ToLower(strings.TrimSpace(s)) }

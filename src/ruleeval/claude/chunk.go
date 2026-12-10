@@ -312,3 +312,28 @@ func cloneResponse(v *ruleeval.EvalResponse) *ruleeval.EvalResponse {
 	c.Evidence = append([]ruleeval.Location(nil), v.Evidence...)
 	return &c
 }
+
+// DiffFile is one file of a unified diff: its path, as diagnostics cite it,
+// and its hunks, each starting with its "@@" line.
+type DiffFile struct {
+	// Path is the file's path, the new one for a rename.
+	Path string
+	// Hunks lists the file's hunks in order.
+	Hunks []string
+}
+
+// SplitDiff splits a git diff into its files and their hunks, as the
+// provider chunks it: a file starts at its "diff --git" header, so a diff
+// without those headers is one file. A preamble before the first file
+// header is dropped.
+func SplitDiff(diff string) []DiffFile {
+	var out []DiffFile
+	for _, f := range splitFiles(diff) {
+		if !strings.HasPrefix(f, "diff --git ") && !strings.Contains(f, "\n+++ ") && !strings.HasPrefix(f, "--- ") {
+			continue
+		}
+		_, hunks := splitHunks(f)
+		out = append(out, DiffFile{Path: filePath(f), Hunks: hunks})
+	}
+	return out
+}

@@ -227,7 +227,7 @@ The Realm Manifest is `realm.json` (RLMMNFST-001). It declares the Realm's ident
 | `realm.edition` | string | The edition of the standard a Standard Realm transcribes (STDRLM-002). Core 1.21.0 or later. |
 | `realm.profiles` | array of strings | Profile names a Standard Realm's rules may declare, in order (STDRLM-004). Core 1.21.0 or later. |
 | `realm.contributors` | array | Contributors of the Realm (CTRB-004), each `{ id, email, github_id }`: `id` is the contributor identifier `<idp>:<subject>` (CTRB-001); `email` (CTRB-007) and the numeric `github_id` of a `github` contributor (CTRB-008) are optional. A sub-realm uses its parent's list (CTRB-006). Omitted when empty. Core 1.16.0 or later. |
-| `dependencies` | array | Array of `{ realm_id, version, source }` objects referencing other Realms (RLMMNFST-003). `source` is a path relative to the manifest's directory (`../core/`) or a remote reference (`github://SteerSpec/strspc-rules@v1.30.0/rules/core`, see §6.4). |
+| `dependencies` | array | Array of `{ realm_id, version, source }` objects referencing other Realms (RLMMNFST-003). `source` is a path relative to the manifest's directory (`../core/`) or a remote reference (`github://SteerSpec/strspc-rules@v1.31.0/rules/core`, see §6.4). |
 | `sub_realms` | array of strings or null | Subdirectory names of child Realms (RLMMNFST-005). Null or absent if none. |
 | `rule_identifier_format` | object or null | Override RLIFRMT defaults (RLMMNFST-004): optional `brackets`, `euid_position`, `id_splitter`, `revision_splitter` and `state_splitter` (§4); an absent field keeps its default. `null` keeps all defaults, or for a sub-realm the parent's format. |
 | `notes` | array | Realm Notes (RLMMNFST-012, NTE-029), each `{ id, type, ref, content, added_by, added_at, revision }`: `id` is `REALM/NNN` (NTE-030), `type` is `exclusion`, `rationale`, `clarification` or `reference` (NTE-031), and `ref`, the `<id>:<clause>` an exclusion excludes, appears only on an exclusion or on the `reference` it becomes when withdrawn (NTE-034, NTE-035). Omitted when empty. Core 1.21.0 or later. |
@@ -310,6 +310,17 @@ The optional `evaluator` object (SPCFG-006) declares:
 | `endpoint` | string or null | Custom endpoint URL, or `null` for provider default. Optional. |
 | `model` | string | Model identifier passed to the provider (default `claude-haiku-5-5` for `claude`). Optional. |
 | `effort` | string | Reasoning effort hint: `low`, `medium` (default), `high`, `xhigh` or `max`. Optional. |
+| `triage` | object | A cheap evaluator in front of the provider (SPCFGTRIAGE, Draft); §8.3. Optional; left out, every rule goes to the provider. |
+
+The `triage` object declares:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `provider` | string | The triage evaluator. Required. Only `jev` (TypeSafe's Jev, key in `JEV_API_KEY`, else `TYPESAFE_API_KEY`) is known. |
+| `model` | string | A versioned model (default `jev-1.14.0`); an alias such as `jev-latest` is refused, so verdicts cannot change under the same cache key. Optional. |
+| `threshold` | number | The probability of violation under which triage clears a rule, in [0, 1) (default 0.05). Core's schema allows 1; strspc-manager refuses it, as it would clear almost every rule. `0` clears nothing and leaves triage the hints only. Optional. |
+
+Triage with a static-only `provider` is refused: there is no evaluator to put it in front of.
 
 #### Cache
 
@@ -921,6 +932,9 @@ evaluator:
   endpoint: null            # defaults per provider
   model: claude-haiku-5-5   # provider default when omitted
   effort: medium            # low | medium | high | xhigh | max
+  triage:                   # optional: clear rules cheaply before the provider
+    provider: jev           # requires JEV_API_KEY, else TYPESAFE_API_KEY
+    threshold: 0.05         # P(violated) under which a rule is cleared
 
 cache:
   ttl: 24h
@@ -950,6 +964,15 @@ The `fail_on` list references rule lifecycle state codes, not severity levels (s
 8. Check each evaluated Draft override against the inherited rule it overrides (RUL-023), when the provider implements `ruleeval.ConflictChecker`. The two rules conflict when code that follows the Draft would violate the inherited rule. Each conflict is a warning (`RE007`) that never blocks, whatever `fail_on` says; a failed check is `RE002`. The answer depends on the two rules alone, so it is cached under what the check sends (the Draft with its notes and the overridden rule, as in §8.4), the model and the conflict prompt version, never the diff. A Draft that supersedes a Published override, whose target that override already replaces, is not checked: the inherited rule is no longer in force there.
 
 **Overrides.** An overriding rule is sent with the inherited rule it overrides, its ID, revision and body, as context (RUL-020), and that context is part of its cache key. A Published or Implemented override is marked `overrides`: it replaces the inherited rule for its entity, which is not sent. A Draft override is marked `proposes to override`: it replaces nothing, and the inherited rule is sent and judged on its own as well (RUL-018), unless another rule of the entity already replaces it, which the mark then says. Any other override that replaces nothing, such as a Retired one when `evaluate_on` asks for it, is marked `overrides, without replacing`. A rule whose enforced state differs from its state shows both, as `state: P (enforced as I)`.
+
+**Triage.** With `evaluator.triage` set, the provider is wrapped (`src/ruleeval/triage`) so that a cheap evaluator answers first:
+
+1. Every rule of the request is asked of the triage evaluator in one request, with the diff or the audit's file set: compliant, violated or not applicable.
+2. A rule is cleared, with no request to the provider, when the triage evaluator chose compliant or not applicable and its probability of violation is under `threshold`. The verdict is its choice, with a confidence of 1 − P(violated) and an explanation naming the model and the probabilities. With `DetailCompliant` only not applicable is cleared, so no rule is promoted to Implemented on triage alone.
+3. The other rules go to the provider in one batch, the rest of the request unchanged. Triage never reports a violation.
+4. For each rule the provider judges violated, the triage evaluator is asked where (the file, or a directory when there are 255 files or more; then the hunk, or in an audit the 40-line range, when the file's probability is at least 0.5), what kind of violation it is, which note it breaks, and in a diff whether it is in added lines. The answers are appended to the explanation as hints, never as evidence. A probe failure keeps the verdicts and is an `RE002` warning, which keeps the result out of the cache.
+
+A triage failure fails the batch with no fallback to the provider: its rules get `RE002`, and a missing key or a refused one (401, 403, 404) is `ErrUnavailable`, which stops the run. A rule the triage evaluator gives no answer for gets no verdict and `RE002`. The cache key's model is both models (`jev-1.14.0+claude-haiku-5-5`) and its prompt version carries the triage question and probe versions and the threshold.
 
 **Audit mode.** `Evaluator.Audit` judges rules against code as it stands, a set of files, instead of a change, which a gate needs before promoting a rule to Implemented. The flow is the one above with these differences:
 
