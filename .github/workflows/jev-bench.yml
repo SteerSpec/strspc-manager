@@ -5,9 +5,9 @@ name: Jev benchmark
 # It calls Jev only, never Claude; a run costs about $0.15. The report lands in
 # the job summary and, with the raw answers, in the jev-bench artifact.
 #
-# Run it from the Actions tab or with `gh workflow run jev-bench.yml`. A
-# same-repository pull request that changes the benchmark or triage runs it
-# too, so a change shows its numbers before it merges.
+# Run it from the Actions tab or with `gh workflow run jev-bench.yml`, on
+# develop or with `--ref` on a branch. It has no pull_request trigger: that
+# would run a PR's own code with the key in its environment.
 
 on:
   workflow_dispatch:
@@ -24,14 +24,6 @@ on:
         description: Comma-separated P(violated) thresholds to sweep
         required: false
         default: "0.01,0.02,0.05,0.1,0.2"
-  pull_request:
-    paths:
-      - .github/workflows/jev-bench.yml
-      - src/ruleeval/claude/bench_test.go
-      - src/ruleeval/claude/jevbench_test.go
-      - src/ruleeval/claude/jevbench_report_test.go
-      - src/ruleeval/jev/**
-      - src/ruleeval/triage/**
 
 permissions:
   contents: read
@@ -42,19 +34,13 @@ concurrency:
 
 jobs:
   bench:
-    # A fork pull request gets no secrets, and a Dependabot one gets none of
-    # the Actions secrets.
-    if: >-
-      github.event_name == 'workflow_dispatch'
-      || (github.event.pull_request.head.repo.full_name == github.repository
-          && github.actor != 'dependabot[bot]')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
-          # The unlabelled set diffs the latest commits of the first-parent
-          # history, each against its parent.
+          # The unlabelled set diffs the latest commits of the dispatched
+          # ref's first-parent history, each against its parent.
           fetch-depth: 50
       - uses: actions/setup-go@v7
         with:
@@ -78,9 +64,9 @@ jobs:
           JEV_API_KEY: ${{ secrets.JEV_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
           STRSPC_BENCH_OUT: ${{ runner.temp }}/jev-bench
-          STRSPC_BENCH_PRS: ${{ inputs.prs || '8' }}
-          STRSPC_JEV_BENCH_REPS: ${{ inputs.reps || '5' }}
-          STRSPC_JEV_BENCH_THRESHOLDS: ${{ inputs.thresholds || '0.01,0.02,0.05,0.1,0.2' }}
+          STRSPC_BENCH_PRS: ${{ inputs.prs }}
+          STRSPC_JEV_BENCH_REPS: ${{ inputs.reps }}
+          STRSPC_JEV_BENCH_THRESHOLDS: ${{ inputs.thresholds }}
         run: go test -tags bench ./src/ruleeval/claude/ -run 'TestJevBench$' -v -timeout 55m
 
       - name: Summarize

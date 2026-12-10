@@ -24,7 +24,7 @@ package claude_test
 //	go test -tags bench ./src/ruleeval/claude/ -run 'TestJevBench$' -v -timeout 1h          # needs JEV_API_KEY
 //
 // The Jev benchmark workflow (.github/workflows/jev-bench.yml) runs it with
-// the organization's key.
+// the organization's key, on demand.
 //
 // Environment:
 //
@@ -253,7 +253,7 @@ func TestJevBench(t *testing.T) {
 			failed++
 		}
 	}
-	if failed == len(rows) {
+	if len(rows) > 0 && failed == len(rows) {
 		t.Errorf("all %d calls failed; first: %s", failed, rows[0].Error)
 	}
 }
@@ -484,7 +484,8 @@ func writeJevReport(rows []jevRow, thresholds []float64) string {
 		b.WriteString("\n|---|---|" + strings.Repeat("---|", len(thresholds)) + "\n")
 		for _, sha := range shas {
 			ct := commits[sha]
-			fmt.Fprintf(&b, "| %.7s %s | %d |", sha, ct.title, ct.asked)
+			// The title starts with the abbreviated SHA (recentCommits).
+			fmt.Fprintf(&b, "| %s | %d |", ct.title, ct.asked)
 			for _, n := range ct.cleared {
 				fmt.Fprintf(&b, " %d (%s) |", n, share(n, ct.asked))
 			}

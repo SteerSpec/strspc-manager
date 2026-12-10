@@ -31,7 +31,7 @@ func TestJevBenchReport(t *testing.T) {
 		lab("v2", "R-002", ruleeval.Violated, 0, answer("not_applicable", 0.05)),
 		lab("c1", "R-003", ruleeval.Compliant, 0, answer("compliant", 0.08)),
 		{Set: "labelled", Case: "c1", Rep: 1, Rule: "R-003", Label: ruleeval.Compliant, Error: "jev: 529"},
-		{Set: "prs", Case: "abc", Entity: "E", Answers: map[string]jev.Answer{
+		{Set: "prs", Case: "abc1234ffff", Title: "abc1234 fix(x): a subject", Entity: "E", Answers: map[string]jev.Answer{
 			"R-001": answer("compliant", 0.01), "R-002": answer("violated", 0.6), "R-003": answer("not_applicable", 0.15),
 		}},
 	}
@@ -58,6 +58,7 @@ func TestJevBenchReport(t *testing.T) {
 		"| 0.05 | 1 of 3 |",
 		"| v1 | R-001 | violated | compliant, violated | 0.010 | 0.030 |",
 		"1 failed call",
+		"| abc1234 fix(x): a subject | 3 | 1 (33%) |",
 	} {
 		if !strings.Contains(report, want) {
 			t.Errorf("report lacks %q:\n%s", want, report)
