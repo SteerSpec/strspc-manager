@@ -111,6 +111,7 @@ type recorder struct {
 	resp *jev.Response
 }
 
+// Ask asks the real client and keeps its response.
 func (r *recorder) Ask(ctx context.Context, state any, qs map[string]jev.Question) (*jev.Response, error) {
 	resp, err := r.Client.Ask(ctx, state, qs)
 	r.resp = resp
@@ -120,20 +121,27 @@ func (r *recorder) Ask(ctx context.Context, state any, qs map[string]jev.Questio
 // jevReplay is the Fast of the sweep: it answers with recorded answers.
 type jevReplay map[string]jev.Answer
 
+// Ask returns the recorded answers, whatever the questions.
 func (r jevReplay) Ask(context.Context, any, map[string]jev.Question) (*jev.Response, error) {
 	return &jev.Response{Model: jev.DefaultModel, Answers: r}, nil
 }
-func (jevReplay) Model() string         { return jev.DefaultModel }
+
+// Model names the Jev model the answers came from.
+func (jevReplay) Model() string { return jev.DefaultModel }
+
+// Usage is zero: a replay calls nothing.
 func (jevReplay) Usage() ruleeval.Usage { return ruleeval.Usage{} }
 
 // keepAll is the Full behind triage: it records the rules triage sends on and
 // judges them compliant, so that no probe runs.
 type keepAll struct{ sent []string }
 
+// Evaluate is not used: triage sends batches.
 func (*keepAll) Evaluate(context.Context, ruleeval.EvalRequest) (*ruleeval.EvalResponse, error) {
 	return nil, errors.New("keepAll: Evaluate is not used")
 }
 
+// EvaluateBatch records the rules triage sends on and judges them compliant.
 func (k *keepAll) EvaluateBatch(_ context.Context, req ruleeval.BatchRequest) (*ruleeval.BatchResponse, error) {
 	out := &ruleeval.BatchResponse{Verdicts: make(map[string]*ruleeval.EvalResponse, len(req.Inputs))}
 	for _, in := range req.Inputs {
@@ -142,7 +150,11 @@ func (k *keepAll) EvaluateBatch(_ context.Context, req ruleeval.BatchRequest) (*
 	}
 	return out, nil
 }
-func (*keepAll) Model() string         { return "keep-all" }
+
+// Model names the stub.
+func (*keepAll) Model() string { return "keep-all" }
+
+// PromptVersion names the stub.
 func (*keepAll) PromptVersion() string { return "keep-all" }
 
 func TestJevBench(t *testing.T) {
