@@ -6,7 +6,8 @@ package claude_test
 // cases, calling the real Jev API and never Claude:
 //
 //   - labelled: each case is asked with all the D, P and I rules of its
-//     rule's entity, as `check` sends them, and only the labelled rule is
+//     rule's entity, as `check` sends them (inheritance aside, as in
+//     TestBench's ruleInputs), and only the labelled rule is
 //     graded. A violated run that triage clears is a false clear: Claude
 //     never sees the rule, and the violation passes CI.
 //   - prs: the diffs of the latest commits of this branch, one request per
@@ -66,20 +67,31 @@ const jevInputUSDPerMTok = 0.042
 // jevRow is one call to Jev. Error marks a call that gave nothing to grade;
 // Warnings are partial failures, such as a rule Jev did not answer.
 type jevRow struct {
-	Set          string                `json:"set"`
-	Case         string                `json:"case"`
-	Title        string                `json:"title,omitempty"`
-	Rep          int                   `json:"rep"`
-	Entity       string                `json:"entity,omitempty"`
-	Rule         string                `json:"rule,omitempty"`
-	Label        ruleeval.Verdict      `json:"label,omitempty"`
-	Model        string                `json:"model,omitempty"`
-	Answers      map[string]jev.Answer `json:"answers,omitempty"`
-	InputTokens  int64                 `json:"input_tokens"`
-	OutputTokens int64                 `json:"output_tokens"`
-	Seconds      float64               `json:"seconds"`
-	Error        string                `json:"error,omitempty"`
-	Warnings     []string              `json:"warnings,omitempty"`
+	// Set is labelled or prs.
+	Set string `json:"set"`
+	// Case is the labelled case's ID, or the commit's full SHA.
+	Case string `json:"case"`
+	// Title is the commit's abbreviated SHA and subject, for prs.
+	Title string `json:"title,omitempty"`
+	// Rep numbers the runs of a labelled case from 0.
+	Rep int `json:"rep"`
+	// Entity is the entity whose rules were asked.
+	Entity string `json:"entity,omitempty"`
+	// Rule and Label are the graded rule and its label, for labelled.
+	Rule  string           `json:"rule,omitempty"`
+	Label ruleeval.Verdict `json:"label,omitempty"`
+	// Model is the Jev model that answered.
+	Model string `json:"model,omitempty"`
+	// Answers are Jev's answers by rule ID.
+	Answers map[string]jev.Answer `json:"answers,omitempty"`
+	// InputTokens, OutputTokens and Seconds are the call's usage and time.
+	InputTokens  int64   `json:"input_tokens"`
+	OutputTokens int64   `json:"output_tokens"`
+	Seconds      float64 `json:"seconds"`
+	// Error is why the call gave nothing to grade.
+	Error string `json:"error,omitempty"`
+	// Warnings are partial failures, such as a rule Jev did not answer.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 type jevJob struct {
@@ -325,9 +337,13 @@ func clearedAt(answers map[string]jev.Answer, th float64) (map[string]bool, erro
 
 // jevCounts tallies the runs that gave an answer at one threshold.
 type jevCounts struct {
-	FalseClears, Violated int // labelled violated runs: cleared, all
-	Cleared, NonViolated  int // labelled compliant and not_applicable runs: cleared, all
-	PRCleared, PRAsked    int // rules on recent commits: cleared, answered
+	// FalseClears and Violated count the labelled violated runs: cleared, all.
+	FalseClears, Violated int
+	// Cleared and NonViolated count the labelled compliant and
+	// not_applicable runs: cleared, all.
+	Cleared, NonViolated int
+	// PRCleared and PRAsked count the rules on recent commits: cleared, answered.
+	PRCleared, PRAsked int
 }
 
 func jevTally(rows []jevRow, th float64) (jevCounts, error) {

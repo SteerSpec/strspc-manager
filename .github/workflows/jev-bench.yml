@@ -5,9 +5,9 @@ name: Jev benchmark
 # It calls Jev only, never Claude; a run costs about $0.15. The report lands in
 # the job summary and, with the raw answers, in the jev-bench artifact.
 #
-# Run it from the Actions tab or with `gh workflow run jev-bench.yml`, on
-# develop or with `--ref` on a branch. It has no pull_request trigger: that
-# would run a PR's own code with the key in its environment.
+# Run it from the Actions tab or with `gh workflow run jev-bench.yml` on
+# develop. It has no pull_request trigger: that would run a PR's own code with
+# the key in its environment.
 
 on:
   workflow_dispatch:
