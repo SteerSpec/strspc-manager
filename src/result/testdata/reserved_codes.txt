@@ -66,6 +66,7 @@ RL047 active standard-rule-declares-overrides
 RL048 active note-on-published-cites-draft
 RL049 active rule-set-hash-null
 RL050 active number-not-digits
+RL051 active superseded-rule-implemented
 RD000 active entity-unreadable
 RD001 active draft-body-edit-without-revision
 RD002 active non-draft-body-edited
