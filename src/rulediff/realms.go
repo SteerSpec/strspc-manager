@@ -129,7 +129,9 @@ func (c *realmComparison) run(baseDir, headDir string) {
 	}
 
 	manifests := map[string]bool{}
-	if c.base != "" {
+	// A tree compared with itself is read once, as head: scanning it as base
+	// too would only repeat head's diagnostics.
+	if c.base != "" && c.base != c.head {
 		baseManifests, _ := c.scan(c.base)
 		for _, rel := range baseManifests {
 			manifests[rel] = true
@@ -331,8 +333,18 @@ func (c *realmComparison) compareManifest(rel string) {
 		}
 		return rf, data, true
 	}
-	base, baseData, baseOK := parse(c.base)
+	// A tree compared with itself is read once, as head (see run).
+	same := c.base == c.head
+	var base *entity.RealmFile
+	var baseData []byte
+	baseOK := true
+	if !same {
+		base, baseData, baseOK = parse(c.base)
+	}
 	head, headData, headOK := parse(c.head)
+	if same {
+		base, baseData, baseOK = head, headData, headOK
+	}
 	record(c.baseIDs, base, rel)
 	record(c.headIDs, head, rel)
 	recordDeps(c.baseDeps, base, rel)
@@ -743,8 +755,12 @@ func sameSource(a, b depSource) bool {
 	switch {
 	case errA == nil && errB == nil:
 		return strings.EqualFold(ra.Owner, rb.Owner) && strings.EqualFold(ra.Repo, rb.Repo) && ra.Path == rb.Path
-	case errA == nil || errB == nil || strings.Contains(a.source, "://") || strings.Contains(b.source, "://"):
+	case errA == nil || errB == nil:
 		return false
+	case strings.Contains(a.source, "://") || strings.Contains(b.source, "://"):
+		// Another scheme, or a github source that doesn't parse: only the
+		// same text names the same tree.
+		return a.source == b.source
 	}
 	local := func(d depSource) string {
 		return path.Join(path.Dir(d.rel), filepath.ToSlash(d.source))
