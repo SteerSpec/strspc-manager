@@ -306,7 +306,7 @@ The optional `evaluator` object (SPCFG-006) declares:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `provider` | string | The AI provider (e.g., `claude`, `openai`, `ollama`, `static-only`). Required. Only `claude` is implemented today; `openai` and `ollama` are reserved and currently fail with an explicit not-implemented error. |
+| `provider` | string or null | The AI provider (e.g., `claude`, `openai`, `ollama`), or `static-only` or null for no evaluator (SPCFG-014). Required. Only `claude` is implemented today; `openai` and `ollama` are reserved and currently fail with an explicit not-implemented error. The strings `static` and `null` are unknown providers. |
 | `endpoint` | string or null | Custom endpoint URL, or `null` for provider default. Optional. |
 | `model` | string | Model identifier passed to the provider (default `claude-haiku-5-5` for `claude`). Optional. |
 | `effort` | string | Reasoning effort hint: `low`, `medium` (default), `high`, `xhigh` or `max`. Optional. |
@@ -332,7 +332,7 @@ The Configuration MAY declare which rule lifecycle states are sent to the evalua
 
 #### Fail Conditions
 
-The optional `fail_on` array (SPCFG-007) contains state codes (`D`, `A`, `P`, `I`, `R`, `T`) — when a rule in one of these states is violated, enforcement fails. Violations of evaluated rules whose state is not listed in `fail_on` are reported as warnings. Each state of `fail_on` MUST be a state of `evaluate_on` (SPCFG-013, Draft): a violation is found only by evaluating the rule, so a state left out could never fail a run. `ruleeval.New` refuses such a configuration, after applying the default `evaluate_on`, also in static-only mode. As for `evaluate_on`, the codes match the enforced state (SPCFG-010), so a Published override of an Implemented rule fails where its Implemented target would.
+The optional `fail_on` array (SPCFG-007) contains state codes (`D`, `A`, `P`, `I`, `R`, `T`) — when a rule in one of these states is violated, enforcement fails. Violations of evaluated rules whose state is not listed in `fail_on` are reported as warnings. Each state of `fail_on` MUST be a state of `evaluate_on` (SPCFG-013, Draft): a violation is found only by evaluating the rule, so a state left out could never fail a run. `ruleeval.New` refuses such a configuration, after applying the default `evaluate_on`, also in static-only mode. SPCFGFAIL-004 ties a non-empty `fail_on` to an evaluator, as SPCFG-014 defines it (`providers.HasEvaluator`). The reader of the configuration applies it, not `ruleeval.New`, since a run may skip AI evaluation on request (strspc-CLI's `--static-only`) while the configuration it reads has an evaluator. As for `evaluate_on`, the codes match the enforced state (SPCFG-010), so a Published override of an Implemented rule fails where its Implemented target would.
 
 **Schema:** The `config.v1.schema.json` schema validates this configuration format. Unlike hand-maintained axioms (`bootstrap.schema.json`, `realm.v1.schema.json`), the config schema is **generated** from SPCFG entity rules by `tools/build-schema.py`. This follows the same self-referential pattern as `entity.v1.schema.json` — the rules define the schema that validates the artifact.
 
@@ -928,7 +928,7 @@ rules:
     scope: local
 
 evaluator:
-  provider: claude          # or static-only (openai, ollama reserved)
+  provider: claude          # or static-only or null for no evaluator (openai, ollama reserved)
   endpoint: null            # defaults per provider
   model: claude-haiku-5-5   # provider default when omitted
   effort: medium            # low | medium | high | xhigh | max

@@ -70,7 +70,7 @@ value in `.strspc/config.yaml`:
 | Provider | Status | Notes |
 | -------- | ------ | ----- |
 | `claude` | available | Anthropic Messages API via `ruleeval/claude`. Default model `claude-haiku-5-5`, effort `medium`; structured outputs (verdicts keyed by rule id, then one detail request per violated rule that confirms or withdraws it); prompt caching on the system prompt and diff; API key from `ANTHROPIC_API_KEY` (workspace-scoped). Source: [`provider.go`](https://github.com/SteerSpec/strspc-manager/blob/main/src/ruleeval/claude/provider.go). |
-| `static-only` (also `static`, `null` or omitted) | available | No AI calls; `ruleeval` emits `RE003` and only structural checks run. |
+| `static-only` (or null) | available | No AI calls; `ruleeval` emits `RE003` and only structural checks run. The strings `static` and `null` are unknown providers (SPCFG-014). |
 | `openai` | planned | Returns `ErrProviderNotImplemented` ([#67](https://github.com/SteerSpec/strspc-manager/issues/67)). |
 | `ollama` | planned | Returns `ErrProviderNotImplemented` ([#67](https://github.com/SteerSpec/strspc-manager/issues/67)). |
 
