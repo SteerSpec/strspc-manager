@@ -9,11 +9,41 @@ import (
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/providers"
 )
 
+// Only a null provider (empty once decoded) and static-only mean no
+// evaluator (SPCFG-014).
 func TestNew_Static(t *testing.T) {
-	for _, name := range []string{"", "null", "static", "static-only", " Static-Only "} {
+	for _, name := range []string{"", "static-only", " Static-Only "} {
 		p, err := providers.New(name, providers.Options{})
 		if !errors.Is(err, providers.ErrStatic) || p != nil {
 			t.Errorf("New(%q) = %v, %v; want ErrStatic", name, p, err)
+		}
+	}
+}
+
+// The former aliases static and the string null are unknown providers, and
+// the error says what to write instead.
+func TestNew_RetiredStaticNames(t *testing.T) {
+	for _, name := range []string{"static", "Static", "null", " NULL "} {
+		p, err := providers.New(name, providers.Options{})
+		if !errors.Is(err, providers.ErrUnknownProvider) || p != nil {
+			t.Errorf("New(%q) = %v, %v; want ErrUnknownProvider", name, p, err)
+			continue
+		}
+		if !strings.Contains(err.Error(), "static-only") || !strings.Contains(err.Error(), "SPCFG-014") {
+			t.Errorf("New(%q) err = %v; want it to name static-only and SPCFG-014", name, err)
+		}
+	}
+}
+
+// TestHasEvaluator checks SPCFG-014: a provider that is null or static-only
+// is no evaluator, and any other name is one, known to New or not.
+func TestHasEvaluator(t *testing.T) {
+	for name, want := range map[string]bool{
+		"": false, "static-only": false, " Static-Only ": false,
+		"claude": true, "openai": true, "static": true, "null": true, "gemini": true, " ": true,
+	} {
+		if got := providers.HasEvaluator(name); got != want {
+			t.Errorf("HasEvaluator(%q) = %v, want %v", name, got, want)
 		}
 	}
 }
@@ -27,10 +57,14 @@ func TestNew_NotImplemented(t *testing.T) {
 	}
 }
 
+// A provider of spaces is a string, not null, so it names an unknown
+// provider rather than asking for no evaluator (SPCFG-014).
 func TestNew_Unknown(t *testing.T) {
-	_, err := providers.New("gemini", providers.Options{})
-	if !errors.Is(err, providers.ErrUnknownProvider) {
-		t.Errorf("New(gemini) = %v; want ErrUnknownProvider", err)
+	for _, name := range []string{"gemini", " ", "\t"} {
+		_, err := providers.New(name, providers.Options{})
+		if !errors.Is(err, providers.ErrUnknownProvider) {
+			t.Errorf("New(%q) = %v; want ErrUnknownProvider", name, err)
+		}
 	}
 }
 
@@ -139,7 +173,8 @@ func TestNew_TriageRefused(t *testing.T) {
 		"model alias":      {"claude", providers.TriageOptions{Provider: "jev", APIKey: "j", Model: "jev-latest"}, nil},
 		"no provider":      {"claude", providers.TriageOptions{APIKey: "j"}, providers.ErrUnknownProvider},
 		"unknown":          {"claude", providers.TriageOptions{Provider: "haiku", APIKey: "j"}, providers.ErrUnknownProvider},
-		"static evaluator": {"static", providers.TriageOptions{Provider: "jev", APIKey: "j"}, nil},
+		"static evaluator": {"static-only", providers.TriageOptions{Provider: "jev", APIKey: "j"}, nil},
+		"null evaluator":   {"", providers.TriageOptions{Provider: "jev", APIKey: "j"}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			o := tc.o
@@ -161,7 +196,7 @@ func TestNew_TriageRefused(t *testing.T) {
 // provider looks for its key.
 func TestNew_UnknownTriageBeforeKeys(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "")
-	for _, name := range []string{"claude", "static"} {
+	for _, name := range []string{"claude", "static-only"} {
 		_, err := providers.New(name, providers.Options{Triage: &providers.TriageOptions{Provider: "bogus"}})
 		if !errors.Is(err, providers.ErrUnknownProvider) {
 			t.Errorf("New(%q) err = %v, want ErrUnknownProvider", name, err)

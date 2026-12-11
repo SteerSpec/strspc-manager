@@ -306,7 +306,7 @@ The optional `evaluator` object (SPCFG-006) declares:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `provider` | string | The AI provider (e.g., `claude`, `openai`, `ollama`, `static-only`). Required. Only `claude` is implemented today; `openai` and `ollama` are reserved and currently fail with an explicit not-implemented error. |
+| `provider` | string or null | The AI provider (e.g., `claude`, `openai`, `ollama`), or `static-only` or null for no evaluator (SPCFG-014). Required. Only `claude` is implemented today; `openai` and `ollama` are reserved and currently fail with an explicit not-implemented error. The strings `static` and `null` are unknown providers. |
 | `endpoint` | string or null | Custom endpoint URL, or `null` for provider default. Optional. |
 | `model` | string | Model identifier passed to the provider (default `claude-haiku-5-5` for `claude`). Optional. |
 | `effort` | string | Reasoning effort hint: `low`, `medium` (default), `high`, `xhigh` or `max`. Optional. |
@@ -332,7 +332,7 @@ The Configuration MAY declare which rule lifecycle states are sent to the evalua
 
 #### Fail Conditions
 
-The optional `fail_on` array (SPCFG-007) contains state codes (`D`, `A`, `P`, `I`, `R`, `T`) — when a rule in one of these states is violated, enforcement fails. Violations of evaluated rules whose state is not listed in `fail_on` are reported as warnings. Each state of `fail_on` MUST be a state of `evaluate_on` (SPCFG-013, Draft): a violation is found only by evaluating the rule, so a state left out could never fail a run. `ruleeval.New` refuses such a configuration, after applying the default `evaluate_on`, also in static-only mode. As for `evaluate_on`, the codes match the enforced state (SPCFG-010), so a Published override of an Implemented rule fails where its Implemented target would.
+The optional `fail_on` array (SPCFG-007) contains state codes (`D`, `A`, `P`, `I`, `R`, `T`) — when a rule in one of these states is violated, enforcement fails. Violations of evaluated rules whose state is not listed in `fail_on` are reported as warnings. Each state of `fail_on` MUST be a state of `evaluate_on` (SPCFG-013, Draft): a violation is found only by evaluating the rule, so a state left out could never fail a run. `ruleeval.New` refuses such a configuration, after applying the default `evaluate_on`, also in static-only mode. SPCFGFAIL-004 ties a non-empty `fail_on` to an evaluator, as SPCFG-014 defines it (`providers.HasEvaluator`). The reader of the configuration applies it, not `ruleeval.New`, since a run may skip AI evaluation on request (strspc-CLI's `--static-only`) while the configuration it reads has an evaluator. As for `evaluate_on`, the codes match the enforced state (SPCFG-010), so a Published override of an Implemented rule fails where its Implemented target would.
 
 **Schema:** The `config.v1.schema.json` schema validates this configuration format. Unlike hand-maintained axioms (`bootstrap.schema.json`, `realm.v1.schema.json`), the config schema is **generated** from SPCFG entity rules by `tools/build-schema.py`. This follows the same self-referential pattern as `entity.v1.schema.json` — the rules define the schema that validates the artifact.
 
@@ -564,7 +564,7 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RL023 | Error | An entity declares a `visibility` other than `private`, `protected` or `public` (ENT-011). |
 | RL024 | Error | A sub-entity declares a `visibility` wider than the effective visibility of the entity containing it (ENT-018). |
 | RL025 | Error | A rule's `supersedes` names a rule of another entity (RUL-012). |
-| RL026 | Warning | A `D` rule's body, or a note on one of a type other than `example` and `counter_example`, holds `such as`, `e.g.`, `for example` or `cf.` (NTE-020). Text in backticks is ignored. Not checked in a Standard Realm, whose bodies keep the standard's examples (a Draft rule in strspc-rules#186). |
+| RL026 | Warning | A `D` rule's body, or a note on one of a type other than `example`, `counter_example` and `structured`, holds `such as`, `e.g.`, `for example` or `cf.` (NTE-020). Text in backticks is ignored. Not checked in a Standard Realm, whose bodies keep the standard's examples (a Draft rule in strspc-rules#186). |
 | RL027 | Info | A `D` rule's body has more than one key word, so it may hold two statements (RUL-004). Text in backticks and rule IDs are ignored. |
 | RL028 | Error | An entry of `entity.standards` has a bad `id`, an unknown `relation`, a `url` that is not http or https or a `profile` without a `realm`, or repeats an `id` (STDREF-002 to STDREF-004, STDREF-008, STDREF-019). |
 | RL029 | Error | The content of a `standard` note is not `<id>:<clause>`, where the clause is printable with no space around it (NTE-014). |
@@ -838,7 +838,7 @@ github://<owner>/<repo>@<ref>[/<path>]
 22. Bodies of `D` rules are a single sentence (RUL-004). Other bodies are immutable, so checks 21, 22, 25 and 26 do not apply to them.
 23. A declared `visibility` is `private`, `protected` or `public`, and no wider than the effective visibility of the containing entity (ENT-018).
 24. A rule's `supersedes` names a rule of the same entity (RUL-012).
-25. Bodies of `D` rules, and notes on them other than `example` and `counter_example`, hold no inline example outside backticks (NTE-020). Notes on other rules are not checked.
+25. Bodies of `D` rules, and notes on them other than `example`, `counter_example` and `structured`, hold no inline example outside backticks (NTE-020). Notes on other rules are not checked.
 26. Bodies of `D` rules with more than one key word outside backticks and rule IDs are reported at Info, since a relative clause can carry its own key word (RUL-004).
 27. Each `entity.standards` entry is valid and its `id` unique (STDREF-002 to STDREF-004, STDREF-008).
 28. Each `standard` note holds `<id>:<clause>`, and no rule holds the same one twice (NTE-014, NTE-015).
@@ -928,7 +928,7 @@ rules:
     scope: local
 
 evaluator:
-  provider: claude          # or static-only (openai, ollama reserved)
+  provider: claude          # or static-only or null for no evaluator (openai, ollama reserved)
   endpoint: null            # defaults per provider
   model: claude-haiku-5-5   # provider default when omitted
   effort: medium            # low | medium | high | xhigh | max
