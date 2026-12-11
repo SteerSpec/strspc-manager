@@ -1262,7 +1262,7 @@ var codeTable = []CodeInfo{
 		Severity: "Info",
 		Title:    "AI evaluation skipped",
 		Summary:  "AI evaluation skipped because the evaluator runs in static-only mode.",
-		Fix:      "No action is needed for a static run. To evaluate rules with AI, set `evaluator.provider` to `claude` and provide `ANTHROPIC_API_KEY`.",
+		Fix:      "No action is needed for a static run, which `evaluator.provider` asks for when it is `static-only` or null. To evaluate rules with AI, set `evaluator.provider` to `claude` and provide `ANTHROPIC_API_KEY`.",
 	},
 	{
 		Code:     "RE004",

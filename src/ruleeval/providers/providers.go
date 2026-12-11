@@ -68,10 +68,13 @@ type TriageOptions struct {
 
 // New returns a Provider for name. Names are matched case-insensitively.
 //
-//	"", "null", "static", "static-only" → ErrStatic
+//	"" (a null provider), "static-only" → ErrStatic (SPCFG-014)
 //	"claude"                            → claude.New
 //	"openai", "ollama"                  → ErrProviderNotImplemented
 //	anything else                       → ErrUnknownProvider
+//
+// The strings "static" and "null" are unknown: only a null provider and
+// static-only mean no evaluator (SPCFG-014), and the error says so.
 //
 // With o.Triage set, the provider is wrapped by triage.New with the triage
 // evaluator in front:
@@ -100,10 +103,25 @@ func New(name string, o Options) (ruleeval.Provider, error) {
 	return withTriage(p, *o.Triage, o.HTTPClient)
 }
 
+// HasEvaluator reports whether a configuration whose evaluator.provider is
+// provider has an evaluator (SPCFG-014): one whose provider is neither null
+// nor static-only. A null provider reaches Go as the empty string. Any other
+// name has an evaluator, even one New does not know, which New then refuses.
+func HasEvaluator(provider string) bool {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "", "static-only":
+		return false
+	}
+	return true
+}
+
 func newProvider(name string, o Options) (ruleeval.Provider, error) {
-	switch strings.ToLower(strings.TrimSpace(name)) {
-	case "", "null", "static", "static-only":
+	if !HasEvaluator(name) {
 		return nil, ErrStatic
+	}
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "static", "null":
+		return nil, fmt.Errorf("%w: %q: for no evaluator, write static-only or leave provider null (SPCFG-014)", ErrUnknownProvider, name)
 	case "claude":
 		return claude.New(claude.Config{
 			APIKey:             o.APIKey,
