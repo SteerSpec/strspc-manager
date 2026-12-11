@@ -105,14 +105,11 @@ func New(name string, o Options) (ruleeval.Provider, error) {
 
 // HasEvaluator reports whether a configuration whose evaluator.provider is
 // provider has an evaluator (SPCFG-014): one whose provider is neither null
-// nor static-only. A null provider reaches Go as the empty string. Any other
-// name has an evaluator, even one New does not know, which New then refuses.
+// nor static-only. A null provider reaches Go as the empty string; a string
+// of spaces is not null. Any other name has an evaluator, even one New does
+// not know, which New then refuses.
 func HasEvaluator(provider string) bool {
-	switch strings.ToLower(strings.TrimSpace(provider)) {
-	case "", "static-only":
-		return false
-	}
-	return true
+	return provider != "" && !strings.EqualFold(strings.TrimSpace(provider), "static-only")
 }
 
 func newProvider(name string, o Options) (ruleeval.Provider, error) {

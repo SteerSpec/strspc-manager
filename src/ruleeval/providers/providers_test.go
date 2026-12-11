@@ -12,7 +12,7 @@ import (
 // Only a null provider (empty once decoded) and static-only mean no
 // evaluator (SPCFG-014).
 func TestNew_Static(t *testing.T) {
-	for _, name := range []string{"", " ", "static-only", " Static-Only "} {
+	for _, name := range []string{"", "static-only", " Static-Only "} {
 		p, err := providers.New(name, providers.Options{})
 		if !errors.Is(err, providers.ErrStatic) || p != nil {
 			t.Errorf("New(%q) = %v, %v; want ErrStatic", name, p, err)
@@ -39,8 +39,8 @@ func TestNew_RetiredStaticNames(t *testing.T) {
 // is no evaluator, and any other name is one, known to New or not.
 func TestHasEvaluator(t *testing.T) {
 	for name, want := range map[string]bool{
-		"": false, " ": false, "static-only": false, " Static-Only ": false,
-		"claude": true, "openai": true, "static": true, "null": true, "gemini": true,
+		"": false, "static-only": false, " Static-Only ": false,
+		"claude": true, "openai": true, "static": true, "null": true, "gemini": true, " ": true,
 	} {
 		if got := providers.HasEvaluator(name); got != want {
 			t.Errorf("HasEvaluator(%q) = %v, want %v", name, got, want)
@@ -57,10 +57,14 @@ func TestNew_NotImplemented(t *testing.T) {
 	}
 }
 
+// A provider of spaces is a string, not null, so it names an unknown
+// provider rather than asking for no evaluator (SPCFG-014).
 func TestNew_Unknown(t *testing.T) {
-	_, err := providers.New("gemini", providers.Options{})
-	if !errors.Is(err, providers.ErrUnknownProvider) {
-		t.Errorf("New(gemini) = %v; want ErrUnknownProvider", err)
+	for _, name := range []string{"gemini", " ", "\t"} {
+		_, err := providers.New(name, providers.Options{})
+		if !errors.Is(err, providers.ErrUnknownProvider) {
+			t.Errorf("New(%q) = %v; want ErrUnknownProvider", name, err)
+		}
 	}
 }
 
