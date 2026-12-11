@@ -564,7 +564,7 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RL023 | Error | An entity declares a `visibility` other than `private`, `protected` or `public` (ENT-011). |
 | RL024 | Error | A sub-entity declares a `visibility` wider than the effective visibility of the entity containing it (ENT-018). |
 | RL025 | Error | A rule's `supersedes` names a rule of another entity (RUL-012). |
-| RL026 | Warning | A `D` rule's body, or a note on one of a type other than `example` and `counter_example`, holds `such as`, `e.g.`, `for example` or `cf.` (NTE-020). Text in backticks is ignored. Not checked in a Standard Realm, whose bodies keep the standard's examples (a Draft rule in strspc-rules#186). |
+| RL026 | Warning | A `D` rule's body, or a note on one of a type other than `example`, `counter_example` and `structured`, holds `such as`, `e.g.`, `for example` or `cf.` (NTE-020). Text in backticks is ignored. Not checked in a Standard Realm, whose bodies keep the standard's examples (a Draft rule in strspc-rules#186). |
 | RL027 | Info | A `D` rule's body has more than one key word, so it may hold two statements (RUL-004). Text in backticks and rule IDs are ignored. |
 | RL028 | Error | An entry of `entity.standards` has a bad `id`, an unknown `relation`, a `url` that is not http or https or a `profile` without a `realm`, or repeats an `id` (STDREF-002 to STDREF-004, STDREF-008, STDREF-019). |
 | RL029 | Error | The content of a `standard` note is not `<id>:<clause>`, where the clause is printable with no space around it (NTE-014). |
@@ -838,7 +838,7 @@ github://<owner>/<repo>@<ref>[/<path>]
 22. Bodies of `D` rules are a single sentence (RUL-004). Other bodies are immutable, so checks 21, 22, 25 and 26 do not apply to them.
 23. A declared `visibility` is `private`, `protected` or `public`, and no wider than the effective visibility of the containing entity (ENT-018).
 24. A rule's `supersedes` names a rule of the same entity (RUL-012).
-25. Bodies of `D` rules, and notes on them other than `example` and `counter_example`, hold no inline example outside backticks (NTE-020). Notes on other rules are not checked.
+25. Bodies of `D` rules, and notes on them other than `example`, `counter_example` and `structured`, hold no inline example outside backticks (NTE-020). Notes on other rules are not checked.
 26. Bodies of `D` rules with more than one key word outside backticks and rule IDs are reported at Info, since a relative clause can carry its own key word (RUL-004).
 27. Each `entity.standards` entry is valid and its `id` unique (STDREF-002 to STDREF-004, STDREF-008).
 28. Each `standard` note holds `<id>:<clause>`, and no rule holds the same one twice (NTE-014, NTE-015).
