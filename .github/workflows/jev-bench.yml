@@ -1,9 +1,10 @@
 name: Jev benchmark
 
 # Measures Jev triage on the labelled cases and the latest commits
-# (src/ruleeval/claude/jevbench_test.go) with the organization's JEV_API_KEY.
-# It calls Jev only, never Claude; a run costs about $0.15. The report lands in
-# the job summary and, with the raw answers, in the jev-bench artifact.
+# (src/ruleeval/claude/jevbench_test.go), then the accuracy of its probes
+# (jevprobe_test.go), with the organization's JEV_API_KEY. It calls Jev only,
+# never Claude; a run costs about $0.15. The reports land in the job summary
+# and, with the raw answers, in the jev-bench artifact.
 #
 # Run it from the Actions tab or with `gh workflow run jev-bench.yml`. It runs
 # on develop only, the reviewed code, and has no pull_request trigger: either
@@ -15,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       reps:
-        description: Runs of each labelled case (Jev is stochastic)
+        description: Runs of each labelled and probe case (Jev is stochastic)
         required: false
         default: "5"
       prs:
@@ -49,11 +50,12 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Grade the report on canned answers
-        run: go test -tags bench ./src/ruleeval/claude/ -run TestJevBenchReport -v
+      - name: Grade the reports on canned answers
+        run: go test -tags bench ./src/ruleeval/claude/ -run 'TestJevBenchReport|TestJevProbeReport|TestJevProbeCases|TestJevProbeRun' -v
 
       # The benchmark skips without a key, which would pass with no numbers.
       - name: Require the Jev key
+        id: key
         env:
           HAS_KEY: ${{ secrets.JEV_API_KEY != '' }}
         run: |
@@ -70,18 +72,30 @@ jobs:
           STRSPC_BENCH_PRS: ${{ inputs.prs }}
           STRSPC_JEV_BENCH_REPS: ${{ inputs.reps }}
           STRSPC_JEV_BENCH_THRESHOLDS: ${{ inputs.thresholds }}
-        run: go test -tags bench ./src/ruleeval/claude/ -run 'TestJevBench$' -v -timeout 55m
+        run: go test -tags bench ./src/ruleeval/claude/ -run 'TestJevBench$' -v -timeout 40m
+
+      # Runs even when the threshold benchmark fails, but not without the key.
+      - name: Run the probe benchmark
+        if: ${{ !cancelled() && steps.key.outcome == 'success' }}
+        env:
+          JEV_API_KEY: ${{ secrets.JEV_API_KEY }}
+          STRSPC_BENCH_OUT: ${{ runner.temp }}/jev-bench
+          STRSPC_JEV_BENCH_REPS: ${{ inputs.reps }}
+        run: go test -tags bench ./src/ruleeval/claude/ -run 'TestJevProbeBench$' -v -timeout 15m
 
       - name: Summarize
         if: always()
         env:
-          REPORT: ${{ runner.temp }}/jev-bench/jev-report.md
+          OUT: ${{ runner.temp }}/jev-bench
         run: |
-          if [ -f "$REPORT" ]; then
-            cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "No report: the benchmark did not finish." >> "$GITHUB_STEP_SUMMARY"
-          fi
+          for report in jev-report.md jev-probe-report.md; do
+            if [ -f "$OUT/$report" ]; then
+              cat "$OUT/$report" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "No $report: its benchmark did not finish." >> "$GITHUB_STEP_SUMMARY"
+            fi
+            echo >> "$GITHUB_STEP_SUMMARY"
+          done
 
       - uses: actions/upload-artifact@v7
         if: always()
