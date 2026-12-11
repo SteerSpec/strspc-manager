@@ -175,7 +175,9 @@ func TestEvaluate_GroupsByEntity_UsesBatch(t *testing.T) {
 	}
 }
 
-func TestEvaluate_BatchError_WarnsPerRuleAndContinues(t *testing.T) {
+// A failed batch reports RE002 for each of its rules, an Error since fail_on
+// names their state (SPCFGFAIL-003), and the other batches still run.
+func TestEvaluate_BatchError_ReportsPerRuleAndContinues(t *testing.T) {
 	bp := &batchProvider{
 		responses: map[string]*ruleeval.EvalResponse{"B-001": {Verdict: ruleeval.Violated, Explanation: "x"}},
 		failFor:   map[string]error{"A": errors.New("boom")},
@@ -194,8 +196,8 @@ func TestEvaluate_BatchError_WarnsPerRuleAndContinues(t *testing.T) {
 		t.Fatalf("expected 3 diagnostics, got %d: %v", len(res.Diagnostics), res.Diagnostics)
 	}
 	for _, d := range res.Diagnostics[:2] {
-		if d.Code != ruleeval.CodeProviderError || d.Severity != result.Warning {
-			t.Errorf("expected RE002 Warning, got %s %s", d.Code, d.Severity)
+		if d.Code != ruleeval.CodeProviderError || d.Severity != result.Error {
+			t.Errorf("expected RE002 Error, got %s %s", d.Code, d.Severity)
 		}
 		if !strings.Contains(d.Message, "boom") {
 			t.Errorf("expected error text in message, got %q", d.Message)

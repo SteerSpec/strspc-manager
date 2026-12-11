@@ -1251,10 +1251,10 @@ var codeTable = []CodeInfo{
 	{
 		Code:     "RE002",
 		Module:   "rule-eval",
-		Severity: "Warning",
+		Severity: "Warning / Error",
 		Title:    "AI evaluation failed",
-		Summary:  "The AI provider failed for a rule or entity, or returned no verdict or an unrecognized one.",
-		Fix:      "Read the provider error in the message and run the check again. The affected rules were not judged; this warning never blocks on its own.",
+		Summary:  "The AI provider failed for a rule or entity, or returned no verdict or an unrecognized one; Error for a rule left without a verdict whose enforced state (SPCFG-010) is in `fail_on` (SPCFGFAIL-003), Warning otherwise.",
+		Fix:      "Read the provider error in the message and run the check again. The affected rules were not judged: one whose enforced state is in `fail_on` blocks as if violated, and the others only warn.",
 	},
 	{
 		Code:     "RE003",

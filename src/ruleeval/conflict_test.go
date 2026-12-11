@@ -53,7 +53,11 @@ func conflicts(res *result.Result) []result.Diagnostic {
 // conflicts with the rule it overrides is reported as a Warning, whatever
 // fail_on says, and only a Draft override is checked.
 func TestEvaluate_DraftOverrideConflict(t *testing.T) {
-	cp := &conflictProvider{conflicts: map[string]bool{"SAV-001": true}}
+	compliant := &ruleeval.EvalResponse{Verdict: ruleeval.Compliant}
+	cp := &conflictProvider{
+		batchProvider: batchProvider{responses: map[string]*ruleeval.EvalResponse{"SAV-001": compliant, "SAV-002": compliant, "SAV-003": compliant}},
+		conflicts:     map[string]bool{"SAV-001": true},
+	}
 	e, err := ruleeval.New(cp, ruleeval.WithFailOn([]string{"D", "P", "I"}))
 	if err != nil {
 		t.Fatal(err)
