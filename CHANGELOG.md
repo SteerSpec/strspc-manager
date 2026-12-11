@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.71.0](https://github.com/SteerSpec/strspc-manager/compare/v1.70.0...v1.71.0) (2026-12-11)
+
+
+### Features
+
+* **ruleeval:** only a null provider and static-only mean no evaluator ([#513](https://github.com/SteerSpec/strspc-manager/issues/513)) ([ea08d46](https://github.com/SteerSpec/strspc-manager/commit/ea08d46ace8eac5b56535a879bfe374ff0ec3c11))
+
+
+### Bug Fixes
+
+* **rulelint:** leave structured payloads out of the inline example scan ([#511](https://github.com/SteerSpec/strspc-manager/issues/511)) ([6d31c8b](https://github.com/SteerSpec/strspc-manager/commit/6d31c8ba602629049360bfe5972869f5266c6469))
+
 ## [1.70.0](https://github.com/SteerSpec/strspc-manager/compare/v1.69.0...v1.70.0) (2026-12-10)
 
 
