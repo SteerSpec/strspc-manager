@@ -931,7 +931,7 @@
     "module": "rule-lint",
     "severity": "Error",
     "title": "Superseded rule still Implemented",
-    "summary": "An Implemented rule is superseded, but none of its successors, the rules that name it in `supersedes` directly or through other rules (RUL-042), is Draft or Published (RULST-015).",
+    "summary": "An Implemented rule is superseded, but none of its successors, the rules that name it in `supersedes` directly or through other rules that are not Abandoned (RUL-042), is Draft or Published (RULST-015).",
     "fix": "Retire the superseded rule, now that a successor has taken over, or give it a Draft or Published successor.",
     "retired": false
   },

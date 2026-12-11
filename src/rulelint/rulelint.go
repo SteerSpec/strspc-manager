@@ -560,8 +560,9 @@ func checkSupersedesEntity(ef *entity.File, res *result.Result, path string) {
 // checkSupersededImplemented runs RL051: an Implemented rule that is
 // superseded stays Implemented only while one of its successors is Draft or
 // Published (RULST-015). A successor names the rule in `supersedes`, directly
-// or through other rules (RUL-042); successors live in the rule's own entity
-// (RUL-012), and a rule that names itself is not its own successor.
+// or through other rules (RUL-042), but not through an Abandoned one, which
+// is not waited for; successors live in the rule's own entity (RUL-012), and
+// a rule that names itself is not its own successor.
 func checkSupersededImplemented(ef *entity.File, res *result.Result, path string) {
 	named := map[string][]entity.Rule{} // rule ID → the rules naming it in supersedes
 	for _, r := range ef.Rules {
@@ -588,7 +589,11 @@ func checkSupersededImplemented(ef *entity.File, res *result.Result, path string
 				live = true
 			}
 			successors = append(successors, fmt.Sprintf("%s (%s)", s.ID, s.State))
-			queue = append(queue, named[s.ID]...)
+			if s.State != entity.StateAbandoned {
+				// An Abandoned successor never took effect: it is not waited
+				// for, and doesn't hand the wait on (RULST-015/01).
+				queue = append(queue, named[s.ID]...)
+			}
 		}
 		if live {
 			continue

@@ -11,7 +11,9 @@ import (
 
 // TestLintFile_SupersededImplemented checks RULST-015: an Implemented rule
 // that is superseded needs a successor (RUL-042: named in supersedes,
-// directly or through other rules) that is Draft or Published.
+// directly or through other rules) that is Draft or Published. An Abandoned
+// successor is not waited for, nor are the rules that supersede it
+// (RULST-015/01).
 func TestLintFile_SupersededImplemented(t *testing.T) {
 	type rl struct{ id, state, supersedes string }
 	tests := []struct {
@@ -26,6 +28,7 @@ func TestLintFile_SupersededImplemented(t *testing.T) {
 		{"one of two successors Published", []rl{{"ABC-001", "I", ""}, {"ABC-002", "A", "ABC-001"}, {"ABC-003", "P", "ABC-001"}}, nil},
 		{"Published successor through another", []rl{{"ABC-001", "I", ""}, {"ABC-002", "I", "ABC-001"}, {"ABC-003", "P", "ABC-002"}}, nil},
 		{"no live successor down the chain", []rl{{"ABC-001", "I", ""}, {"ABC-002", "I", "ABC-001"}, {"ABC-003", "A", "ABC-002"}}, []string{"ABC-001", "ABC-002"}},
+		{"Published successor through an Abandoned one", []rl{{"ABC-001", "I", ""}, {"ABC-002", "A", "ABC-001"}, {"ABC-003", "P", "ABC-002"}}, []string{"ABC-001"}},
 		{"superseded rule Retired", []rl{{"ABC-001", "R", ""}, {"ABC-002", "I", "ABC-001"}}, nil},
 		{"not superseded", []rl{{"ABC-001", "I", ""}}, nil},
 		{"names itself", []rl{{"ABC-001", "I", "ABC-001"}}, nil},

@@ -420,7 +420,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-lint",
 		Severity: "Error",
 		Title:    "Superseded rule still Implemented",
-		Summary:  "An Implemented rule is superseded, but none of its successors, the rules that name it in `supersedes` directly or through other rules (RUL-042), is Draft or Published (RULST-015).",
+		Summary:  "An Implemented rule is superseded, but none of its successors, the rules that name it in `supersedes` directly or through other rules that are not Abandoned (RUL-042), is Draft or Published (RULST-015).",
 		Fix:      "Retire the superseded rule, now that a successor has taken over, or give it a Draft or Published successor.",
 	},
 	{
