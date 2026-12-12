@@ -145,6 +145,24 @@ func TestProbes_FailureKeepsVerdicts(t *testing.T) {
 	}
 }
 
+// Probes too large for Jev only cost the hints: the verdict stands, with
+// no error, as the probes are optional.
+func TestProbes_TooLargeKeepsVerdictsWithoutError(t *testing.T) {
+	fast := violatedFast(nil)
+	fast.err, fast.failFrom = fmt.Errorf("%w: about 270000 tokens", jev.ErrDoesNotFit), 2
+	p := newTriage(t, fast, &fakeFull{}, Config{})
+	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{Diff: probeDiff, Inputs: []ruleeval.RuleInput{input("E-001")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := resp.Verdicts["E-001"]; v == nil || v.Verdict != ruleeval.Violated || v.Explanation != "full: E-001" {
+		t.Errorf("verdict = %+v, want the full evaluator's, without hints", v)
+	}
+	if len(resp.Errors) != 0 {
+		t.Errorf("Errors = %v, want none", resp.Errors)
+	}
+}
+
 func TestProbes_ManyFilesGroupedByDirectory(t *testing.T) {
 	var b strings.Builder
 	for i := range 300 {
