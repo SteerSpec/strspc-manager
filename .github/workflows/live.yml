@@ -32,9 +32,9 @@ jobs:
     steps:
       - name: Require the API key
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          KEY_SET: ${{ secrets.OPENAI_API_KEY != '' }}
         run: |
-          if [ -z "$OPENAI_API_KEY" ]; then
+          if [ "$KEY_SET" != true ]; then
             echo "::error::OPENAI_API_KEY is not available to this run"
             exit 1
           fi
