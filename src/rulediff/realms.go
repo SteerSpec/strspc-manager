@@ -854,7 +854,9 @@ func (c *realmComparison) walkRoots(rel string, existed bool, visit func(root, w
 // standard, which keeps RULST-012 (fail closed). Callers comparing one file,
 // such as a diff of a single entity file, use it to pass WithStandardRealm.
 func StandardRealmFile(baseDir, headDir, rel string) bool {
-	if !filepath.IsLocal(filepath.FromSlash(rel)) || strings.Contains(rel, `\`) {
+	// Only a canonical slash path: one like a/../b could walk past what base
+	// holds at b.
+	if !filepath.IsLocal(filepath.FromSlash(rel)) || strings.Contains(rel, `\`) || path.Clean(rel) != rel {
 		return false
 	}
 	c := &realmComparison{baseKinds: map[string]*realmkind.Finder{}, headKinds: map[string]*realmkind.Finder{}}
@@ -888,8 +890,9 @@ func StandardRealmFile(baseDir, headDir, rel string) bool {
 // slash path rel through real directories (held), and whether its answer can
 // be trusted (readable). A link or a special file at rel or on the way, even a
 // dangling one, is something the comparison won't read: not readable. A path
-// that stops, or meets a regular file where a directory would be, means base
-// can't hold the file: not held, as CompareRealms reads it.
+// that stops, meets a regular file where a directory would be, or ends at a
+// directory means base doesn't hold the file: not held, as CompareRealms
+// reads it.
 func baseHolds(root, rel string) (held, readable bool) {
 	parts := strings.Split(rel, "/")
 	cur := root
@@ -902,7 +905,8 @@ func baseHolds(root, rel string) (held, readable bool) {
 		case err != nil:
 			return false, false
 		case i == len(parts)-1:
-			return info.Mode().IsRegular(), info.Mode().IsRegular()
+			// A directory there is no file, as CompareRealms reads it.
+			return info.Mode().IsRegular(), info.Mode().IsRegular() || info.IsDir()
 		case info.Mode().IsRegular():
 			return false, true
 		case !info.IsDir():

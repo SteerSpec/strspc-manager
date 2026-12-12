@@ -102,3 +102,24 @@ func TestStandardRealmFile_BasePathObstructed(t *testing.T) {
 		})
 	}
 }
+
+// A path that isn't canonical is refused, as it could step past the base
+// file, and a directory where base would hold the file is not the file: it is
+// new and head decides, as in CompareRealms.
+func TestStandardRealmFile_PathForms(t *testing.T) {
+	ent := `{"entity":{"id":"STD"},"rules":[]}`
+	head := tree{"realm.json": stdRealm, "STD.json": ent, "missing/keep": "x", "x/keep": "x"}.write(t)
+	base := tree{"realm.json": codeRealm, "STD.json": ent}.write(t)
+	for _, rel := range []string{"missing/../STD.json", "./STD.json", "x//STD.json"} {
+		if StandardRealmFile(base, head, rel) {
+			t.Errorf("%q counts as standard", rel)
+		}
+	}
+	dirBase := tree{"realm.json": stdRealm, "STD.json/keep": "x"}.write(t)
+	if !StandardRealmFile(dirBase, head, "STD.json") {
+		t.Error("a directory in base where the file would be is not read as no file")
+	}
+	if inner := runRealms(dirBase, head).standardFile("STD.json"); !inner {
+		t.Error("CompareRealms decides otherwise")
+	}
+}
