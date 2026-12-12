@@ -38,6 +38,9 @@ import (
 
 // Defaults applied when the corresponding Config field is zero.
 const (
+	// DefaultModel is the model called when Config.Model is empty. The live
+	// tests (.github/workflows/live.yml) confirmed it, with strict schemas.
+	DefaultModel = "gpt-6-luna"
 	// DefaultBaseURL is the OpenAI API.
 	DefaultBaseURL = "https://api.openai.com/v1"
 	// EnvAPIKey is the environment variable consulted for the OpenAI key
@@ -89,8 +92,7 @@ var validEfforts = map[string]bool{"low": true, "medium": true, "high": true, "x
 type Config struct {
 	// APIKey defaults to $OPENAI_API_KEY.
 	APIKey string
-	// Model is the model to call. It is required: no default is assumed
-	// until the live API has confirmed one (strspc-manager-52j.1.4).
+	// Model is the model to call; empty for DefaultModel.
 	Model string
 	// BaseURL is the API root the path /chat/completions is appended to;
 	// empty for DefaultBaseURL. It must be https, or http to a loopback
@@ -157,7 +159,7 @@ func New(cfg Config) (*Provider, error) {
 		return nil, fmt.Errorf("%s: invalid effort %q (want low, medium, high, xhigh or max)", name, cfg.Effort)
 	}
 	if cfg.Model == "" {
-		return nil, fmt.Errorf("%s: no model (set evaluator.model)", name)
+		cfg.Model = DefaultModel
 	}
 	if cfg.BaseURL == "" {
 		cfg.BaseURL = DefaultBaseURL

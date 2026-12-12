@@ -558,9 +558,9 @@ func TestNew_Validation(t *testing.T) {
 	if _, err := openai.New(openai.Config{}); !errors.Is(err, ruleeval.ErrUnavailable) || !strings.Contains(err.Error(), openai.EnvAPIKey) {
 		t.Errorf("missing key: err = %v", err)
 	}
-	// No model is assumed until the live API has confirmed one.
-	if _, err := openai.New(openai.Config{APIKey: "k"}); err == nil || !strings.Contains(err.Error(), "no model") {
-		t.Errorf("missing model: err = %v", err)
+	// Without a model, the default the live tests confirmed.
+	if p, err := openai.New(openai.Config{APIKey: "k"}); err != nil || p.Model() != openai.DefaultModel || openai.DefaultModel != "gpt-6-luna" {
+		t.Errorf("default model: %v, %v", p, err)
 	}
 	if _, err := openai.New(openai.Config{APIKey: "k", Model: testModel, Effort: "ultra"}); err == nil {
 		t.Error("invalid effort accepted")

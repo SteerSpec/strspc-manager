@@ -306,10 +306,10 @@ The optional `evaluator` object (SPCFG-006) declares:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `provider` | string or null | The AI provider (e.g., `claude`, `openai`, `ollama`), or `static-only` or null for no evaluator (SPCFG-014). Required. Only `claude` is implemented today; `openai` and `ollama` are reserved and currently fail with an explicit not-implemented error. The strings `static` and `null` are unknown providers. |
+| `provider` | string or null | The AI provider (e.g., `claude`, `openai`, `ollama`), or `static-only` or null for no evaluator (SPCFG-014). Required. `claude` and `openai` (experimental) are implemented; `ollama` is reserved and fails with an explicit not-implemented error. The strings `static` and `null` are unknown providers. |
 | `endpoint` | string or null | Custom endpoint URL, or `null` for provider default. Optional. |
-| `model` | string | Model identifier passed to the provider (default `claude-haiku-5-5` for `claude`). Optional. |
-| `effort` | string | Reasoning effort hint: `low`, `medium` (default), `high`, `xhigh` or `max`. Optional. |
+| `model` | string | Model identifier passed to the provider (default `claude-haiku-5-5` for `claude`, `gpt-6-luna` for `openai`). Optional. |
+| `effort` | string | Reasoning effort hint: `low`, `medium`, `high`, `xhigh` or `max`. Optional; `claude` defaults to `medium`, and `openai` sends none, leaving it to the model. |
 | `triage` | object | A cheap evaluator in front of the provider (SPCFGTRIAGE, Draft); §8.3. Optional; left out, every rule goes to the provider. |
 
 The `triage` object declares:
@@ -930,7 +930,7 @@ rules:
     scope: local
 
 evaluator:
-  provider: claude          # or static-only or null for no evaluator (openai, ollama reserved)
+  provider: claude          # or openai (experimental), or static-only or null for no evaluator (ollama reserved)
   endpoint: null            # defaults per provider
   model: claude-haiku-5-5   # provider default when omitted
   effort: medium            # low | medium | high | xhigh | max
