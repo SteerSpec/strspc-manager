@@ -7,7 +7,9 @@
 //
 // A Jev failure fails the batch. No rule is sent to the full evaluator
 // unless Jev judged it and did not clear it, so a rule Jev could not judge
-// gets no verdict.
+// gets no verdict. The exception is a diff or file set too large for Jev
+// (jev.ErrDoesNotFit): triage is skipped and every rule goes to the full
+// evaluator, which splits what Jev cannot.
 package triage
 
 import (
@@ -184,7 +186,9 @@ func (p *Provider) Evaluate(ctx context.Context, req ruleeval.EvalRequest) (*rul
 // EvaluateBatch asks Jev about every rule of req, clears those under the
 // threshold and sends the rest to the full evaluator with the rest of req
 // unchanged. A Jev or full evaluator failure fails the batch. A rule Jev
-// gives no answer for gets no verdict, and an error in the response.
+// gives no answer for gets no verdict, and an error in the response. When
+// req is too large for Jev, every rule goes to the full evaluator, with no
+// probes.
 func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest) (*ruleeval.BatchResponse, error) {
 	out := &ruleeval.BatchResponse{Verdicts: map[string]*ruleeval.EvalResponse{}}
 	if len(req.Inputs) == 0 {
@@ -196,6 +200,11 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 		questions[in.Rule.ID] = question(in, audit)
 	}
 	resp, err := p.fast.Ask(ctx, state(req), questions)
+	if errors.Is(err, jev.ErrDoesNotFit) {
+		// Too large for Jev, which does not split: skip triage rather than
+		// fail a change the full evaluator can judge in parts.
+		return p.evaluateFull(ctx, req)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("triage: %w", err)
 	}
@@ -219,12 +228,9 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 		return out, nil
 	}
 
-	full, err := p.full.EvaluateBatch(ctx, rest)
+	full, err := p.evaluateFull(ctx, rest)
 	if err != nil {
 		return nil, err
-	}
-	if full == nil {
-		return nil, errors.New("triage: the full evaluator returned no response")
 	}
 	for id, v := range full.Verdicts {
 		out.Verdicts[id] = v
@@ -239,6 +245,11 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 			byID[in.Rule.ID] = in
 		}
 		hints, err := p.probe(ctx, req, byID, ids)
+		if errors.Is(err, jev.ErrDoesNotFit) {
+			// The probes are optional: too large for Jev costs only the
+			// hints.
+			return out, nil
+		}
 		if err != nil {
 			out.Errors = append(out.Errors, fmt.Errorf("triage: Jev probes failed: %w", err))
 			return out, nil
@@ -250,6 +261,18 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 		}
 	}
 	return out, nil
+}
+
+// evaluateFull sends the rules of req to the full evaluator.
+func (p *Provider) evaluateFull(ctx context.Context, req ruleeval.BatchRequest) (*ruleeval.BatchResponse, error) {
+	full, err := p.full.EvaluateBatch(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	if full == nil {
+		return nil, errors.New("triage: the full evaluator returned no response")
+	}
+	return full, nil
 }
 
 // clear returns the verdict of a rule Jev clears, or nil when the rule
