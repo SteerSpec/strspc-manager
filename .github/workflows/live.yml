@@ -1,0 +1,68 @@
+name: Live provider tests
+
+# Runs the live tests of the openai provider against the real API, with the
+# organization secret OPENAI_API_KEY: on demand, with the model to test, and
+# on a pull request that changes the provider, the engine under it or the
+# prompts. A pull request from a fork gets no secrets and is skipped.
+# The tests make a handful of requests to a small model.
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: OpenAI model to test
+        required: true
+        default: gpt-6-luna
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - src/ruleeval/openai/**
+      - src/ruleeval/internal/chat/**
+      - src/ruleeval/internal/audit/**
+      - src/ruleeval/internal/plan/**
+      - src/ruleeval/prompt/**
+      - .github/workflows/live.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  openai:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      OPENAI_MODEL: ${{ inputs.model || 'gpt-6-luna' }}
+    steps:
+      - name: Require the API key
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [ -z "$OPENAI_API_KEY" ]; then
+            echo "::error::OPENAI_API_KEY is not available to this run"
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: List the chat models the key can call
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          curl -fsS https://api.openai.com/v1/models -H "Authorization: Bearer $OPENAI_API_KEY" \
+            | jq -r '.data[].id' | grep -E '^(gpt|o[0-9])' | sort > models.txt
+          cat models.txt
+          if grep -qxF "$OPENAI_MODEL" models.txt; then
+            echo "::notice::$OPENAI_MODEL is listed"
+          else
+            echo "::warning::$OPENAI_MODEL is not among the models this key lists"
+          fi
+      - name: Live tests
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: go test -tags live ./src/ruleeval/openai/ -run TestLive -v -count=1
