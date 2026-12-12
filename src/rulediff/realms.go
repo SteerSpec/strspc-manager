@@ -870,11 +870,9 @@ func StandardRealmFile(baseDir, headDir, rel string) bool {
 		if c.base, err = resolveDir(baseDir); err != nil {
 			return false
 		}
-		if existed, err = realmfs.RegularUnder(c.base, rel); err != nil {
+		var readable bool
+		if existed, readable = baseHolds(c.base, rel); !readable {
 			return false
-		}
-		if _, err := os.Lstat(filepath.Join(c.base, filepath.FromSlash(rel))); !existed && err == nil {
-			return false // Something base holds there that the comparison won't read.
 		}
 	}
 	standard := true
@@ -884,6 +882,34 @@ func StandardRealmFile(baseDir, headDir, rel string) bool {
 		}
 	})
 	return standard
+}
+
+// baseHolds reports whether the base tree at root holds a regular file at the
+// slash path rel through real directories (held), and whether its answer can
+// be trusted (readable). A link or a special file at rel or on the way, even a
+// dangling one, is something the comparison won't read: not readable. A path
+// that stops, or meets a regular file where a directory would be, means base
+// can't hold the file: not held, as CompareRealms reads it.
+func baseHolds(root, rel string) (held, readable bool) {
+	parts := strings.Split(rel, "/")
+	cur := root
+	for i, part := range parts {
+		cur = filepath.Join(cur, part)
+		info, err := os.Lstat(cur)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return false, true
+		case err != nil:
+			return false, false
+		case i == len(parts)-1:
+			return info.Mode().IsRegular(), info.Mode().IsRegular()
+		case info.Mode().IsRegular():
+			return false, true
+		case !info.IsDir():
+			return false, false // A link or a special file where a directory would be.
+		}
+	}
+	return false, true
 }
 
 // standardFile reports whether the entity file at rel is a Standard Realm's in

@@ -61,3 +61,44 @@ func TestStandardRealmFile_FailsClosed(t *testing.T) {
 		t.Error("a path outside head counts as standard")
 	}
 }
+
+// A link in base where a directory on the way would be, dangling or not, is
+// something the comparison won't read: not standard. A regular file there
+// means base can't hold the file, so it is new and head decides, as in
+// CompareRealms.
+func TestStandardRealmFile_BasePathObstructed(t *testing.T) {
+	ent := `{"entity":{"id":"STD"},"rules":[]}`
+	headDir := tree{"realm.json": codeParent, childManifest: stdChild, "app/STD.json": ent}.write(t)
+	if !StandardRealmFile("", headDir, "app/STD.json") {
+		t.Fatal("head alone is not standard: the cases would prove nothing")
+	}
+	for _, tc := range []struct {
+		name     string
+		obstruct func(t *testing.T, base string) error
+		want     bool
+	}{
+		{"dangling link", func(_ *testing.T, base string) error {
+			return os.Symlink(filepath.Join(base, "nowhere"), filepath.Join(base, "app"))
+		}, false},
+		{"link to a directory", func(t *testing.T, base string) error {
+			real := filepath.Join(base, "real")
+			if err := os.MkdirAll(real, 0o750); err != nil {
+				t.Fatal(err)
+			}
+			return os.Symlink(real, filepath.Join(base, "app"))
+		}, false},
+		{"regular file", func(_ *testing.T, base string) error {
+			return os.WriteFile(filepath.Join(base, "app"), []byte("x"), 0o600)
+		}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := tree{"realm.json": codeParent}.write(t)
+			if err := tc.obstruct(t, base); err != nil {
+				t.Skip("can't build the base:", err)
+			}
+			if got := StandardRealmFile(base, headDir, "app/STD.json"); got != tc.want {
+				t.Errorf("StandardRealmFile = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
