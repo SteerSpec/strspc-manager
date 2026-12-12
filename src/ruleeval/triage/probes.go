@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
-	"github.com/SteerSpec/strspc-manager/src/ruleeval/claude"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/internal/plan"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/jev"
 )
 
@@ -80,7 +80,7 @@ func newSubject(req ruleeval.BatchRequest) subject {
 			s.targets[f.Path] = lineRanges(f.Content)
 		}
 	} else {
-		for _, f := range claude.SplitDiff(req.Diff) {
+		for _, f := range plan.SplitDiff(req.Diff) {
 			paths = append(paths, f.Path)
 			s.targets[f.Path] = hunkTargets(f.Hunks)
 		}

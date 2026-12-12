@@ -10,6 +10,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go"
 
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/internal/plan"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/prompt"
 )
 
@@ -60,7 +61,7 @@ func (p *Provider) auditInParts(ctx context.Context, req ruleeval.BatchRequest, 
 		files := cache.toExtract(group)
 		gp := groupParts{files: files}
 		// Lines too large to send were reported with the whole set.
-		gp.parts, gp.shown, _ = chunkFileParts(files, bytesForTokens(rp.budget))
+		gp.parts, gp.shown, _ = chunkFileParts(files, plan.BytesForTokens(rp.budget))
 		plans[g] = gp
 		for c := range gp.parts {
 			byGroup[g] = append(byGroup[g], len(items))
@@ -307,8 +308,8 @@ func (p *Provider) planJudge(inputs []ruleeval.RuleInput, findings map[string][]
 	if len(inputs) == 0 {
 		return jp
 	}
-	available := p.cfg.MaxInputTokens - estimateTokens(prompt.AuditJudgeSystem()) - requestOverheadTokens
-	listed, unlisted := capFiles(paths, bytesForTokens(available)/fileListShare)
+	available := p.cfg.MaxInputTokens - plan.EstimateTokens(prompt.AuditJudgeSystem()) - requestOverheadTokens
+	listed, unlisted := plan.CapFiles(paths, plan.BytesForTokens(available)/plan.FileListShare)
 	if unlisted > 0 {
 		// Without the full list a file the list does not name cannot be told
 		// from one that is absent, so the result must not pass as complete.
@@ -317,12 +318,12 @@ func (p *Provider) planJudge(inputs []ruleeval.RuleInput, findings map[string][]
 			unlisted, len(listed)+unlisted))
 	}
 	jp.scope = prompt.AuditScope(listed, unlisted, unread)
-	budget := available - estimateTokens(jp.scope+prompt.FindingsBlock(nil, nil))
+	budget := available - plan.EstimateTokens(jp.scope+prompt.FindingsBlock(nil, nil))
 
 	var cur []ruleeval.RuleInput
 	curTokens := 0
 	for _, in := range inputs {
-		n := ruleTokens(in) + estimateTokens(prompt.RuleFindings(in.Rule.ID, findings[in.Rule.ID])) +
+		n := ruleTokens(in) + plan.EstimateTokens(prompt.RuleFindings(in.Rule.ID, findings[in.Rule.ID])) +
 			schemaTokens(prompt.JudgeSchema([]string{in.Rule.ID}))
 		if n > budget {
 			jp.errs = append(jp.errs, fmt.Errorf(
