@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -787,36 +788,49 @@ func (c *realmComparison) compareFile(rel string) {
 	}
 
 	changed, standardRoot, everyRoot := false, "", true
+	c.walkRoots(rel, existed, func(root, was, now string) {
+		if now != entity.KindStandard || existed && was != entity.KindStandard {
+			everyRoot = false
+		}
+		if existed && was != now && !changed {
+			changed = true
+			c.res.Add(result.Diagnostic{
+				Module:   module,
+				Code:     "RD028",
+				Severity: result.Error,
+				Message:  fmt.Sprintf("file moved from a %s Realm to a %s Realm for a source rooted at %q%s: the manifests around rules that already exist may not change their kind (STDRLM-011); add a new Realm with new files instead", kindName(was), kindName(now), root, c.whyCode(root, rel, was, now)),
+				Path:     rel,
+			})
+		}
+		if now == entity.KindStandard && standardRoot == "" {
+			standardRoot = root
+		}
+	})
+	if everyRoot {
+		c.standard[rel] = true
+	}
+	if standardRoot != "" {
+		c.checkSupersession(rel, existed, standardRoot)
+	}
+}
+
+// walkRoots calls visit with the kind of the file at rel in base (was, empty
+// unless existed) and in head (now) for a source rooted at the tree's root
+// and below each directory holding a manifest on either side, as compareFile
+// describes: the roots in between give the same kinds.
+func (c *realmComparison) walkRoots(rel string, existed bool, visit func(root, was, now string)) {
 	root, rest := ".", rel
 	for lookUp := true; ; {
 		if lookUp {
 			was, now := "", kindIn(c.headKinds, c.head, root, rel)
-			if now != entity.KindStandard {
-				everyRoot = false
-			}
 			if existed {
 				was = kindIn(c.baseKinds, c.base, root, rel)
-				if was != entity.KindStandard {
-					everyRoot = false
-				}
-				if was != now && !changed {
-					changed = true
-					c.res.Add(result.Diagnostic{
-						Module:   module,
-						Code:     "RD028",
-						Severity: result.Error,
-						Message:  fmt.Sprintf("file moved from a %s Realm to a %s Realm for a source rooted at %q%s: the manifests around rules that already exist may not change their kind (STDRLM-011); add a new Realm with new files instead", kindName(was), kindName(now), root, c.whyCode(root, rel, was, now)),
-						Path:     rel,
-					})
-				}
 			}
-			if now == entity.KindStandard && standardRoot == "" {
-				standardRoot = root
-			}
+			visit(root, was, now)
 		}
 		dir, below, ok := strings.Cut(rest, "/")
 		if !ok {
-			break
+			return
 		}
 		// A source rooted below root no longer sees root's manifest, if it
 		// has one; otherwise it sees the same manifests.
@@ -828,12 +842,78 @@ func (c *realmComparison) compareFile(rel string) {
 		}
 		rest = below
 	}
-	if everyRoot {
-		c.standard[rel] = true
+}
+
+// StandardRealmFile reports whether the entity file at the slash path rel
+// below headDir is a Standard Realm's, as CompareRealms and CompareDir decide
+// it for WithStandardRealm: for every directory a source could be rooted at,
+// in headDir and, when baseDir holds the file, in baseDir too. Only then may
+// its Published rules go to Terminated with no successor (STDRLM-010). An
+// empty baseDir means there is no base. Anything that can't be read, a link,
+// a manifest that doesn't parse, or a path that isn't local, counts as not
+// standard, which keeps RULST-012 (fail closed). Callers comparing one file,
+// such as a diff of a single entity file, use it to pass WithStandardRealm.
+func StandardRealmFile(baseDir, headDir, rel string) bool {
+	// Only a canonical slash path: one like a/../b could walk past what base
+	// holds at b.
+	if !filepath.IsLocal(filepath.FromSlash(rel)) || strings.Contains(rel, `\`) || path.Clean(rel) != rel {
+		return false
 	}
-	if standardRoot != "" {
-		c.checkSupersession(rel, existed, standardRoot)
+	c := &realmComparison{baseKinds: map[string]*realmkind.Finder{}, headKinds: map[string]*realmkind.Finder{}}
+	var err error
+	if c.head, err = resolveDir(headDir); err != nil {
+		return false
 	}
+	if ok, err := realmfs.RegularUnder(c.head, rel); err != nil || !ok {
+		return false
+	}
+	existed := false
+	if baseDir != "" {
+		if c.base, err = resolveDir(baseDir); err != nil {
+			return false
+		}
+		var readable bool
+		if existed, readable = baseHolds(c.base, rel); !readable {
+			return false
+		}
+	}
+	standard := true
+	c.walkRoots(rel, existed, func(_, was, now string) {
+		if now != entity.KindStandard || existed && was != entity.KindStandard {
+			standard = false
+		}
+	})
+	return standard
+}
+
+// baseHolds reports whether the base tree at root holds a regular file at the
+// slash path rel through real directories (held), and whether its answer can
+// be trusted (readable). A link or a special file at rel or on the way, even a
+// dangling one, is something the comparison won't read: not readable. A path
+// that stops, meets a regular file where a directory would be, or ends at a
+// directory means base doesn't hold the file: not held, as CompareRealms
+// reads it.
+func baseHolds(root, rel string) (held, readable bool) {
+	parts := strings.Split(rel, "/")
+	cur := root
+	for i, part := range parts {
+		cur = filepath.Join(cur, part)
+		info, err := os.Lstat(cur)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return false, true
+		case err != nil:
+			return false, false
+		case i == len(parts)-1:
+			// A directory there is no file, as CompareRealms reads it.
+			return info.Mode().IsRegular(), info.Mode().IsRegular() || info.IsDir()
+		case info.Mode().IsRegular():
+			return false, true
+		case !info.IsDir():
+			return false, false // A link or a special file where a directory would be.
+		}
+	}
+	return false, true
 }
 
 // standardFile reports whether the entity file at rel is a Standard Realm's in
