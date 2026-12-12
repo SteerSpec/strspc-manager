@@ -10,9 +10,10 @@ import (
 )
 
 // TestLintFile_SupersededImplemented checks RULST-015: an Implemented rule
-// that is superseded needs a successor (RUL-042: named in supersedes,
-// directly or through other rules) that is Draft or Published. An Abandoned
-// successor is not waited for, nor are the rules that supersede it
+// that is superseded, named in supersedes by a Published, Implemented, Retired
+// or Terminated rule (RUL-032), needs a successor (RUL-042: named in
+// supersedes, directly or through other rules) that is Draft or Published. An
+// Abandoned successor is not waited for, nor are the rules that supersede it
 // (RULST-015/01).
 func TestLintFile_SupersededImplemented(t *testing.T) {
 	type rl struct{ id, state, supersedes string }
@@ -24,11 +25,14 @@ func TestLintFile_SupersededImplemented(t *testing.T) {
 		{"successor Published", []rl{{"ABC-001", "I", ""}, {"ABC-002", "P", "ABC-001"}}, nil},
 		{"successor Draft", []rl{{"ABC-001", "I", ""}, {"ABC-002", "D", "ABC-001"}}, nil},
 		{"successor Implemented", []rl{{"ABC-001", "I", ""}, {"ABC-002", "I", "ABC-001"}}, []string{"ABC-001"}},
-		{"successor Abandoned", []rl{{"ABC-001", "I", ""}, {"ABC-002", "A", "ABC-001"}}, []string{"ABC-001"}},
+		{"named only by an Abandoned rule", []rl{{"ABC-001", "I", ""}, {"ABC-002", "A", "ABC-001"}}, nil},
+		{"successors Implemented and Abandoned", []rl{{"ABC-001", "I", ""}, {"ABC-002", "I", "ABC-001"}, {"ABC-003", "A", "ABC-001"}}, []string{"ABC-001"}},
+		{"successor Terminated, its successor Published", []rl{{"ABC-001", "I", ""}, {"ABC-002", "T", "ABC-001"}, {"ABC-003", "P", "ABC-002"}}, nil},
 		{"one of two successors Published", []rl{{"ABC-001", "I", ""}, {"ABC-002", "A", "ABC-001"}, {"ABC-003", "P", "ABC-001"}}, nil},
 		{"Published successor through another", []rl{{"ABC-001", "I", ""}, {"ABC-002", "I", "ABC-001"}, {"ABC-003", "P", "ABC-002"}}, nil},
-		{"no live successor down the chain", []rl{{"ABC-001", "I", ""}, {"ABC-002", "I", "ABC-001"}, {"ABC-003", "A", "ABC-002"}}, []string{"ABC-001", "ABC-002"}},
-		{"Published successor through an Abandoned one", []rl{{"ABC-001", "I", ""}, {"ABC-002", "A", "ABC-001"}, {"ABC-003", "P", "ABC-002"}}, []string{"ABC-001"}},
+		{"no live successor down the chain", []rl{{"ABC-001", "I", ""}, {"ABC-002", "I", "ABC-001"}, {"ABC-003", "R", "ABC-002"}}, []string{"ABC-001", "ABC-002"}},
+		{"Published rule through an Abandoned one", []rl{{"ABC-001", "I", ""}, {"ABC-002", "A", "ABC-001"}, {"ABC-003", "P", "ABC-002"}}, nil},
+		{"Published rule through an Abandoned one, beside an Implemented successor", []rl{{"ABC-001", "I", ""}, {"ABC-002", "I", "ABC-001"}, {"ABC-003", "A", "ABC-001"}, {"ABC-004", "P", "ABC-003"}}, []string{"ABC-001"}},
 		{"superseded rule Retired", []rl{{"ABC-001", "R", ""}, {"ABC-002", "I", "ABC-001"}}, nil},
 		{"not superseded", []rl{{"ABC-001", "I", ""}}, nil},
 		{"names itself", []rl{{"ABC-001", "I", "ABC-001"}}, nil},

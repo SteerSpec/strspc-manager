@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -559,10 +560,12 @@ func checkSupersedesEntity(ef *entity.File, res *result.Result, path string) {
 
 // checkSupersededImplemented runs RL051: an Implemented rule that is
 // superseded stays Implemented only while one of its successors is Draft or
-// Published (RULST-015). A successor names the rule in `supersedes`, directly
-// or through other rules (RUL-042), but not through an Abandoned one, which
-// is not waited for; successors live in the rule's own entity (RUL-012), and
-// a rule that names itself is not its own successor.
+// Published (RULST-015). A rule is superseded once a Published, Implemented,
+// Retired or Terminated rule names it in `supersedes` (RUL-032). A successor
+// names the rule in `supersedes`, directly or through other rules (RUL-042),
+// but not through an Abandoned one, which is not waited for; successors live
+// in the rule's own entity (RUL-012), and a rule that names itself is not its
+// own successor.
 func checkSupersededImplemented(ef *entity.File, res *result.Result, path string) {
 	named := map[string][]entity.Rule{} // rule ID → the rules naming it in supersedes
 	for _, r := range ef.Rules {
@@ -571,13 +574,13 @@ func checkSupersededImplemented(ef *entity.File, res *result.Result, path string
 		}
 	}
 	for _, r := range ef.Rules {
-		if r.State != entity.StateImplemented || len(named[r.ID]) == 0 {
+		if r.State != entity.StateImplemented || !slices.ContainsFunc(named[r.ID], supersedes) {
 			continue
 		}
 		var successors []string
 		live := false
 		seen := map[string]bool{r.ID: true}
-		queue := append([]entity.Rule(nil), named[r.ID]...)
+		queue := slices.Clone(named[r.ID])
 		for len(queue) > 0 && !live {
 			s := queue[0]
 			queue = queue[1:]
@@ -607,6 +610,16 @@ func checkSupersededImplemented(ef *entity.File, res *result.Result, path string
 			Path: path + "/rules/" + r.ID,
 		})
 	}
+}
+
+// supersedes reports whether r, naming a rule in `supersedes`, supersedes it:
+// whether r is Published, Implemented, Retired or Terminated (RUL-032).
+func supersedes(r entity.Rule) bool {
+	switch r.State {
+	case entity.StatePublished, entity.StateImplemented, entity.StateRetired, entity.StateTerminated:
+		return true
+	}
+	return false
 }
 
 // getCompiledSchema returns the cached compiled JSON Schema. On first
