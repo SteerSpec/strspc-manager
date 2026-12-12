@@ -13,8 +13,8 @@ import (
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/openai"
 )
 
-// The live tests call the real API with the model OPENAI_MODEL names. Run
-// with:
+// The live tests call the real API with the model named by OPENAI_MODEL.
+// Run with:
 //
 //	OPENAI_API_KEY=... OPENAI_MODEL=... go test -tags live ./src/ruleeval/openai/ -run TestLive -v
 //
@@ -61,8 +61,8 @@ func commandFile(name string, n int, long bool) ruleeval.File {
 	return ruleeval.File{Path: "src/cmd/" + name + ".go", Content: b.String()}
 }
 
-// TestLive_Audit audits files against the Long description rule, as rule
-// verify does, and checks that the command without one is found: in one
+// TestLive_Audit audits files against CMD-001, as rule verify does, and
+// checks that the command without a Long description is found: in one
 // request, then split into parts by a small input budget, which sends the
 // findings and judgement schemas.
 func TestLive_Audit(t *testing.T) {

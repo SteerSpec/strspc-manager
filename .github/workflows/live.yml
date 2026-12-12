@@ -1,9 +1,10 @@
 name: Live provider tests
 
 # Runs the live tests of the openai provider against the real API, with the
-# organization secret OPENAI_API_KEY: on demand, with the model to test, and
-# on a pull request that changes the provider, the engine under it or the
-# prompts. A pull request from a fork gets no secrets and is skipped.
+# organization secret OPENAI_API_KEY, on demand with the model to test. It
+# runs only on develop or main: the tests are code the run executes, so a
+# branch's own code must never receive the key. Run it after a change to
+# the provider, the engines under it or the prompts is merged.
 # The tests make a handful of requests to a small model.
 
 on:
@@ -13,15 +14,6 @@ on:
         description: OpenAI model to test
         required: true
         default: gpt-6-luna
-  pull_request:
-    branches: [main, develop]
-    paths:
-      - src/ruleeval/openai/**
-      - src/ruleeval/internal/chat/**
-      - src/ruleeval/internal/audit/**
-      - src/ruleeval/internal/plan/**
-      - src/ruleeval/prompt/**
-      - .github/workflows/live.yml
 
 permissions:
   contents: read
@@ -32,11 +24,11 @@ concurrency:
 
 jobs:
   openai:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      OPENAI_MODEL: ${{ inputs.model || 'gpt-6-luna' }}
+      OPENAI_MODEL: ${{ inputs.model }}
     steps:
       - name: Require the API key
         env:
