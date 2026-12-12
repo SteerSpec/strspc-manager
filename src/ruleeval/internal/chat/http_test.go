@@ -132,10 +132,37 @@ func TestRetryable(t *testing.T) {
 }
 
 func TestParseRetryAfter(t *testing.T) {
-	if parseRetryAfter("") != -1 || parseRetryAfter("soon") != -1 || parseRetryAfter("3") != 3*time.Second {
-		t.Error("seconds or nothing")
+	for _, tc := range []struct {
+		in   string
+		want time.Duration
+	}{
+		{"", -1},
+		{"soon", -1},
+		{"3", 3 * time.Second},
+		{time.Now().Add(-time.Hour).UTC().Format(http.TimeFormat), 0}, // a past date waits nothing
+	} {
+		if got := parseRetryAfter(tc.in); got != tc.want {
+			t.Errorf("parseRetryAfter(%q) = %v, want %v", tc.in, got, tc.want)
+		}
 	}
-	if d := parseRetryAfter(time.Now().Add(-time.Hour).UTC().Format(http.TimeFormat)); d != 0 {
-		t.Errorf("a past date waits nothing, got %v", d)
+}
+
+// A cancellation while waiting to retry is reported as such, not as the
+// failure that was to be retried.
+func TestPostJSON_CancelledDuringBackoff(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "5")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err := client(3).PostJSON(ctx, srv.URL, map[string]int{"q": 1})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("err = %v, want the context's", err)
+	}
+	if time.Since(start) > 2*time.Second {
+		t.Errorf("waited %v despite the cancellation", time.Since(start))
 	}
 }

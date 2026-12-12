@@ -17,6 +17,7 @@ import (
 	"github.com/SteerSpec/strspc-manager/src/internal/httpsonly"
 	"github.com/SteerSpec/strspc-manager/src/internal/replay"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/internal/chat"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/openai"
 )
 
@@ -217,7 +218,14 @@ func scenarios() []scenario {
 			script: func(w http.ResponseWriter, _ string, _ int) {
 				writeJSON(w, 401, apiError("invalid_request_error", "invalid_api_key", "Incorrect API key provided."))
 			},
-			check: wantErr(ruleeval.ErrUnavailable),
+			check: func(t *testing.T, resp *ruleeval.BatchResponse, err error, p *openai.Provider, rt *replay.Transport) {
+				wantErr(ruleeval.ErrUnavailable)(t, resp, err, p, rt)
+				// The response stays in the chain, for a caller to read.
+				var se *chat.StatusError
+				if !errors.As(err, &se) || se.Status != http.StatusUnauthorized {
+					t.Errorf("err = %v does not wrap the 401", err)
+				}
+			},
 		},
 		{
 			name: "model_not_found",
@@ -263,7 +271,12 @@ func scenarios() []scenario {
 			script: func(w http.ResponseWriter, _ string, _ int) {
 				writeJSON(w, 400, apiError("invalid_request_error", "context_length_exceeded", "This model's maximum context length is 8192 tokens."))
 			},
-			check: wantErr(openai.ErrContextExceeded),
+			check: func(t *testing.T, resp *ruleeval.BatchResponse, err error, p *openai.Provider, rt *replay.Transport) {
+				wantErr(openai.ErrContextExceeded)(t, resp, err, p, rt)
+				if se := new(chat.StatusError); !errors.As(err, &se) {
+					t.Errorf("err = %v does not wrap the 400", err)
+				}
+			},
 		},
 		{
 			name: "bad_request",
@@ -371,6 +384,9 @@ func scenarios() []scenario {
 			check: func(t *testing.T, _ *ruleeval.BatchResponse, err error, p *openai.Provider, rt *replay.Transport) {
 				if err == nil || !strings.Contains(err.Error(), "Invalid schema") {
 					t.Fatalf("err = %v, want the invalid schema error", err)
+				}
+				if var400 := new(chat.StatusError); !errors.As(err, &var400) {
+					t.Errorf("err = %v does not wrap the 400", err)
 				}
 				if n := rt.Requests(); n != 1 {
 					t.Errorf("sent %d requests, want 1: no resend without the schema", n)

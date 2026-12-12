@@ -371,6 +371,22 @@ func TestCheckConflict(t *testing.T) {
 		t.Errorf("an empty explanation is asked again once: %d requests", len(s.reqs))
 	}
 
+	// A reply without the verdict must not pass for "no conflict", as it
+	// would decoded into a bool: it is asked again, then refused.
+	missing := &script{reply: func(_ Request, call int) (*Reply, error) {
+		if call == 1 {
+			return text(`{"explanation": "They agree."}`), nil
+		}
+		return text(`{"conflicts": true, "explanation": "Short and long cannot both hold."}`), nil
+	}}
+	if resp, err := newProvider(missing).CheckConflict(context.Background(), ruleeval.ConflictRequest{Rule: in}); err != nil || !resp.Conflicts || len(missing.reqs) != 2 {
+		t.Errorf("missing conflicts field: resp %+v, err %v, %d requests", resp, err, len(missing.reqs))
+	}
+	never := &script{reply: func(Request, int) (*Reply, error) { return text(`{"explanation": "They agree."}`), nil }}
+	if _, err := newProvider(never).CheckConflict(context.Background(), ruleeval.ConflictRequest{Rule: in}); !errors.Is(err, ErrMalformed) {
+		t.Errorf("a conflict check without its verdict: err = %v", err)
+	}
+
 	bad := &script{reply: func(Request, int) (*Reply, error) { return text("{"), nil }}
 	if _, err := newProvider(bad).CheckConflict(context.Background(), ruleeval.ConflictRequest{Rule: in}); !errors.Is(err, ErrMalformed) {
 		t.Errorf("err = %v", err)

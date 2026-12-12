@@ -38,7 +38,9 @@ import (
 // Defaults applied when the corresponding Config field is zero.
 const (
 	// DefaultModel is the OpenAI model called when Config.Model is empty:
-	// the cost-optimised tier, as claude defaults to Haiku.
+	// the cost-optimised tier, as claude defaults to Haiku. It is not yet
+	// checked against the live API: the live test workflow does that before
+	// providers.New enables openai (strspc-manager-52j.1.4).
 	DefaultModel = "gpt-6-luna"
 	// DefaultBaseURL is the OpenAI API.
 	DefaultBaseURL = "https://api.openai.com/v1"
@@ -436,6 +438,16 @@ func apiFailure(e *apiError) error {
 	return fmt.Errorf("%s: error %s: %s", name, e.code(), e.Message)
 }
 
+// responseError is a failed response worded by its error object's message.
+// It unwraps to the response.
+type responseError struct {
+	se   *chat.StatusError
+	text string
+}
+
+func (e *responseError) Error() string { return e.text }
+func (e *responseError) Unwrap() error { return e.se }
+
 // classify maps a failed request: credential, permission, model and quota
 // errors become ruleeval.ErrUnavailable and a context overflow
 // ErrContextExceeded; anything else, retries spent, is returned with
@@ -450,12 +462,10 @@ func classify(err error) error {
 		msg, code = e.Message, e.code()
 	}
 	switch {
-	case unavailable(se.Status), quotaExhausted(se):
-		return fmt.Errorf("%w: %s: HTTP %d: %s", ruleeval.ErrUnavailable, name, se.Status, msg)
+	case unavailable(se.Status), quotaExhausted(se), se.Status == http.StatusBadRequest && code == "invalid_api_key":
+		return fmt.Errorf("%w: %s: %w", ruleeval.ErrUnavailable, name, &responseError{se, fmt.Sprintf("HTTP %d: %s", se.Status, msg)})
 	case se.Status == http.StatusBadRequest && (code == "context_length_exceeded" || strings.Contains(strings.ToLower(msg), "context length")):
-		return fmt.Errorf("%s: %w: %s", name, ErrContextExceeded, msg)
-	case se.Status == http.StatusBadRequest && code == "invalid_api_key":
-		return fmt.Errorf("%w: %s: HTTP %d: %s", ruleeval.ErrUnavailable, name, se.Status, msg)
+		return fmt.Errorf("%s: %w: %w", name, ErrContextExceeded, &responseError{se, msg})
 	}
 	return fmt.Errorf("%s: %w", name, err)
 }

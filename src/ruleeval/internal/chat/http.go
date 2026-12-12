@@ -32,6 +32,7 @@ type StatusError struct {
 	Body []byte
 }
 
+// Error gives the status and the start of the body.
 func (e *StatusError) Error() string {
 	body := string(e.Body)
 	if len(body) > 300 {
@@ -79,7 +80,7 @@ func (c *Client) PostJSON(ctx context.Context, url string, body any) ([]byte, er
 		select {
 		case <-ctx.Done():
 			t.Stop()
-			return nil, err
+			return nil, ctx.Err()
 		case <-t.C:
 		}
 	}

@@ -185,10 +185,19 @@ func (p *Provider) CheckConflict(ctx context.Context, req ruleeval.ConflictReque
 	var resp ruleeval.ConflictResponse
 	err := p.ask(ctx, prompt.ConflictSystem(), prompt.ConflictBlock(req.Rule)+"\n"+prompt.ConflictInstruction(req.Rule),
 		"conflict", prompt.ConflictSchema(), func(text string, _ bool) error {
-			resp = ruleeval.ConflictResponse{}
-			if err := decode(text, &resp); err != nil {
+			// Conflicts is read through a pointer: decoded into a bool, a
+			// reply without it would pass for "no conflict".
+			var got struct {
+				Conflicts   *bool  `json:"conflicts"`
+				Explanation string `json:"explanation"`
+			}
+			if err := decode(text, &got); err != nil {
 				return err
 			}
+			if got.Conflicts == nil {
+				return fmt.Errorf("%w: the conflict check has no conflicts field", ErrMalformed)
+			}
+			resp = ruleeval.ConflictResponse{Conflicts: *got.Conflicts, Explanation: got.Explanation}
 			if strings.TrimSpace(resp.Explanation) == "" {
 				return fmt.Errorf("%w: the conflict check has no explanation", ErrMalformed)
 			}
