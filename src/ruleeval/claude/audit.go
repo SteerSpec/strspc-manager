@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/internal/plan"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/prompt"
 )
 
@@ -28,34 +29,6 @@ func modeFor(req ruleeval.BatchRequest) mode {
 		instruction: prompt.DetailInstructionFor, part: "diff chunk"}
 }
 
-// planDiff splits diff into chunks that fit budgetTokens and returns them
-// with the function that renders a chunk as its diff block, and the
-// recoverable errors: a file list too long to give whole, hunks too large
-// to send.
-func planDiff(diff string, budgetTokens int) (chunks []string, block func(string) string, errs []error) {
-	chunks, oversize := chunkDiff(diff, bytesForTokens(budgetTokens))
-	block = prompt.DiffBlock
-	if len(chunks) > 1 || len(oversize) > 0 {
-		files, unlisted := capFiles(changedFiles(diff), bytesForTokens(budgetTokens)/fileListShare)
-		if unlisted > 0 {
-			// Without the full list a rule spanning files cannot be judged on
-			// what a part leaves out, so the result must not pass as complete.
-			errs = append(errs, fmt.Errorf(
-				"diff too large to list every file: %d of %d files left off, so rules spanning files were judged on less",
-				unlisted, len(files)+unlisted))
-		}
-		block = func(chunk string) string { return prompt.PartialDiffBlock(chunk, files, unlisted) }
-		budgetTokens -= estimateTokens(block("")) - estimateTokens(prompt.DiffBlock(""))
-		chunks, oversize = chunkDiff(diff, bytesForTokens(budgetTokens))
-	}
-	for _, o := range oversize {
-		errs = append(errs, fmt.Errorf(
-			"hunk in %s (%d bytes, ~%d tokens) exceeds the input budget of ~%d tokens and was not evaluated",
-			o.File, o.Bytes, estimateTokensForBytes(o.Bytes), budgetTokens))
-	}
-	return chunks, block, errs
-}
-
 // planAudit splits files into parts of rendered FileSlices that fit
 // budgetTokens, and returns them with the function that renders a part as
 // its files block, what no part shows (lines too large to send) and the
@@ -63,7 +36,7 @@ func planDiff(diff string, budgetTokens int) (chunks []string, block func(string
 // audited in parts (auditInParts), where a part collects findings and
 // judges nothing, so it is shown alone, without the list of the whole set.
 func planAudit(files []ruleeval.File, budgetTokens int) (parts []string, block func(string) string, unread []prompt.Unread, errs []error) {
-	parts, oversize := chunkFiles(files, bytesForTokens(budgetTokens))
+	parts, oversize := chunkFiles(files, plan.BytesForTokens(budgetTokens))
 	for _, o := range oversize {
 		unread = append(unread, prompt.Unread{File: o.File, Line: o.Line})
 		what := fmt.Sprintf("line %d of %s", o.Line, o.File)
@@ -72,7 +45,7 @@ func planAudit(files []ruleeval.File, budgetTokens int) (parts []string, block f
 		}
 		errs = append(errs, fmt.Errorf(
 			"%s (%d bytes, ~%d tokens) exceeds the input budget of ~%d tokens and was not audited",
-			what, o.Bytes, estimateTokensForBytes(o.Bytes), budgetTokens))
+			what, o.Bytes, plan.EstimateTokensForBytes(o.Bytes), budgetTokens))
 	}
 	return parts, prompt.FilesBlock, unread, errs
 }
