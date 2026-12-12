@@ -269,9 +269,6 @@ func TestTransportError_CountsCompletedReply(t *testing.T) {
 func TestEvaluateBatch_EdgeCases(t *testing.T) {
 	s := &script{reply: func(Request, int) (*Reply, error) { return text(verdicts("CMD-001", "compliant")), nil }}
 	p := newProvider(s)
-	if _, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{Inputs: []ruleeval.RuleInput{rule("CMD-001")}, Files: []ruleeval.File{}}); !errors.Is(err, ruleeval.ErrAuditUnsupported) {
-		t.Errorf("an audit must be refused, got %v", err)
-	}
 	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{})
 	if err != nil || len(resp.Verdicts) != 0 {
 		t.Errorf("no rules → nothing, got %+v %v", resp, err)

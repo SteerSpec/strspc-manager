@@ -75,6 +75,7 @@ type memStore struct {
 	m  map[string][]byte
 }
 
+// GetBlob returns the value stored under key.
 func (s *memStore) GetBlob(key string) ([]byte, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -82,6 +83,7 @@ func (s *memStore) GetBlob(key string) ([]byte, bool, error) {
 	return v, ok, nil
 }
 
+// PutBlobs stores values.
 func (s *memStore) PutBlobs(values map[string][]byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

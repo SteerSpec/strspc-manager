@@ -56,6 +56,9 @@ func TestSchemas_Strict(t *testing.T) {
 		"verdicts": prompt.VerdictSchema([]string{"CMD-001", "CMD-002"}),
 		"detail":   prompt.DetailSchema(),
 		"conflict": prompt.ConflictSchema(),
+		"audit":    prompt.AuditDetailSchema(),
+		"findings": prompt.ExtractSchema([]string{"CMD-001", "CMD-002"}),
+		"judge":    prompt.JudgeSchema([]string{"CMD-001", "CMD-002"}),
 	} {
 		for _, e := range strictErrors(name, s) {
 			t.Error(e)

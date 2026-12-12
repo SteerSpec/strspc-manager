@@ -15,9 +15,10 @@
 // JSON asked for is asked again once, with the reason; a second bad reply
 // fails the request with ErrMalformed.
 //
-// The engine evaluates diffs only. It does not implement ruleeval.Auditor,
-// so Evaluator.Audit refuses it with ruleeval.ErrAuditUnsupported rather
-// than judge an audit as a diff.
+// A request whose Files are set audits the code as it stands instead
+// (ruleeval.Auditor), as claude does: a file set that fits one request is
+// judged like a diff under the audit prompt, and a larger one is audited in
+// parts by package audit, with the same requests and re-asks.
 package chat
 
 import (
@@ -29,6 +30,7 @@ import (
 	"sync"
 
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/internal/audit"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/internal/plan"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/prompt"
 )
@@ -108,6 +110,9 @@ type Config struct {
 	MaxInputTokens int
 	// MaxRulesPerRequest bounds how many rules share one request.
 	MaxRulesPerRequest int
+	// MaxTokens is the transport's response cap, named in the errors of an
+	// audit in parts whose reply it cut short.
+	MaxTokens int64
 	// Concurrency is the number of concurrent requests within one batch.
 	Concurrency int
 }
@@ -129,6 +134,7 @@ var (
 	_ ruleeval.Describer       = (*Provider)(nil)
 	_ ruleeval.RuleGrouper     = (*Provider)(nil)
 	_ ruleeval.ConflictChecker = (*Provider)(nil)
+	_ ruleeval.Auditor         = (*Provider)(nil)
 )
 
 // New returns a Provider sending its requests over t.
@@ -145,7 +151,7 @@ func (p *Provider) MaxRulesPerRequest() int { return p.cfg.MaxRulesPerRequest }
 
 // PromptVersion returns the prompt revision qualified by the engine version,
 // the identity and the split configuration, e.g.
-// "v9/chat=1/effort=medium/split=100000,40,2/1,plan=1". As for claude, a
+// "v9/chat=1/effort=medium/split=100000,40,2/1,plan=2". As for claude, a
 // verdict judged in parts must not be reused where the diff fits one
 // request.
 func (p *Provider) PromptVersion() string {
@@ -154,8 +160,16 @@ func (p *Provider) PromptVersion() string {
 }
 
 // planVersion counts changes to how planRules splits the same
-// configuration.
-const planVersion = 1
+// configuration. 2 budgets each rule's detail request too.
+const planVersion = 2
+
+// AuditPromptVersion returns the audit prompt revision with the prompt
+// version, e.g. "audit-a3+v9/chat=1/effort=medium/split=100000,40,2/1,plan=2"
+// (ruleeval.Auditor). The split configuration matters even more to an
+// audit, where a file set too large for one request is audited in parts.
+func (p *Provider) AuditPromptVersion() string {
+	return "audit-" + prompt.AuditVersion + "+" + p.PromptVersion()
+}
 
 // ConflictPromptVersion returns the conflict prompt revision qualified by
 // the engine version and the identity (ruleeval.ConflictChecker).
@@ -237,26 +251,69 @@ type work struct {
 	group int
 }
 
-// EvaluateBatch evaluates all rules in req against req.Diff. Rules are
-// split into groups of MaxRulesPerRequest and the diff into chunks that fit
-// the input budget; every chunk×group pair is one request. Any request
-// failure aborts the batch (the evaluator reports it per rule). Hunks too
-// large to send are skipped and reported in BatchResponse.Errors. A request
-// with Files is refused with ruleeval.ErrAuditUnsupported.
-func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest) (*ruleeval.BatchResponse, error) {
+// mode is what tells a diff evaluation from an audit of a file set: the
+// system prompt, the detail request and the name of a part in errors.
+type mode struct {
+	audit        bool
+	system       string
+	detailSchema func() map[string]any
+	instruction  func(ruleID string, v ruleeval.Verdict) string
+	part         string
+}
+
+// detailTokens estimates what a detail request of in costs beside the diff
+// or files: the rule, the longer of its instructions and the detail schema,
+// which counts twice as the verdict schema does.
+func (m mode) detailTokens(in ruleeval.RuleInput) int {
+	instruction := max(plan.EstimateTokens(m.instruction(in.Rule.ID, ruleeval.Violated)),
+		plan.EstimateTokens(m.instruction(in.Rule.ID, ruleeval.Compliant)))
+	return plan.EstimateTokens(prompt.RulesBlock([]ruleeval.RuleInput{in})) + instruction + 2*schemaTokens(m.detailSchema())
+}
+
+// modeFor returns the mode of req: an audit when it carries files.
+func modeFor(req ruleeval.BatchRequest) mode {
 	if req.Files != nil {
-		return nil, p.errorf("%w", ruleeval.ErrAuditUnsupported)
+		return mode{audit: true, system: prompt.AuditSystem(), detailSchema: prompt.AuditDetailSchema,
+			instruction: prompt.AuditDetailInstruction, part: "part of the file set"}
 	}
+	return mode{system: prompt.System(), detailSchema: prompt.DetailSchema,
+		instruction: prompt.DetailInstructionFor, part: "diff chunk"}
+}
+
+// EvaluateBatch evaluates all rules in req against req.Diff, or when
+// req.Files is set audits them against those files. Rules are split into
+// groups of MaxRulesPerRequest and the diff into chunks that fit the input
+// budget; every chunk×group pair is one request. Any request failure aborts
+// the batch (the evaluator reports it per rule). Hunks too large to send
+// are skipped and reported in BatchResponse.Errors. A file set too large
+// for one request is audited in parts (audit.InParts).
+func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest) (*ruleeval.BatchResponse, error) {
 	out := &ruleeval.BatchResponse{Verdicts: map[string]*ruleeval.EvalResponse{}}
 	if len(req.Inputs) == 0 {
 		return out, nil
 	}
-	groups, blocks, budget, errs := p.planRules(req.Inputs)
+	m := modeFor(req)
+	groups, blocks, budget, errs := p.planRules(m.system, prompt.VerdictSchema, m.detailTokens, req.Inputs)
+	var (
+		chunks   []string
+		block    func(string) string
+		planErrs []error
+	)
+	if m.audit {
+		var unread []prompt.Unread
+		chunks, block, unread, planErrs = audit.Plan(req.Files, budget)
+		if len(chunks) != 1 || len(unread) > 0 {
+			// As claude: the parts are planned again under the audit's own
+			// prompts, and a single request always shows every file whole.
+			return audit.InParts(ctx, p.auditConfig(), req, out)
+		}
+	} else {
+		chunks, block, planErrs = plan.Diff(req.Diff, budget)
+	}
 	out.Errors = append(out.Errors, errs...)
 	if len(groups) == 0 {
 		return out, nil
 	}
-	chunks, block, planErrs := plan.Diff(req.Diff, budget)
 	out.Errors = append(out.Errors, planErrs...)
 	if len(chunks) == 0 {
 		return out, nil
@@ -272,7 +329,7 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 	if err := plan.RunAll(ctx, p.cfg.Concurrency, len(items), func(ctx context.Context, i int) error {
 		var err error
 		it := items[i]
-		results[i], err = p.call(ctx, block(chunks[it.chunk]), groups[it.group], blocks[it.group], req.Detail)
+		results[i], err = p.call(ctx, m, block(chunks[it.chunk]), groups[it.group], blocks[it.group], req.Detail)
 		return err
 	}); err != nil {
 		return nil, err
@@ -298,23 +355,31 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 		for _, in := range groups[it.group] {
 			if !seen[in.Rule.ID] {
 				out.Errors = append(out.Errors, fmt.Errorf(
-					"provider returned no verdict for rule %s in diff chunk %d of %d", in.Rule.ID, it.chunk+1, len(chunks)))
+					"provider returned no verdict for rule %s in %s %d of %d", in.Rule.ID, m.part, it.chunk+1, len(chunks)))
 			}
 		}
 	}
 	return out, nil
 }
 
-// planRules groups inputs for requests and returns the rules block of each
-// group, the token budget left per request for the diff, and the rules too
-// large to send. Rules get at most half of what the system prompt and
-// framing leave; the response schema of a rule counts twice, as it is sent
-// with the request and quoted in the JSON instruction.
-func (p *Provider) planRules(inputs []ruleeval.RuleInput) (groups [][]ruleeval.RuleInput, blocks []string, budget int, errs []error) {
-	available := p.cfg.MaxInputTokens - plan.EstimateTokens(prompt.System()) - requestOverheadTokens
+// planRules groups inputs for requests under the given system prompt and
+// response schema, and returns the rules block of each group, the token
+// budget left per request for the diff or files, and the rules too large to
+// send. Rules get at most half of what the system prompt and framing leave;
+// the response schema of a rule counts twice, as it is sent with the
+// request and quoted in the JSON instruction. detail, when set, is what a
+// rule's detail request costs beside the diff or files: the budget leaves
+// room for the larger of a group's request and its rules' detail requests,
+// so that an audit that fits one request fits its details too.
+func (p *Provider) planRules(system string, schema func(ids []string) map[string]any, detail func(ruleeval.RuleInput) int, inputs []ruleeval.RuleInput) (groups [][]ruleeval.RuleInput, blocks []string, budget int, errs []error) {
+	available := p.cfg.MaxInputTokens - plan.EstimateTokens(system) - requestOverheadTokens
 	rulesBudget := available / 2
 	cost := func(in ruleeval.RuleInput) int {
-		return plan.EstimateTokens(prompt.RulesBlock([]ruleeval.RuleInput{in})) + 2*schemaTokens(prompt.VerdictSchema([]string{in.Rule.ID}))
+		n := plan.EstimateTokens(prompt.RulesBlock([]ruleeval.RuleInput{in})) + 2*schemaTokens(schema([]string{in.Rule.ID}))
+		if detail != nil {
+			n = max(n, detail(in))
+		}
+		return n
 	}
 	groups, tooLarge := plan.GroupRules(inputs, p.cfg.MaxRulesPerRequest, rulesBudget, cost)
 	for _, in := range tooLarge {
@@ -326,8 +391,13 @@ func (p *Provider) planRules(inputs []ruleeval.RuleInput) (groups [][]ruleeval.R
 	blocks = make([]string, len(groups))
 	for i, g := range groups {
 		blocks[i] = prompt.RulesBlock(g)
-		if n := plan.EstimateTokens(blocks[i]) + 2*schemaTokens(prompt.VerdictSchema(ruleIDs(g))); n > maxRulesTokens {
+		if n := plan.EstimateTokens(blocks[i]) + 2*schemaTokens(schema(ruleIDs(g))); n > maxRulesTokens {
 			maxRulesTokens = n
+		}
+		for _, in := range g {
+			if detail != nil {
+				maxRulesTokens = max(maxRulesTokens, detail(in))
+			}
 		}
 	}
 	return groups, blocks, available - maxRulesTokens, errs
@@ -368,17 +438,17 @@ type groupResult struct {
 	errors   []error
 }
 
-// call evaluates one rendered diff block against one group of rules: a
-// verdict request keyed by rule id, then one detail request per rule whose
-// verdict level covers.
-func (p *Provider) call(ctx context.Context, diffBlock string, group []ruleeval.RuleInput, rulesBlock string, level ruleeval.Detail) (*groupResult, error) {
+// call evaluates one rendered diff or files block against one group of
+// rules: a verdict request keyed by rule id, then one detail request per
+// rule whose verdict level covers.
+func (p *Provider) call(ctx context.Context, m mode, diffBlock string, group []ruleeval.RuleInput, rulesBlock string, level ruleeval.Detail) (*groupResult, error) {
 	ids := ruleIDs(group)
 	byID := make(map[string]ruleeval.RuleInput, len(group))
 	for _, in := range group {
 		byID[in.Rule.ID] = in
 	}
 	var verdicts map[string]string
-	err := p.ask(ctx, prompt.System(), diffBlock+"\n"+rulesBlock, "verdicts", prompt.VerdictSchema(ids), func(text string, final bool) error {
+	err := p.ask(ctx, m.system, diffBlock+"\n"+rulesBlock, "verdicts", prompt.VerdictSchema(ids), func(text string, final bool) error {
 		verdicts = nil
 		if err := decode(text, &verdicts); err != nil {
 			return err
@@ -417,7 +487,7 @@ func (p *Provider) call(ctx context.Context, diffBlock string, group []ruleeval.
 		seen[id] = true
 		resp := &ruleeval.EvalResponse{Verdict: ruleeval.Verdict(v)}
 		if given := resp.Verdict; level.Covers(given) {
-			d, err := p.detail(ctx, diffBlock, byID[id], given)
+			d, err := p.detail(ctx, m, diffBlock, byID[id], given)
 			switch {
 			case err == nil:
 				resp = d.response()
@@ -474,10 +544,10 @@ func (d detailReply) response() *ruleeval.EvalResponse {
 // detail asks for the explanation, confidence and evidence of a rule the
 // verdict request judged given. The diff block is the verdict request's, so
 // an API that caches prompt prefixes reuses it.
-func (p *Provider) detail(ctx context.Context, diffBlock string, in ruleeval.RuleInput, given ruleeval.Verdict) (*detailReply, error) {
+func (p *Provider) detail(ctx context.Context, m mode, diffBlock string, in ruleeval.RuleInput, given ruleeval.Verdict) (*detailReply, error) {
 	var d detailReply
-	user := diffBlock + "\n" + prompt.RulesBlock([]ruleeval.RuleInput{in}) + "\n" + prompt.DetailInstructionFor(in.Rule.ID, given)
-	err := p.ask(ctx, prompt.System(), user, "detail", prompt.DetailSchema(), func(text string, _ bool) error {
+	user := diffBlock + "\n" + prompt.RulesBlock([]ruleeval.RuleInput{in}) + "\n" + m.instruction(in.Rule.ID, given)
+	err := p.ask(ctx, m.system, user, "detail", m.detailSchema(), func(text string, _ bool) error {
 		d = detailReply{}
 		if err := decode(text, &d); err != nil {
 			return err
@@ -496,6 +566,37 @@ func (p *Provider) detail(ctx context.Context, diffBlock string, in ruleeval.Rul
 		return nil, err
 	}
 	return &d, nil
+}
+
+// auditConfig is what an audit in parts takes from p. Its requests go
+// through ask, so a reply that is not the JSON asked for is asked again
+// once, as in a diff evaluation.
+func (p *Provider) auditConfig() audit.Config {
+	return audit.Config{
+		Name:                  p.cfg.Name,
+		Model:                 p.cfg.Model,
+		Version:               p.AuditPromptVersion(),
+		MaxTokens:             p.cfg.MaxTokens,
+		MaxInputTokens:        p.cfg.MaxInputTokens,
+		MaxRulesPerRequest:    p.cfg.MaxRulesPerRequest,
+		RequestOverheadTokens: requestOverheadTokens,
+		Send: func(ctx context.Context, system, shared, rules string, schema map[string]any, parse func(string) error) error {
+			name := "judgement"
+			if system == prompt.AuditExtractSystem() {
+				name = "findings"
+			}
+			return p.ask(ctx, system, shared+"\n"+rules, name, schema, func(text string, _ bool) error { return parse(text) })
+		},
+		PlanRules: func(system string, schema func(ids []string) map[string]any, inputs []ruleeval.RuleInput) audit.RulePlan {
+			groups, _, budget, errs := p.planRules(system, schema, nil, inputs)
+			return audit.RulePlan{Groups: groups, Budget: budget, Errs: errs}
+		},
+		RunAll: func(ctx context.Context, n int, fn func(ctx context.Context, i int) error) error {
+			return plan.RunAll(ctx, p.cfg.Concurrency, n, fn)
+		},
+		ErrMalformed: ErrMalformed,
+		ErrTruncated: ErrTruncated,
+	}
 }
 
 func valid(v string) bool {
