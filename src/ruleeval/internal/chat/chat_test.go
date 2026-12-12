@@ -269,11 +269,7 @@ func TestTransportError_CountsCompletedReply(t *testing.T) {
 func TestEvaluateBatch_EdgeCases(t *testing.T) {
 	s := &script{reply: func(Request, int) (*Reply, error) { return text(verdicts("CMD-001", "compliant")), nil }}
 	p := newProvider(s)
-	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{Inputs: []ruleeval.RuleInput{rule("CMD-001")}, Files: []ruleeval.File{}})
-	if err != nil || len(resp.Verdicts) != 0 || len(s.reqs) != 0 {
-		t.Errorf("an audit of no files → no request, got %+v %v", resp, err)
-	}
-	resp, err = p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{})
+	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{})
 	if err != nil || len(resp.Verdicts) != 0 {
 		t.Errorf("no rules → nothing, got %+v %v", resp, err)
 	}

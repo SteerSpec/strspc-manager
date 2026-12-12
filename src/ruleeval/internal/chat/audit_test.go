@@ -143,6 +143,7 @@ type memStore struct {
 	m  map[string][]byte
 }
 
+// GetBlob returns the value stored under key.
 func (s *memStore) GetBlob(key string) ([]byte, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -150,6 +151,7 @@ func (s *memStore) GetBlob(key string) ([]byte, bool, error) {
 	return v, ok, nil
 }
 
+// PutBlobs stores values.
 func (s *memStore) PutBlobs(values map[string][]byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -175,6 +177,15 @@ func TestAudit_StoreRerun(t *testing.T) {
 	resp := runAudit(t, p, ruleeval.DetailViolated, bigFiles, store, rule("CMD-001"))
 	if len(s.reqs) != 0 || resp.Verdicts["CMD-001"] == nil {
 		t.Errorf("rerun sent %d requests, verdict %+v", len(s.reqs), resp.Verdicts["CMD-001"])
+	}
+}
+
+// An audit of no files sends nothing.
+func TestAudit_NoFiles(t *testing.T) {
+	s := &script{reply: func(Request, int) (*Reply, error) { return text(verdicts("CMD-001", "compliant")), nil }}
+	resp := runAudit(t, newProvider(s), ruleeval.DetailViolated, []ruleeval.File{}, nil, rule("CMD-001"))
+	if len(resp.Verdicts) != 0 || len(s.reqs) != 0 {
+		t.Errorf("verdicts %v after %d requests, want none", resp.Verdicts, len(s.reqs))
 	}
 }
 
