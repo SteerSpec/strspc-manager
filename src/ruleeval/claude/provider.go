@@ -45,6 +45,7 @@ import (
 
 	"github.com/SteerSpec/strspc-manager/src/internal/httpsonly"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/internal/audit"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/internal/plan"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/prompt"
 )
@@ -392,7 +393,7 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 	)
 	if m.audit {
 		var unread []prompt.Unread
-		chunks, block, unread, planErrs = planAudit(req.Files, rp.budget)
+		chunks, block, unread, planErrs = audit.Plan(req.Files, rp.budget)
 		if len(chunks) != 1 || len(unread) > 0 {
 			// More than one part, none when every file is too large for a
 			// request under the audit prompt, or one that leaves something
@@ -584,38 +585,12 @@ type wireVerdict struct {
 	// step.
 	Confidence float64
 	// Evidence lists the diff locations cited by the detail step.
-	Evidence []wireLocation
+	Evidence []audit.Location
 }
 
-// wireDetail is the structured detail response (see prompt.DetailSchema).
-type wireDetail struct {
-	// Verdict is the verdict the model holds after re-reading the diff.
-	Verdict string `json:"verdict"`
-	// Explanation is the model's reasoning for the verdict.
-	Explanation string `json:"explanation"`
-	// Confidence is the model's certainty from 0 (guess) to 1 (certain).
-	Confidence float64 `json:"confidence"`
-	// Evidence lists the diff locations supporting the verdict.
-	Evidence []wireLocation `json:"evidence"`
-}
-
-// empty reports whether d says neither why nor how surely: a blank
-// explanation or a confidence of 0 or less. The schema requires both
-// fields but cannot require them filled, and such a detail cannot be
-// checked by anyone, so it is not taken for a judgement
-// (strspc-manager#338).
-func (d wireDetail) empty() bool {
-	return strings.TrimSpace(d.Explanation) == "" || d.Confidence <= 0
-}
-
-type wireLocation struct {
-	// File is the file path from the diff header.
-	File string `json:"file"`
-	// Line is the line number in the new version of the file.
-	Line int `json:"line"`
-	// Excerpt is a short quote of the line cited.
-	Excerpt string `json:"excerpt"`
-}
+// wireDetail is the structured detail response (see prompt.DetailSchema),
+// shared with the audit in parts.
+type wireDetail = audit.Detail
 
 func (v wireVerdict) toResponse() *ruleeval.EvalResponse {
 	r := &ruleeval.EvalResponse{
@@ -733,7 +708,7 @@ func (p *Provider) detail(ctx context.Context, m mode, diffBlock string, in rule
 		return nil, fmt.Errorf("%w: detail for rule %s has unknown verdict %q", ErrMalformed, in.Rule.ID, d.Verdict)
 	}
 	// An empty detail must not confirm a verdict, nor withdraw one.
-	if d.empty() {
+	if d.Empty() {
 		return nil, fmt.Errorf("%w: detail for rule %s has no explanation or no confidence", ErrMalformed, in.Rule.ID)
 	}
 	return &d, nil
