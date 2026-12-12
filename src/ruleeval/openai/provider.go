@@ -9,8 +9,9 @@
 // sends its JSON Schema as a strict response_format and quotes it in a
 // strict JSON instruction, for an endpoint that ignores response_format; a
 // reply that is not the JSON asked for is asked again once. An endpoint that
-// refuses response_format with a 400 gets the request again without it, and
-// the provider sends none from then on.
+// refuses response_format as unsupported with a 400 gets the request again
+// without it, and the provider sends none from then on (SchemaEnforced); a
+// schema it finds invalid fails the request.
 //
 // Requests are retried on network errors, 408, 409, 429 and 5xx, honouring
 // Retry-After. Credential errors (401, 403), an unknown model (404) and an
@@ -121,7 +122,14 @@ type Config struct {
 // concurrent use.
 type Provider struct {
 	*chat.Provider
+	t *transport
 }
+
+// SchemaEnforced reports whether the endpoint still receives the response
+// schema as response_format. It turns false, for good, once the endpoint
+// refused it as unsupported: replies are then held to the schema by the
+// prompt and the provider's own checks only.
+func (p *Provider) SchemaEnforced() bool { return !p.t.noSchema.Load() }
 
 // The capabilities the Evaluator and strspc-CLI look for. Auditor is not one
 // of them yet: audits with openai come with strspc-manager-52j.1.3.
@@ -200,7 +208,7 @@ func New(cfg Config) (*Provider, error) {
 		MaxInputTokens:     cfg.MaxInputTokens,
 		MaxRulesPerRequest: cfg.MaxRulesPerRequest,
 		Concurrency:        cfg.Concurrency,
-	}, t)}, nil
+	}, t), t}, nil
 }
 
 // httpClient returns c, or when c is nil a client whose response headers
@@ -392,8 +400,10 @@ func quotaExhausted(se *chat.StatusError) bool {
 	return false
 }
 
-// schemaRefused reports whether err is a 400 refusing response_format, as an
-// OpenAI-compatible endpoint that supports no structured output answers.
+// schemaRefused reports whether err is a 400 refusing response_format as
+// unsupported, as an OpenAI-compatible endpoint without structured outputs
+// answers. A schema the endpoint finds invalid is not refused that way: the
+// fault is the schema's, and dropping it would silently stop enforcing it.
 func schemaRefused(err error) bool {
 	var se *chat.StatusError
 	if !errors.As(err, &se) || se.Status != http.StatusBadRequest {
@@ -403,7 +413,16 @@ func schemaRefused(err error) bool {
 	if e == nil {
 		return false
 	}
-	return e.Param == "response_format" || strings.Contains(e.Message, "response_format") || strings.Contains(e.Message, "json_schema")
+	msg := strings.ToLower(e.Message)
+	if strings.Contains(msg, "invalid schema") {
+		return false
+	}
+	named := e.Param == "response_format" || strings.Contains(msg, "response_format") || strings.Contains(msg, "json_schema")
+	unsupported := false
+	for _, w := range []string{"not supported", "unsupported", "does not support", "unrecognized", "unknown parameter", "not allowed"} {
+		unsupported = unsupported || strings.Contains(msg, w)
+	}
+	return named && unsupported
 }
 
 // apiFailure classifies an error returned with status 200, its code

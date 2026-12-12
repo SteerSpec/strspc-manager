@@ -26,6 +26,9 @@ func TestLive_OpenAI(t *testing.T) {
 		t.Fatal(err)
 	}
 	liveSmoke(t, p)
+	if !p.SchemaEnforced() {
+		t.Error("the API refused the response schema: replies were not constrained by it")
+	}
 }
 
 // liveSmoke checks that the missing Long description is flagged, with its

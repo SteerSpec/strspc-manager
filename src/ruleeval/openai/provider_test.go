@@ -112,6 +112,11 @@ func apiError(typ, code, msg string) string {
 	return string(b)
 }
 
+func apiErrorParam(typ, code, param, msg string) string {
+	b, _ := json.Marshal(map[string]any{"error": map[string]any{"message": msg, "type": typ, "code": code, "param": param}})
+	return string(b)
+}
+
 func writeJSON(w http.ResponseWriter, status int, body string) {
 	w.Header().Set("Content-Type", "application/json")
 	if status == http.StatusTooManyRequests || status >= 500 {
@@ -164,6 +169,9 @@ func scenarios() []scenario {
 			script: ok(verdictsText("CMD-001", "compliant")),
 			check: func(t *testing.T, resp *ruleeval.BatchResponse, err error, p *openai.Provider, rt *replay.Transport) {
 				wantVerdict(ruleeval.Compliant, 1)(t, resp, err, p, rt)
+				if !p.SchemaEnforced() {
+					t.Error("SchemaEnforced = false with no refusal")
+				}
 				// prompt_tokens includes the cached tokens; InputTokens does not.
 				if u := p.Usage(); u.InputTokens != 200 || u.CacheReadTokens != 1000 || u.OutputTokens != 96 {
 					t.Errorf("usage = %+v", u)
@@ -344,6 +352,31 @@ func scenarios() []scenario {
 				}
 				if n := rt.Requests(); n != 2 {
 					t.Errorf("sent %d requests, want 2: one with the schema, one without", n)
+				}
+				if p.SchemaEnforced() {
+					t.Error("SchemaEnforced after the endpoint refused the schema")
+				}
+			},
+		},
+		{
+			// OpenAI refuses a schema that breaks strict mode with a 400
+			// naming response_format too. That is a fault of the schema,
+			// not an endpoint without structured outputs: it fails, and the
+			// schema is not dropped.
+			name: "schema_invalid",
+			script: func(w http.ResponseWriter, _ string, _ int) {
+				writeJSON(w, 400, apiErrorParam("invalid_request_error", "", "response_format",
+					"Invalid schema for response_format 'verdicts': In context=('properties', 'evidence'), 'required' is required to be supplied and to be an array including every key in properties. Missing 'excerpt'."))
+			},
+			check: func(t *testing.T, _ *ruleeval.BatchResponse, err error, p *openai.Provider, rt *replay.Transport) {
+				if err == nil || !strings.Contains(err.Error(), "Invalid schema") {
+					t.Fatalf("err = %v, want the invalid schema error", err)
+				}
+				if n := rt.Requests(); n != 1 {
+					t.Errorf("sent %d requests, want 1: no resend without the schema", n)
+				}
+				if !p.SchemaEnforced() {
+					t.Error("the schema was dropped after a fault of its own")
 				}
 			},
 		},
