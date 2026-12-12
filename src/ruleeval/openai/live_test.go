@@ -11,17 +11,19 @@ import (
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/openai"
 )
 
-// The live smoke test calls the real API. Run with:
+// The live smoke test calls the real API with the model OPENAI_MODEL names.
+// Run with:
 //
-//	OPENAI_API_KEY=... go test -tags live ./src/ruleeval/openai/ -run TestLive -v
+//	OPENAI_API_KEY=... OPENAI_MODEL=... go test -tags live ./src/ruleeval/openai/ -run TestLive -v
 //
-// It skips when the key is not set.
+// It skips when either is not set.
 
 func TestLive_OpenAI(t *testing.T) {
-	if os.Getenv(openai.EnvAPIKey) == "" {
-		t.Skipf("%s not set", openai.EnvAPIKey)
+	model := os.Getenv("OPENAI_MODEL")
+	if os.Getenv(openai.EnvAPIKey) == "" || model == "" {
+		t.Skipf("%s or OPENAI_MODEL not set", openai.EnvAPIKey)
 	}
-	p, err := openai.New(openai.Config{})
+	p, err := openai.New(openai.Config{Model: model})
 	if err != nil {
 		t.Fatal(err)
 	}
