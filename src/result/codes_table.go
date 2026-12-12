@@ -416,6 +416,14 @@ var codeTable = []CodeInfo{
 		Fix:      "Write the number as decimal digits only, such as `0` for `-0`, then rehash the file with `strspc entity rehash`.",
 	},
 	{
+		Code:     "RL051",
+		Module:   "rule-lint",
+		Severity: "Error",
+		Title:    "Superseded rule still Implemented",
+		Summary:  "An Implemented rule is superseded, but none of its successors, the rules that name it in `supersedes` directly or through other rules that are not Abandoned (RUL-042), is Draft or Published (RULST-015).",
+		Fix:      "Retire the superseded rule, now that a successor has taken over, or give it a Draft or Published successor.",
+	},
+	{
 		Code:     "RD000",
 		Module:   "rule-diff",
 		Severity: "Error",
