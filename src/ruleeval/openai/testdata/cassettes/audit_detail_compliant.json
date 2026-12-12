@@ -29,7 +29,7 @@
           "headers": {
             "content-type": "application/json"
           },
-          "body": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"{\\\"confidence\\\":0.9,\\\"evidence\\\":[{\\\"excerpt\\\":\\\"return \\\\u0026cobra.Command{\\\",\\\"file\\\":\\\"src/cmd/lint.go\\\",\\\"line\\\":12}],\\\"explanation\\\":\\\"newLintCmd sets a Long description.\\\",\\\"verdict\\\":\\\"compliant\\\"}\",\"refusal\":null,\"role\":\"assistant\"}}],\"id\":\"chatcmpl-synthetic\",\"model\":\"synthetic-model\",\"object\":\"chat.completion\",\"usage\":{\"completion_tokens\":96,\"prompt_tokens\":1200,\"prompt_tokens_details\":{\"cached_tokens\":1000},\"total_tokens\":1296}}"
+          "body": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"{\\\"confidence\\\":0.9,\\\"evidence\\\":[{\\\"excerpt\\\":\\\"return \\\\u0026cobra.Command{Use: \\\\\\\"lint\\\\\\\", Long: \\\\\\\"Lint the rules.\\\\\\\"}\\\",\\\"file\\\":\\\"src/cmd/lint.go\\\",\\\"line\\\":4}],\\\"explanation\\\":\\\"newLintCmd sets a Long description.\\\",\\\"verdict\\\":\\\"compliant\\\"}\",\"refusal\":null,\"role\":\"assistant\"}}],\"id\":\"chatcmpl-synthetic\",\"model\":\"synthetic-model\",\"object\":\"chat.completion\",\"usage\":{\"completion_tokens\":96,\"prompt_tokens\":1200,\"prompt_tokens_details\":{\"cached_tokens\":1000},\"total_tokens\":1296}}"
         }
       ]
     }

@@ -160,8 +160,8 @@ func (p *Provider) PromptVersion() string {
 }
 
 // planVersion counts changes to how planRules splits the same
-// configuration.
-const planVersion = 1
+// configuration. 2 budgets each rule's detail request too.
+const planVersion = 2
 
 // AuditPromptVersion returns the audit prompt revision with the prompt
 // version, e.g. "audit-a3+v9/chat=1/effort=medium/split=100000,40,2/1,plan=1"
@@ -261,6 +261,15 @@ type mode struct {
 	part         string
 }
 
+// detailTokens estimates what a detail request of in costs beside the diff
+// or files: the rule, the longer of its instructions and the detail schema,
+// which counts twice as the verdict schema does.
+func (m mode) detailTokens(in ruleeval.RuleInput) int {
+	instruction := max(plan.EstimateTokens(m.instruction(in.Rule.ID, ruleeval.Violated)),
+		plan.EstimateTokens(m.instruction(in.Rule.ID, ruleeval.Compliant)))
+	return plan.EstimateTokens(prompt.RulesBlock([]ruleeval.RuleInput{in})) + instruction + 2*schemaTokens(m.detailSchema())
+}
+
 // modeFor returns the mode of req: an audit when it carries files.
 func modeFor(req ruleeval.BatchRequest) mode {
 	if req.Files != nil {
@@ -284,7 +293,7 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 		return out, nil
 	}
 	m := modeFor(req)
-	groups, blocks, budget, errs := p.planRules(m.system, prompt.VerdictSchema, req.Inputs)
+	groups, blocks, budget, errs := p.planRules(m.system, prompt.VerdictSchema, m.detailTokens, req.Inputs)
 	var (
 		chunks   []string
 		block    func(string) string
@@ -358,12 +367,19 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 // budget left per request for the diff or files, and the rules too large to
 // send. Rules get at most half of what the system prompt and framing leave;
 // the response schema of a rule counts twice, as it is sent with the
-// request and quoted in the JSON instruction.
-func (p *Provider) planRules(system string, schema func(ids []string) map[string]any, inputs []ruleeval.RuleInput) (groups [][]ruleeval.RuleInput, blocks []string, budget int, errs []error) {
+// request and quoted in the JSON instruction. detail, when set, is what a
+// rule's detail request costs beside the diff or files: the budget leaves
+// room for the larger of a group's request and its rules' detail requests,
+// so that an audit that fits one request fits its details too.
+func (p *Provider) planRules(system string, schema func(ids []string) map[string]any, detail func(ruleeval.RuleInput) int, inputs []ruleeval.RuleInput) (groups [][]ruleeval.RuleInput, blocks []string, budget int, errs []error) {
 	available := p.cfg.MaxInputTokens - plan.EstimateTokens(system) - requestOverheadTokens
 	rulesBudget := available / 2
 	cost := func(in ruleeval.RuleInput) int {
-		return plan.EstimateTokens(prompt.RulesBlock([]ruleeval.RuleInput{in})) + 2*schemaTokens(schema([]string{in.Rule.ID}))
+		n := plan.EstimateTokens(prompt.RulesBlock([]ruleeval.RuleInput{in})) + 2*schemaTokens(schema([]string{in.Rule.ID}))
+		if detail != nil {
+			n = max(n, detail(in))
+		}
+		return n
 	}
 	groups, tooLarge := plan.GroupRules(inputs, p.cfg.MaxRulesPerRequest, rulesBudget, cost)
 	for _, in := range tooLarge {
@@ -377,6 +393,11 @@ func (p *Provider) planRules(system string, schema func(ids []string) map[string
 		blocks[i] = prompt.RulesBlock(g)
 		if n := plan.EstimateTokens(blocks[i]) + 2*schemaTokens(schema(ruleIDs(g))); n > maxRulesTokens {
 			maxRulesTokens = n
+		}
+		for _, in := range g {
+			if detail != nil {
+				maxRulesTokens = max(maxRulesTokens, detail(in))
+			}
 		}
 	}
 	return groups, blocks, available - maxRulesTokens, errs
@@ -567,7 +588,7 @@ func (p *Provider) auditConfig() audit.Config {
 			return p.ask(ctx, system, shared+"\n"+rules, name, schema, func(text string, _ bool) error { return parse(text) })
 		},
 		PlanRules: func(system string, schema func(ids []string) map[string]any, inputs []ruleeval.RuleInput) audit.RulePlan {
-			groups, _, budget, errs := p.planRules(system, schema, inputs)
+			groups, _, budget, errs := p.planRules(system, schema, nil, inputs)
 			return audit.RulePlan{Groups: groups, Budget: budget, Errs: errs}
 		},
 		RunAll: func(ctx context.Context, n int, fn func(ctx context.Context, i int) error) error {

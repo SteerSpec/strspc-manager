@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/internal/plan"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/prompt"
 )
 
@@ -193,5 +194,39 @@ func TestAuditPromptVersion(t *testing.T) {
 	p := newProvider(&script{})
 	if got, want := p.AuditPromptVersion(), "audit-"+prompt.AuditVersion+"+"+p.PromptVersion(); got != want {
 		t.Errorf("AuditPromptVersion = %q, want %q", got, want)
+	}
+}
+
+// A file set that fits the verdict request but not the detail request,
+// whose schema and instruction are larger, is audited in parts rather than
+// sent whole and overflowing at the detail step.
+func TestAudit_BudgetCountsDetailRequest(t *testing.T) {
+	in := rule("CMD-001")
+	p := New(Config{Name: "test", Model: "m", Identity: "/effort=low", MaxInputTokens: 20000, MaxRulesPerRequest: 40, Concurrency: 1}, &script{})
+	available := p.cfg.MaxInputTokens - plan.EstimateTokens(prompt.AuditSystem()) - requestOverheadTokens
+	rules := plan.EstimateTokens(prompt.RulesBlock([]ruleeval.RuleInput{in}))
+	verdictFit := available - rules - 2*schemaTokens(prompt.VerdictSchema([]string{in.Rule.ID}))
+	detailFit := available - rules - plan.EstimateTokens(prompt.AuditDetailInstruction(in.Rule.ID, ruleeval.Violated)) - 2*schemaTokens(prompt.AuditDetailSchema())
+	if detailFit >= verdictFit {
+		t.Fatalf("the detail request is not the larger: %d >= %d", detailFit, verdictFit)
+	}
+	// A file whose rendering falls between the two budgets.
+	target := plan.BytesForTokens((detailFit + verdictFit) / 2)
+	var b strings.Builder
+	f := ruleeval.File{Path: "src/a.go"}
+	for {
+		b.WriteString("x := 1\n")
+		lines := strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n")
+		if len(prompt.FileSlice(f.Path, 1, len(lines), lines)) >= target {
+			break
+		}
+	}
+	f.Content = b.String()
+
+	s := partsScript("violated")
+	p.transport = s
+	runAudit(t, p, ruleeval.DetailViolated, []ruleeval.File{f}, nil, in)
+	if len(s.reqs) == 0 || s.reqs[0].Messages[0].Content != prompt.AuditExtractSystem() {
+		t.Errorf("the file set was sent whole, though its detail request would not fit")
 	}
 }

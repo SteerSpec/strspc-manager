@@ -337,15 +337,29 @@ func scenarios() []scenario {
 			files:  []ruleeval.File{{Path: "src/cmd/lint.go", Content: "package cmd\n\nfunc newLintCmd() *cobra.Command {\n\treturn &cobra.Command{Use: \"lint\", Long: \"Lint the rules.\"}\n}\n"}},
 			script: func(w http.ResponseWriter, body string, _ int) {
 				if isDetailRequest(body) {
-					writeJSON(w, 200, completion("stop", detailText("compliant", "newLintCmd sets a Long description.", 0.9), nil))
+					// The audit numbers the lines it sends: line 4 sets Long.
+					d, _ := json.Marshal(map[string]any{"verdict": "compliant", "explanation": "newLintCmd sets a Long description.", "confidence": 0.9,
+						"evidence": []map[string]any{{"file": "src/cmd/lint.go", "line": 4, "excerpt": `return &cobra.Command{Use: "lint", Long: "Lint the rules."}`}}})
+					writeJSON(w, 200, completion("stop", string(d), nil))
 					return
 				}
 				writeJSON(w, 200, completion("stop", verdictsText("CMD-001", "compliant"), nil))
 			},
 			check: func(t *testing.T, resp *ruleeval.BatchResponse, err error, p *openai.Provider, rt *replay.Transport) {
 				wantVerdict(ruleeval.Compliant, 2)(t, resp, err, p, rt)
-				if v := resp.Verdicts["CMD-001"]; v.Explanation == "" || len(v.Evidence) != 1 {
-					t.Errorf("verdict = %+v", v)
+				v := resp.Verdicts["CMD-001"]
+				if v.Explanation == "" || len(v.Evidence) != 1 {
+					t.Fatalf("verdict = %+v", v)
+				}
+				if e := v.Evidence[0]; e.File != "src/cmd/lint.go" || e.Line != 4 || !strings.Contains(e.Excerpt, `Long: "Lint the rules."`) {
+					t.Errorf("evidence = %+v, want line 4 of src/cmd/lint.go", e)
+				}
+				// The line cited is the one the request numbered 4 (JSON-escaped:
+				// a tab after the number, then the line's own tab).
+				if os.Getenv("STRSPC_SYNTHESIZE") != "1" {
+					if body := cassetteBody(t, "audit_detail_compliant"); !strings.Contains(body, `4\t\treturn \u0026cobra.Command{Use: \"lint\", Long:`) {
+						t.Errorf("the request does not number the Long line 4: %.400s", body)
+					}
 				}
 			},
 		},
