@@ -1,7 +1,8 @@
 // Package openai implements ruleeval.Provider and ruleeval.BatchProvider on
 // top of the OpenAI Chat Completions API. Through Config.BaseURL it also
-// covers other OpenAI-compatible endpoints, such as Azure OpenAI or a local
-// proxy.
+// covers an endpoint with the same contract, POST {BaseURL}/chat/completions
+// with a Bearer key, such as a local proxy. Azure OpenAI's deployment paths,
+// api-version parameter and api-key header are not supported.
 //
 // The evaluation follows the claude provider's contract (see package
 // ruleeval/internal/chat): verdicts keyed by rule id, then one detail
