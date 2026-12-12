@@ -45,6 +45,8 @@ import (
 
 	"github.com/SteerSpec/strspc-manager/src/internal/httpsonly"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/internal/audit"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/internal/plan"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/prompt"
 )
 
@@ -89,9 +91,6 @@ const (
 	// requestOverheadTokens reserves room for message framing and the
 	// response schema when computing the diff budget.
 	requestOverheadTokens = 256
-	// fileListShare is the fraction of the diff budget, as a divisor, that the
-	// list of changed files may take from a partial diff.
-	fileListShare = 4
 )
 
 // Sentinel errors. All of them are wrapped with context; test with errors.Is.
@@ -247,6 +246,18 @@ func httpClient(c *http.Client) *http.Client {
 	return &http.Client{Transport: http.DefaultTransport}
 }
 
+// EstimateTokens approximates the input tokens that s costs, as the
+// provider counts them when it sizes requests and splits a diff. A caller
+// estimating a run ahead of time (a dry run, say) uses it to match the
+// provider.
+func EstimateTokens(s string) int { return plan.EstimateTokens(s) }
+
+// DiffFile is one file's section of a unified diff, as SplitDiff returns it.
+type DiffFile = plan.DiffFile
+
+// SplitDiff splits a unified diff into its files' sections (plan.SplitDiff).
+func SplitDiff(diff string) []DiffFile { return plan.SplitDiff(diff) }
+
 // Model returns the configured model id.
 func (p *Provider) Model() string { return p.cfg.Model }
 
@@ -315,7 +326,7 @@ const planVersion = 2
 // splitIdentity renders the configuration that decides how a request is
 // split into parts, and the version of the planner applying it.
 func (p *Provider) splitIdentity() string {
-	return fmt.Sprintf("/split=%d,%d,%d/%d,plan=%d", p.cfg.MaxInputTokens, p.cfg.MaxRulesPerRequest, bytesPerTokenNum, bytesPerTokenDen, planVersion)
+	return fmt.Sprintf("/split=%d,%d,%d/%d,plan=%d", p.cfg.MaxInputTokens, p.cfg.MaxRulesPerRequest, plan.BytesPerTokenNum, plan.BytesPerTokenDen, planVersion)
 }
 
 // Usage returns the tokens and completed requests accumulated so far.
@@ -382,7 +393,7 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 	)
 	if m.audit {
 		var unread []prompt.Unread
-		chunks, block, unread, planErrs = planAudit(req.Files, rp.budget)
+		chunks, block, unread, planErrs = audit.Plan(req.Files, rp.budget)
 		if len(chunks) != 1 || len(unread) > 0 {
 			// More than one part, none when every file is too large for a
 			// request under the audit prompt, or one that leaves something
@@ -392,7 +403,7 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 			return p.auditInParts(ctx, req, out)
 		}
 	} else {
-		chunks, block, planErrs = planDiff(req.Diff, rp.budget)
+		chunks, block, planErrs = plan.Diff(req.Diff, rp.budget)
 	}
 	out.Errors = append(out.Errors, rp.errs...)
 	if len(rp.groups) == 0 {
@@ -433,7 +444,7 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 				continue
 			}
 			seen[v.RuleID] = true
-			mergeVerdict(out.Verdicts, v.RuleID, v.toResponse())
+			plan.MergeVerdict(out.Verdicts, v.RuleID, v.toResponse())
 		}
 		// Every chunk must answer for every rule it was asked about. An
 		// omission (an empty verdicts array is schema-valid) means part of
@@ -449,35 +460,10 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 	return out, nil
 }
 
-// runAll calls fn for every index below n, at most Concurrency at a time.
-// The first failure cancels the calls still running and stops scheduling
-// new ones; the error returned is picked by firstError, or is the context's
-// own when it was cancelled from outside.
+// runAll calls fn for every index below n, at most Concurrency at a time
+// (see plan.RunAll).
 func (p *Provider) runAll(ctx context.Context, n int, fn func(ctx context.Context, i int) error) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	errs := make([]error, n)
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, p.cfg.Concurrency)
-	for i := range n {
-		if ctx.Err() != nil {
-			break
-		}
-		sem <- struct{}{}
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			defer func() { <-sem }()
-			if errs[i] = fn(ctx, i); errs[i] != nil {
-				cancel() // no point finishing the batch; the evaluator reports it
-			}
-		}(i)
-	}
-	wg.Wait()
-	if err := firstError(errs); err != nil {
-		return err
-	}
-	return ctx.Err()
+	return plan.RunAll(ctx, p.cfg.Concurrency, n, fn)
 }
 
 // rulePlan is how the rules of a batch are sent: in groups, each rendered
@@ -498,7 +484,7 @@ type rulePlan struct {
 // prompt of its own, which grows with every rule; a nil schema is left to
 // requestOverheadTokens.
 func (p *Provider) planRules(system string, schema func(ids []string) map[string]any, inputs []ruleeval.RuleInput) rulePlan {
-	available := p.cfg.MaxInputTokens - estimateTokens(system) - requestOverheadTokens
+	available := p.cfg.MaxInputTokens - plan.EstimateTokens(system) - requestOverheadTokens
 	rulesBudget := available / 2
 	schemaCost := func(ids []string) int {
 		if schema == nil {
@@ -509,7 +495,7 @@ func (p *Provider) planRules(system string, schema func(ids []string) map[string
 	cost := func(in ruleeval.RuleInput) int {
 		return ruleTokens(in) + schemaCost([]string{in.Rule.ID})
 	}
-	groups, tooLarge := groupRules(inputs, p.cfg.MaxRulesPerRequest, rulesBudget, cost)
+	groups, tooLarge := plan.GroupRules(inputs, p.cfg.MaxRulesPerRequest, rulesBudget, cost)
 	rp := rulePlan{groups: groups, blocks: make([]string, len(groups))}
 	for _, in := range tooLarge {
 		rp.errs = append(rp.errs, fmt.Errorf(
@@ -519,7 +505,7 @@ func (p *Provider) planRules(system string, schema func(ids []string) map[string
 	maxRulesTokens := 0
 	for i, g := range groups {
 		rp.blocks[i] = prompt.RulesBlock(g)
-		if n := estimateTokens(rp.blocks[i]) + schemaCost(ruleIDs(g)); n > maxRulesTokens {
+		if n := plan.EstimateTokens(rp.blocks[i]) + schemaCost(ruleIDs(g)); n > maxRulesTokens {
 			maxRulesTokens = n
 		}
 	}
@@ -527,34 +513,9 @@ func (p *Provider) planRules(system string, schema func(ids []string) map[string
 	return rp
 }
 
-// firstError picks the error to report for a batch: ErrUnavailable first
-// so the caller can stop early, then the first real failure, and only as a
-// last resort a cancellation (siblings of a failed request are cancelled
-// and would otherwise mask the cause).
-func firstError(errs []error) error {
-	var first, cancelled error
-	for _, err := range errs {
-		switch {
-		case err == nil:
-		case errors.Is(err, ruleeval.ErrUnavailable):
-			return err
-		case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
-			if cancelled == nil {
-				cancelled = err
-			}
-		case first == nil:
-			first = err
-		}
-	}
-	if first != nil {
-		return first
-	}
-	return cancelled
-}
-
 // ruleTokens estimates the prompt cost of one rule with its notes.
 func ruleTokens(in ruleeval.RuleInput) int {
-	return estimateTokens(prompt.RulesBlock([]ruleeval.RuleInput{in}))
+	return plan.EstimateTokens(prompt.RulesBlock([]ruleeval.RuleInput{in}))
 }
 
 // schemaTokens estimates the prompt cost of a response schema, sent as
@@ -566,36 +527,7 @@ func schemaTokens(schema map[string]any) int {
 		// always marshal.
 		return 0
 	}
-	return estimateTokens(string(b))
-}
-
-// groupRules packs inputs, in order, into groups of at most maxCount rules
-// whose estimated prompt size, cost per rule, stays within tokenBudget. A
-// single rule that exceeds the budget on its own cannot be sent and is
-// returned in tooLarge.
-func groupRules(inputs []ruleeval.RuleInput, maxCount, tokenBudget int, cost func(ruleeval.RuleInput) int) (groups [][]ruleeval.RuleInput, tooLarge []ruleeval.RuleInput) {
-	var cur []ruleeval.RuleInput
-	curTokens := 0
-	flush := func() {
-		if len(cur) > 0 {
-			groups = append(groups, cur)
-			cur, curTokens = nil, 0
-		}
-	}
-	for _, in := range inputs {
-		n := cost(in)
-		if n > tokenBudget {
-			tooLarge = append(tooLarge, in)
-			continue
-		}
-		if len(cur) >= maxCount || curTokens+n > tokenBudget {
-			flush()
-		}
-		cur = append(cur, in)
-		curTokens += n
-	}
-	flush()
-	return groups, tooLarge
+	return plan.EstimateTokens(string(b))
 }
 
 // wireResponse is the merged result of one chunk×group request: a verdict
@@ -653,38 +585,12 @@ type wireVerdict struct {
 	// step.
 	Confidence float64
 	// Evidence lists the diff locations cited by the detail step.
-	Evidence []wireLocation
+	Evidence []audit.Location
 }
 
-// wireDetail is the structured detail response (see prompt.DetailSchema).
-type wireDetail struct {
-	// Verdict is the verdict the model holds after re-reading the diff.
-	Verdict string `json:"verdict"`
-	// Explanation is the model's reasoning for the verdict.
-	Explanation string `json:"explanation"`
-	// Confidence is the model's certainty from 0 (guess) to 1 (certain).
-	Confidence float64 `json:"confidence"`
-	// Evidence lists the diff locations supporting the verdict.
-	Evidence []wireLocation `json:"evidence"`
-}
-
-// empty reports whether d says neither why nor how surely: a blank
-// explanation or a confidence of 0 or less. The schema requires both
-// fields but cannot require them filled, and such a detail cannot be
-// checked by anyone, so it is not taken for a judgement
-// (strspc-manager#338).
-func (d wireDetail) empty() bool {
-	return strings.TrimSpace(d.Explanation) == "" || d.Confidence <= 0
-}
-
-type wireLocation struct {
-	// File is the file path from the diff header.
-	File string `json:"file"`
-	// Line is the line number in the new version of the file.
-	Line int `json:"line"`
-	// Excerpt is a short quote of the line cited.
-	Excerpt string `json:"excerpt"`
-}
+// wireDetail is the structured detail response (see prompt.DetailSchema),
+// shared with the audit in parts.
+type wireDetail = audit.Detail
 
 func (v wireVerdict) toResponse() *ruleeval.EvalResponse {
 	r := &ruleeval.EvalResponse{
@@ -802,7 +708,7 @@ func (p *Provider) detail(ctx context.Context, m mode, diffBlock string, in rule
 		return nil, fmt.Errorf("%w: detail for rule %s has unknown verdict %q", ErrMalformed, in.Rule.ID, d.Verdict)
 	}
 	// An empty detail must not confirm a verdict, nor withdraw one.
-	if d.empty() {
+	if d.Empty() {
 		return nil, fmt.Errorf("%w: detail for rule %s has no explanation or no confidence", ErrMalformed, in.Rule.ID)
 	}
 	return &d, nil

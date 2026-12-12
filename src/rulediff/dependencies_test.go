@@ -53,6 +53,10 @@ func TestCompareRealms_DependencySource(t *testing.T) {
 		{"down from a tag without v", "github://org/core@1.2.0/rules", "github://org/core@v1.0.0/rules", true},
 		{"down from a tag with build metadata", "github://org/core@v1.2.0+b1/rules", "github://org/core@v1.0.0/rules", true},
 		{"from a commit to a tag", "github://org/core@0123456789abcdef0123456789abcdef01234567/rules", "github://org/core@v1.0.0/rules", false},
+		{"other scheme, unchanged", "s3://acme/rules", "s3://acme/rules", false},
+		{"unparseable github, unchanged", "github://not-a-reference", "github://not-a-reference", false},
+		{"other scheme, changed", "s3://acme/rules", "s3://acme/other", true},
+		{"unparseable github, changed", "github://not-a-reference", "github://not-a-reference-either", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base := tree{"realm.json": manifestWithDeps(t, "a.b", "", dep(tc.from))}
