@@ -353,3 +353,18 @@ func TestIsAbsent_BelowAFileIsNotAbsent(t *testing.T) {
 		}
 	}
 }
+
+// A tree compared with itself reports each unreadable manifest once: base and
+// head are the same directory, but only head's read errors are reported.
+func TestCompareRealms_SameDirectoryReportsOnce(t *testing.T) {
+	dir := tree{"realm.json": `{"realm":`}.write(t)
+	var n int
+	for _, d := range CompareRealms(dir, dir).Diagnostics {
+		if d.Code == "RD000" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("RD000 reported %d times, want once", n)
+	}
+}
