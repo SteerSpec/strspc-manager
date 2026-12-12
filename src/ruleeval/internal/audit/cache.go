@@ -1,4 +1,4 @@
-package claude
+package audit
 
 import (
 	"encoding/json"
@@ -8,9 +8,10 @@ import (
 )
 
 // Key prefixes of what an audit in parts keeps in a BlobStore.
+// The key of a value starts with Config.Name and one of them.
 const (
-	extractKeyPrefix = "claude/audit/extract/"
-	judgeKeyPrefix   = "claude/audit/judge/"
+	extractKeyPrefix = "/audit/extract/"
+	judgeKeyPrefix   = "/audit/judge/"
 )
 
 // auditCache is what an audit in parts keeps in, and takes from, a
@@ -34,6 +35,7 @@ const (
 // A failing store reads as empty.
 type auditCache struct {
 	store   ruleeval.BlobStore
+	name    string
 	model   string
 	version string
 	files   []ruleeval.File
@@ -52,9 +54,9 @@ type auditCache struct {
 	pending map[string][]byte
 }
 
-func (p *Provider) newAuditCache(store ruleeval.BlobStore, files []ruleeval.File, unread []prompt.Unread) *auditCache {
+func (p *engine) newCache(store ruleeval.BlobStore, files []ruleeval.File, unread []prompt.Unread) *auditCache {
 	c := &auditCache{
-		store: store, model: p.cfg.Model, version: p.AuditPromptVersion(), files: files,
+		store: store, name: p.cfg.Name, model: p.cfg.Model, version: p.cfg.Version, files: files,
 		unread: map[string]bool{}, read: map[string]map[string]bool{},
 		cached: map[string]map[string][]prompt.Finding{}, fresh: map[string]map[string][]prompt.Finding{},
 		loose: map[string][]prompt.Finding{}, tainted: map[string]map[string]bool{},
@@ -176,26 +178,26 @@ func (c *auditCache) findings(inputs []ruleeval.RuleInput) map[string][]prompt.F
 }
 
 // judgement returns the kept judgement of in on scope and its findings.
-func (c *auditCache) judgement(in ruleeval.RuleInput, scope string, findings map[string][]prompt.Finding) (wireDetail, bool) {
-	var d wireDetail
+func (c *auditCache) judgement(in ruleeval.RuleInput, scope string, findings map[string][]prompt.Finding) (Detail, bool) {
+	var d Detail
 	if c.store == nil || !c.get(c.judgeKey(in, scope, findings), &d) {
-		return wireDetail{}, false
+		return Detail{}, false
 	}
 	switch ruleeval.Verdict(d.Verdict) {
 	case ruleeval.Compliant, ruleeval.Violated, ruleeval.NotApplicable:
 	default:
-		return wireDetail{}, false
+		return Detail{}, false
 	}
 	// An empty judgement is never kept, but an older version kept them
 	// (strspc-manager#338), and serving one would answer every rerun with it.
-	if d.empty() {
-		return wireDetail{}, false
+	if d.Empty() {
+		return Detail{}, false
 	}
 	return d, true
 }
 
 // keepJudgement stores the judgement d of in on scope and its findings.
-func (c *auditCache) keepJudgement(in ruleeval.RuleInput, scope string, findings map[string][]prompt.Finding, d wireDetail) {
+func (c *auditCache) keepJudgement(in ruleeval.RuleInput, scope string, findings map[string][]prompt.Finding, d Detail) {
 	if c.store != nil {
 		c.put(c.judgeKey(in, scope, findings), d)
 	}
@@ -203,14 +205,14 @@ func (c *auditCache) keepJudgement(in ruleeval.RuleInput, scope string, findings
 
 // extractKey keys the findings of f for in.
 func (c *auditCache) extractKey(in ruleeval.RuleInput, f ruleeval.File) string {
-	return extractKeyPrefix + ruleeval.CacheKey(in, ruleeval.FilesHash([]ruleeval.File{f}), c.model, c.version)
+	return c.name + extractKeyPrefix + ruleeval.CacheKey(in, ruleeval.FilesHash([]ruleeval.File{f}), c.model, c.version)
 }
 
 // judgeKey keys the judgement of in on what its request would carry for
 // it: the scope and its findings, as rendered.
 func (c *auditCache) judgeKey(in ruleeval.RuleInput, scope string, findings map[string][]prompt.Finding) string {
 	on := scope + prompt.RuleFindings(in.Rule.ID, findings[in.Rule.ID])
-	return judgeKeyPrefix + ruleeval.CacheKey(in, ruleeval.DiffHash(on), c.model, c.version)
+	return c.name + judgeKeyPrefix + ruleeval.CacheKey(in, ruleeval.DiffHash(on), c.model, c.version)
 }
 
 // get decodes the value under key into v; a miss, a failing store or an
