@@ -79,3 +79,22 @@ func TestRunAll(t *testing.T) {
 		t.Errorf("an outside cancellation is reported, got %v", err)
 	}
 }
+
+// A failure while the scheduler waits for a slot stops the scheduling: the
+// failing call cancels before it frees its slot, so no call starts after it.
+func TestRunAll_NoCallAfterFailure(t *testing.T) {
+	var started atomic.Int32
+	err := RunAll(context.Background(), 1, 5, func(_ context.Context, i int) error {
+		started.Add(1)
+		if i == 0 {
+			return errors.New("boom")
+		}
+		return nil
+	})
+	if err == nil || err.Error() != "boom" {
+		t.Fatalf("err = %v, want boom", err)
+	}
+	if n := started.Load(); n != 1 {
+		t.Errorf("%d calls started, want 1: none after the failure", n)
+	}
+}

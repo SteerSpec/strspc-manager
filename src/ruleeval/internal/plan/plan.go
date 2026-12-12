@@ -106,10 +106,15 @@ func RunAll(ctx context.Context, concurrency, n int, fn func(ctx context.Context
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, max(concurrency, 1))
 	for i := range n {
+		select {
+		case <-ctx.Done():
+		case sem <- struct{}{}:
+		}
+		// A call that failed while this one waited for its slot cancelled
+		// before freeing the slot: check again once the slot is held.
 		if ctx.Err() != nil {
 			break
 		}
-		sem <- struct{}{}
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
