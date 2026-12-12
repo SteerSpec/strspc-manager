@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/openai"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/providers"
 )
 
@@ -49,7 +50,7 @@ func TestHasEvaluator(t *testing.T) {
 }
 
 func TestNew_NotImplemented(t *testing.T) {
-	for _, name := range []string{"openai", "ollama", "OpenAI"} {
+	for _, name := range []string{"ollama", "Ollama"} {
 		_, err := providers.New(name, providers.Options{})
 		if !errors.Is(err, providers.ErrProviderNotImplemented) {
 			t.Errorf("New(%q) = %v; want ErrProviderNotImplemented", name, err)
@@ -118,6 +119,70 @@ func TestNew_ClaudeRequiresHTTPS(t *testing.T) {
 	if _, err := providers.New("claude", providers.Options{APIKey: "k", Endpoint: "http://127.0.0.1:4000"}); err != nil {
 		t.Errorf("loopback http endpoint rejected: %v", err)
 	}
+}
+
+// openai is built with the evaluator settings, its key from
+// OPENAI_API_KEY, and offers what the evaluator and the CLI type-assert.
+func TestNew_OpenAI(t *testing.T) {
+	t.Setenv(openai.EnvAPIKey, "")
+	if _, err := providers.New("openai", providers.Options{}); !errors.Is(err, ruleeval.ErrUnavailable) {
+		t.Fatalf("openai without key = %v; want ErrUnavailable", err)
+	}
+
+	p, err := providers.New("OpenAI", providers.Options{APIKey: "k"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, ok := p.(ruleeval.Describer); !ok || d.Model() != openai.DefaultModel {
+		t.Errorf("openai provider = %T, want the default model %s", p, openai.DefaultModel)
+	}
+	for name, ok := range map[string]bool{
+		"BatchProvider": is[ruleeval.BatchProvider](p), "Auditor": is[ruleeval.Auditor](p),
+		"RuleGrouper": is[ruleeval.RuleGrouper](p), "ConflictChecker": is[ruleeval.ConflictChecker](p),
+		"UsageReporter": is[ruleeval.UsageReporter](p),
+	} {
+		if !ok {
+			t.Errorf("openai provider lacks %s", name)
+		}
+	}
+
+	p, err = providers.New("openai", providers.Options{
+		APIKey: "k", Model: "gpt-6-sol", Endpoint: "http://127.0.0.1:4000/v1", Effort: "high", MaxRulesPerRequest: 5,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := p.(ruleeval.Describer); d.Model() != "gpt-6-sol" || !strings.Contains(d.PromptVersion(), "/effort=high/") {
+		t.Errorf("settings not passed: model %q, prompt version %q", d.Model(), d.PromptVersion())
+	}
+	if got := p.(ruleeval.RuleGrouper).MaxRulesPerRequest(); got != 5 {
+		t.Errorf("MaxRulesPerRequest = %d, want 5", got)
+	}
+
+	for _, o := range []providers.Options{
+		{APIKey: "k", Effort: "ultra"},
+		{APIKey: "k", Endpoint: "http://llm.example/v1"},
+	} {
+		if _, err := providers.New("openai", o); err == nil {
+			t.Errorf("New(openai, %+v) accepted", o)
+		}
+	}
+}
+
+// Triage goes in front of openai as it does of claude.
+func TestNew_TriageOpenAI(t *testing.T) {
+	p, err := providers.New("openai", providers.Options{APIKey: "k", Triage: &providers.TriageOptions{Provider: "jev", APIKey: fakeJevKey}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := p.(ruleeval.Describer); d.Model() != "jev-1.14.0+"+openai.DefaultModel {
+		t.Errorf("Model = %q, want Jev before openai", d.Model())
+	}
+}
+
+func is[T any](p ruleeval.Provider) bool {
+	_, ok := p.(T)
+	return ok
 }
 
 // fakeJevKey stands in for a Jev key; no request is sent.
