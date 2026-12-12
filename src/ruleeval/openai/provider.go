@@ -130,9 +130,9 @@ type Provider struct {
 // prompt and the provider's own checks only.
 func (p *Provider) SchemaEnforced() bool { return !p.t.noSchema.Load() }
 
-// The capabilities the Evaluator and strspc-CLI look for. Auditor is not one
-// of them yet: audits with openai come with strspc-manager-52j.1.3.
+// The capabilities the Evaluator and strspc-CLI look for.
 var (
+	_ ruleeval.Auditor         = (*Provider)(nil)
 	_ ruleeval.BatchProvider   = (*Provider)(nil)
 	_ ruleeval.UsageReporter   = (*Provider)(nil)
 	_ ruleeval.Describer       = (*Provider)(nil)
@@ -206,6 +206,7 @@ func New(cfg Config) (*Provider, error) {
 		Identity:           "/effort=" + effort,
 		MaxInputTokens:     cfg.MaxInputTokens,
 		MaxRulesPerRequest: cfg.MaxRulesPerRequest,
+		MaxTokens:          cfg.MaxTokens,
 		Concurrency:        cfg.Concurrency,
 	}, t), t}, nil
 }

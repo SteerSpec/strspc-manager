@@ -133,6 +133,7 @@ type scenario struct {
 	name   string
 	cfg    func(*openai.Config)
 	detail ruleeval.Detail
+	files  []ruleeval.File // an audit of these files instead of the diff
 	script func(w http.ResponseWriter, body string, call int)
 	check  func(t *testing.T, resp *ruleeval.BatchResponse, err error, p *openai.Provider, rt *replay.Transport)
 }
@@ -329,6 +330,26 @@ func scenarios() []scenario {
 			check:  wantErr(openai.ErrMalformed),
 		},
 		{
+			// An audit of files that fit one request, as rule verify asks
+			// for it: the verdict and its detail, under the audit prompt.
+			name:   "audit_detail_compliant",
+			detail: ruleeval.DetailCompliant,
+			files:  []ruleeval.File{{Path: "src/cmd/lint.go", Content: "package cmd\n\nfunc newLintCmd() *cobra.Command {\n\treturn &cobra.Command{Use: \"lint\", Long: \"Lint the rules.\"}\n}\n"}},
+			script: func(w http.ResponseWriter, body string, _ int) {
+				if isDetailRequest(body) {
+					writeJSON(w, 200, completion("stop", detailText("compliant", "newLintCmd sets a Long description.", 0.9), nil))
+					return
+				}
+				writeJSON(w, 200, completion("stop", verdictsText("CMD-001", "compliant"), nil))
+			},
+			check: func(t *testing.T, resp *ruleeval.BatchResponse, err error, p *openai.Provider, rt *replay.Transport) {
+				wantVerdict(ruleeval.Compliant, 2)(t, resp, err, p, rt)
+				if v := resp.Verdicts["CMD-001"]; v.Explanation == "" || len(v.Evidence) != 1 {
+					t.Errorf("verdict = %+v", v)
+				}
+			},
+		},
+		{
 			// A quota or billing failure won't pass on a retry: no request
 			// succeeds until the account is topped up.
 			name: "quota_exhausted",
@@ -447,7 +468,7 @@ func runScenario(t *testing.T, sc scenario, rt *replay.Transport, cfg openai.Con
 		t.Fatal(err)
 	}
 	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{
-		EntityID: "CMD", Inputs: []ruleeval.RuleInput{rule("CMD-001", cobraLongRule)}, Diff: diffMissingLong, Detail: sc.detail,
+		EntityID: "CMD", Inputs: []ruleeval.RuleInput{rule("CMD-001", cobraLongRule)}, Diff: diffMissingLong, Files: sc.files, Detail: sc.detail,
 	})
 	sc.check(t, resp, err, p, rt)
 }
