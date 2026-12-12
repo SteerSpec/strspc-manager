@@ -61,49 +61,51 @@ func commandFile(name string, n int, long bool) ruleeval.File {
 	return ruleeval.File{Path: "src/cmd/" + name + ".go", Content: b.String()}
 }
 
-// liveAudit audits files against the Long description rule, as rule verify
-// does, and checks that the command without one is found.
-func liveAudit(t *testing.T, p *openai.Provider, files []ruleeval.File) {
-	t.Helper()
-	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{
-		EntityID: "CMD", Inputs: []ruleeval.RuleInput{rule("CMD-001", cobraLongRule)}, Files: files, Detail: ruleeval.DetailCompliant,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(resp.Errors) > 0 {
-		t.Errorf("errors: %v", resp.Errors)
-	}
-	v := resp.Verdicts["CMD-001"]
-	if v == nil {
-		t.Fatalf("no verdict: %+v", resp)
-	}
-	t.Logf("verdict=%s confidence=%.2f explanation=%q evidence=%+v", v.Verdict, v.Confidence, v.Explanation, v.Evidence)
-	if v.Verdict != ruleeval.Violated || v.Explanation == "" {
-		t.Errorf("expected the lint command without Long to be flagged, got %s", v.Verdict)
-	}
-	cited := false
-	for _, e := range v.Evidence {
-		cited = cited || e.File == "src/cmd/lint.go"
-	}
-	if !cited {
-		t.Errorf("no evidence in src/cmd/lint.go: %+v", v.Evidence)
-	}
-}
-
-// An audit that fits one request: the verdict, then its detail, under the
-// audit prompt.
+// TestLive_Audit audits files against the Long description rule, as rule
+// verify does, and checks that the command without one is found: in one
+// request, then split into parts by a small input budget, which sends the
+// findings and judgement schemas.
 func TestLive_Audit(t *testing.T) {
-	liveAudit(t, liveProvider(t, openai.Config{}), []ruleeval.File{commandFile("lint", 5, false), commandFile("sync", 5, true)})
-}
-
-// An audit in parts, forced by a small input budget: findings from each
-// part, then a judgement, which use schemas of their own.
-func TestLive_AuditInParts(t *testing.T) {
-	p := liveProvider(t, openai.Config{MaxInputTokens: 12000})
-	liveAudit(t, p, []ruleeval.File{commandFile("lint", 400, false), commandFile("sync", 400, true)})
-	if n := p.Usage().Requests; n < 3 {
-		t.Errorf("%d requests: the audit was not split into parts", n)
+	for _, tc := range []struct {
+		name        string
+		cfg         openai.Config
+		filler      int
+		minRequests int
+	}{
+		{name: "one request", filler: 5, minRequests: 2},
+		{name: "in parts", cfg: openai.Config{MaxInputTokens: 12000}, filler: 400, minRequests: 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := liveProvider(t, tc.cfg)
+			files := []ruleeval.File{commandFile("lint", tc.filler, false), commandFile("sync", tc.filler, true)}
+			resp, err := p.EvaluateBatch(t.Context(), ruleeval.BatchRequest{
+				EntityID: "CMD", Inputs: []ruleeval.RuleInput{rule("CMD-001", cobraLongRule)}, Files: files, Detail: ruleeval.DetailCompliant,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(resp.Errors) > 0 {
+				t.Errorf("errors: %v", resp.Errors)
+			}
+			v := resp.Verdicts["CMD-001"]
+			if v == nil {
+				t.Fatalf("no verdict: %+v", resp)
+			}
+			t.Logf("verdict=%s confidence=%.2f explanation=%q evidence=%+v", v.Verdict, v.Confidence, v.Explanation, v.Evidence)
+			if v.Verdict != ruleeval.Violated || v.Explanation == "" {
+				t.Errorf("expected the lint command without Long to be flagged, got %s", v.Verdict)
+			}
+			cited := false
+			for _, e := range v.Evidence {
+				cited = cited || e.File == "src/cmd/lint.go"
+			}
+			if !cited {
+				t.Errorf("no evidence in src/cmd/lint.go: %+v", v.Evidence)
+			}
+			if n := p.Usage().Requests; n < tc.minRequests {
+				t.Errorf("%d requests, want at least %d", n, tc.minRequests)
+			}
+		})
 	}
 }
 
