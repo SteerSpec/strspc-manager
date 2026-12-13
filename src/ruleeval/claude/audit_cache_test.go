@@ -167,6 +167,13 @@ func TestAuditCache_RerunSendsOnlyWhatChanged(t *testing.T) {
 	if store.calls != 1 || store.puts != 4 {
 		t.Errorf("the first run should store 3 files and 1 judgement at once: %d calls, %d values", store.calls, store.puts)
 	}
+	// The keys are what existing stores hold: a change of prefix would
+	// read every file again.
+	for k := range store.m {
+		if !strings.HasPrefix(k, "claude/audit/extract/") && !strings.HasPrefix(k, "claude/audit/judge/") {
+			t.Errorf("key %q has neither audit prefix", k)
+		}
+	}
 
 	same := f.audit(t, store, files, nil)
 	if verdictOf(t, same) != ruleeval.Violated || len(same.bodies) != 0 {

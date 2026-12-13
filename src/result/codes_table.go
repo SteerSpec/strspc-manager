@@ -416,6 +416,14 @@ var codeTable = []CodeInfo{
 		Fix:      "Write the number as decimal digits only, such as `0` for `-0`, then rehash the file with `strspc entity rehash`.",
 	},
 	{
+		Code:     "RL051",
+		Module:   "rule-lint",
+		Severity: "Error",
+		Title:    "Superseded rule still Implemented",
+		Summary:  "An Implemented rule is superseded, named in `supersedes` by a Published, Implemented, Retired or Terminated rule (RUL-032), but none of its successors, the rules that name it in `supersedes` directly or through other rules that are not Abandoned, is Draft or Published (RULST-015).",
+		Fix:      "Retire the superseded rule, now that a successor has taken over, or give it a Draft or Published successor.",
+	},
+	{
 		Code:     "RD000",
 		Module:   "rule-diff",
 		Severity: "Error",
@@ -1251,10 +1259,10 @@ var codeTable = []CodeInfo{
 	{
 		Code:     "RE002",
 		Module:   "rule-eval",
-		Severity: "Warning",
+		Severity: "Warning / Error",
 		Title:    "AI evaluation failed",
-		Summary:  "The AI provider failed for a rule or entity, or returned no verdict or an unrecognized one.",
-		Fix:      "Read the provider error in the message and run the check again. The affected rules were not judged; this warning never blocks on its own.",
+		Summary:  "The AI provider failed for a rule or entity, or returned no verdict or an unrecognized one; Error for a rule left without a verdict whose enforced state (SPCFG-010) is in `fail_on` (SPCFGFAIL-003), Warning otherwise.",
+		Fix:      "Read the provider error in the message and run the check again. The affected rules were not judged: one whose enforced state is in `fail_on` blocks as if violated, and the others only warn.",
 	},
 	{
 		Code:     "RE003",

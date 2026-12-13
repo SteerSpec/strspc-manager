@@ -12,6 +12,7 @@ import (
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/claude"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/jev"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/openai"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/triage"
 )
 
@@ -21,7 +22,7 @@ var (
 	// all; the caller should run the evaluator in static-only mode.
 	ErrStatic = errors.New("providers: static-only evaluation requested")
 	// ErrProviderNotImplemented signals a provider name that is recognised
-	// but not shipped yet (openai, ollama).
+	// but not shipped yet (ollama).
 	ErrProviderNotImplemented = errors.New("providers: provider not implemented")
 	// ErrUnknownProvider signals a provider name that is not recognised.
 	ErrUnknownProvider = errors.New("providers: unknown provider")
@@ -70,7 +71,8 @@ type TriageOptions struct {
 //
 //	"" (a null provider), "static-only" → ErrStatic (SPCFG-014)
 //	"claude"                            → claude.New
-//	"openai", "ollama"                  → ErrProviderNotImplemented
+//	"openai"                            → openai.New (experimental)
+//	"ollama"                            → ErrProviderNotImplemented
 //	anything else                       → ErrUnknownProvider
 //
 // The strings "static" and "null" are unknown: only a null provider and
@@ -129,7 +131,17 @@ func newProvider(name string, o Options) (ruleeval.Provider, error) {
 			MaxRulesPerRequest: o.MaxRulesPerRequest,
 			HTTPClient:         o.HTTPClient,
 		})
-	case "openai", "ollama":
+	case "openai":
+		return openai.New(openai.Config{
+			APIKey:             o.APIKey,
+			Model:              o.Model,
+			BaseURL:            o.Endpoint,
+			Effort:             o.Effort,
+			Concurrency:        o.Concurrency,
+			MaxRulesPerRequest: o.MaxRulesPerRequest,
+			HTTPClient:         o.HTTPClient,
+		})
+	case "ollama":
 		return nil, fmt.Errorf("%w: %q (tracked in SteerSpec/strspc-manager#67)", ErrProviderNotImplemented, name)
 	default:
 		return nil, fmt.Errorf("%w: %q", ErrUnknownProvider, name)

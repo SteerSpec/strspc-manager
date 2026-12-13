@@ -6,6 +6,12 @@
     "path": "realm"
   },
   {
+    "module": "rule-lint",
+    "code": "RL051",
+    "severity": "error",
+    "path": "realm/CIT.json: CIT/rules/CIT-009"
+  },
+  {
     "module": "rule-refs",
     "code": "RF001",
     "severity": "error",

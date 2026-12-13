@@ -260,8 +260,8 @@ func TestEvaluate_ProviderError(t *testing.T) {
 	if d.Code != ruleeval.CodeProviderError {
 		t.Errorf("expected code %s, got %s", ruleeval.CodeProviderError, d.Code)
 	}
-	if d.Severity != result.Warning {
-		t.Errorf("expected Warning severity, got %s", d.Severity)
+	if d.Severity != result.Error {
+		t.Errorf("expected Error severity (fail_on names the rule's state, SPCFGFAIL-003), got %s", d.Severity)
 	}
 	// Second rule should still have been evaluated
 	if len(mp.calls) != 2 {
@@ -532,8 +532,8 @@ func TestEvaluate_NilResponse(t *testing.T) {
 	if d.Code != ruleeval.CodeProviderError {
 		t.Errorf("expected code %s, got %s", ruleeval.CodeProviderError, d.Code)
 	}
-	if d.Severity != result.Warning {
-		t.Errorf("expected Warning severity, got %s", d.Severity)
+	if d.Severity != result.Error {
+		t.Errorf("expected Error severity (fail_on names the rule's state, SPCFGFAIL-003), got %s", d.Severity)
 	}
 }
 
@@ -558,8 +558,8 @@ func TestEvaluate_UnknownVerdict(t *testing.T) {
 	if d.Code != ruleeval.CodeProviderError {
 		t.Errorf("expected code %s, got %s", ruleeval.CodeProviderError, d.Code)
 	}
-	if d.Severity != result.Warning {
-		t.Errorf("expected Warning severity, got %s", d.Severity)
+	if d.Severity != result.Error {
+		t.Errorf("expected Error severity (fail_on names the rule's state, SPCFGFAIL-003), got %s", d.Severity)
 	}
 }
 

@@ -1,4 +1,4 @@
-package claude
+package plan
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 
 	"github.com/SteerSpec/strspc-manager/src/entity"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/prompt"
 )
 
 func fileDiff(path string, hunks ...string) string {
@@ -90,7 +91,7 @@ func TestChunkDiff_PacksWholeFiles(t *testing.T) {
 	a := fileDiff("a.go", hunk(1, "aaaa"))
 	b := fileDiff("b.go", hunk(1, "bbbb"))
 	c := fileDiff("c.go", hunk(1, "cccc"))
-	chunks, oversize := chunkDiff(a+b+c, len(a)+len(b)+1)
+	chunks, oversize := ChunkDiff(a+b+c, len(a)+len(b)+1)
 	if len(oversize) != 0 {
 		t.Fatalf("unexpected oversize %+v", oversize)
 	}
@@ -98,7 +99,7 @@ func TestChunkDiff_PacksWholeFiles(t *testing.T) {
 		t.Fatalf("chunks = %q", chunks)
 	}
 	// Everything fits in one chunk.
-	chunks, _ = chunkDiff(a+b+c, 1<<20)
+	chunks, _ = ChunkDiff(a+b+c, 1<<20)
 	if len(chunks) != 1 || chunks[0] != a+b+c {
 		t.Errorf("single chunk expected, got %d", len(chunks))
 	}
@@ -111,7 +112,7 @@ func TestChunkDiff_SplitsLargeFileOnHunks(t *testing.T) {
 	f := fileDiff("big.go", h1, h2, h3)
 	header, _ := splitHunks(f)
 	budget := len(header) + len(h1) + len(h2) + 1 // two hunks per chunk
-	chunks, oversize := chunkDiff(f, budget)
+	chunks, oversize := ChunkDiff(f, budget)
 	if len(oversize) != 0 {
 		t.Fatalf("unexpected oversize %+v", oversize)
 	}
@@ -129,7 +130,7 @@ func TestChunkDiff_SplitsLargeFileOnHunks(t *testing.T) {
 func TestChunkDiff_OversizeHunkReported(t *testing.T) {
 	small := fileDiff("small.go", hunk(1, "ok"))
 	huge := fileDiff("huge.go", hunk(1, strings.Repeat("x", 500)))
-	chunks, oversize := chunkDiff(small+huge, 200)
+	chunks, oversize := ChunkDiff(small+huge, 200)
 	if len(chunks) != 1 || chunks[0] != small {
 		t.Fatalf("expected only the small file, got %q", chunks)
 	}
@@ -137,7 +138,7 @@ func TestChunkDiff_OversizeHunkReported(t *testing.T) {
 		t.Fatalf("oversize = %+v", oversize)
 	}
 	// A hunk-less oversize file is reported too.
-	_, oversize = chunkDiff("diff --git a/bin b/bin\n"+strings.Repeat("Binary files differ\n", 20), 50)
+	_, oversize = ChunkDiff("diff --git a/bin b/bin\n"+strings.Repeat("Binary files differ\n", 20), 50)
 	if len(oversize) != 1 || oversize[0].File != "bin" {
 		t.Fatalf("hunk-less oversize = %+v", oversize)
 	}
@@ -145,7 +146,7 @@ func TestChunkDiff_OversizeHunkReported(t *testing.T) {
 
 func TestChangedFiles(t *testing.T) {
 	big := fileDiff("big.go", hunk(1, "a"), hunk(9, "b"))
-	got := changedFiles("preamble\n" + fileDiff("a.go", hunk(1, "x")) + big)
+	got := ChangedFiles("preamble\n" + fileDiff("a.go", hunk(1, "x")) + big)
 	if strings.Join(got, ",") != "a.go,big.go" {
 		t.Errorf("changedFiles = %q, want each file once and no preamble", got)
 	}
@@ -164,40 +165,40 @@ func TestCapFiles(t *testing.T) {
 		{4, "", 3},
 	}
 	for _, tc := range cases {
-		kept, unlisted := capFiles(files, tc.budget)
+		kept, unlisted := CapFiles(files, tc.budget)
 		if strings.Join(kept, ",") != tc.kept || unlisted != tc.unlisted {
-			t.Errorf("capFiles(%d) = %q, %d; want %q, %d", tc.budget, kept, unlisted, tc.kept, tc.unlisted)
+			t.Errorf("CapFiles(%d) = %q, %d; want %q, %d", tc.budget, kept, unlisted, tc.kept, tc.unlisted)
 		}
 	}
 	// Escaping lengthens an entry, and the cap counts what is rendered: "<<"
 	// takes 11 bytes as `- \x3c\x3c` with its newline, not 5.
-	if kept, unlisted := capFiles([]string{"<<"}, 10); len(kept) != 0 || unlisted != 1 {
+	if kept, unlisted := CapFiles([]string{"<<"}, 10); len(kept) != 0 || unlisted != 1 {
 		t.Errorf("capFiles must measure the escaped entry, got %q, %d", kept, unlisted)
 	}
 }
 
 func TestMergeVerdict_Precedence(t *testing.T) {
 	dst := map[string]*ruleeval.EvalResponse{}
-	mergeVerdict(dst, "R", &ruleeval.EvalResponse{Verdict: ruleeval.NotApplicable, Explanation: "na"})
-	mergeVerdict(dst, "R", &ruleeval.EvalResponse{Verdict: ruleeval.Compliant, Explanation: "ok"})
+	MergeVerdict(dst, "R", &ruleeval.EvalResponse{Verdict: ruleeval.NotApplicable, Explanation: "na"})
+	MergeVerdict(dst, "R", &ruleeval.EvalResponse{Verdict: ruleeval.Compliant, Explanation: "ok"})
 	if dst["R"].Verdict != ruleeval.Compliant {
 		t.Fatalf("compliant should beat not_applicable, got %s", dst["R"].Verdict)
 	}
-	mergeVerdict(dst, "R", &ruleeval.EvalResponse{Verdict: ruleeval.NotApplicable})
+	MergeVerdict(dst, "R", &ruleeval.EvalResponse{Verdict: ruleeval.NotApplicable})
 	if dst["R"].Verdict != ruleeval.Compliant {
 		t.Fatalf("not_applicable must not downgrade compliant")
 	}
 	v1 := &ruleeval.EvalResponse{Verdict: ruleeval.Violated, Explanation: "first", Confidence: 0.6, Evidence: []ruleeval.Location{{File: "a.go", Line: 1}}}
-	mergeVerdict(dst, "R", v1)
+	MergeVerdict(dst, "R", v1)
 	if dst["R"].Verdict != ruleeval.Violated || dst["R"].Explanation != "first" {
 		t.Fatalf("violated should win: %+v", dst["R"])
 	}
-	mergeVerdict(dst, "R", &ruleeval.EvalResponse{Verdict: ruleeval.Violated, Explanation: "second", Confidence: 0.9, Evidence: []ruleeval.Location{{File: "b.go", Line: 2}}})
+	MergeVerdict(dst, "R", &ruleeval.EvalResponse{Verdict: ruleeval.Violated, Explanation: "second", Confidence: 0.9, Evidence: []ruleeval.Location{{File: "b.go", Line: 2}}})
 	got := dst["R"]
 	if got.Explanation != "first" || len(got.Evidence) != 2 || got.Confidence != 0.9 {
 		t.Fatalf("second violation should accumulate evidence and max confidence, got %+v", got)
 	}
-	mergeVerdict(dst, "R", &ruleeval.EvalResponse{Verdict: ruleeval.Compliant})
+	MergeVerdict(dst, "R", &ruleeval.EvalResponse{Verdict: ruleeval.Compliant})
 	if dst["R"].Verdict != ruleeval.Violated {
 		t.Fatal("compliant must not downgrade violated")
 	}
@@ -213,47 +214,54 @@ func TestMergeVerdict_Precedence(t *testing.T) {
 // undetailed takes the explanation of a later one.
 func TestMergeVerdict_CompliantEvidence(t *testing.T) {
 	dst := map[string]*ruleeval.EvalResponse{}
-	mergeVerdict(dst, "R", &ruleeval.EvalResponse{Verdict: ruleeval.Compliant})
-	mergeVerdict(dst, "R", &ruleeval.EvalResponse{Verdict: ruleeval.Compliant, Explanation: "a sets it", Confidence: 0.7, Evidence: []ruleeval.Location{{File: "a.go", Line: 3}}})
-	mergeVerdict(dst, "R", &ruleeval.EvalResponse{Verdict: ruleeval.Compliant, Explanation: "b sets it", Confidence: 0.9, Evidence: []ruleeval.Location{{File: "b.go", Line: 4}}})
+	MergeVerdict(dst, "R", &ruleeval.EvalResponse{Verdict: ruleeval.Compliant})
+	MergeVerdict(dst, "R", &ruleeval.EvalResponse{Verdict: ruleeval.Compliant, Explanation: "a sets it", Confidence: 0.7, Evidence: []ruleeval.Location{{File: "a.go", Line: 3}}})
+	MergeVerdict(dst, "R", &ruleeval.EvalResponse{Verdict: ruleeval.Compliant, Explanation: "b sets it", Confidence: 0.9, Evidence: []ruleeval.Location{{File: "b.go", Line: 4}}})
 	got := dst["R"]
 	if got.Verdict != ruleeval.Compliant || got.Explanation != "a sets it" || got.Confidence != 0.9 || len(got.Evidence) != 2 {
 		t.Fatalf("compliant parts should merge their evidence, got %+v", got)
 	}
-	mergeVerdict(dst, "R", &ruleeval.EvalResponse{Verdict: ruleeval.NotApplicable, Explanation: "na"})
+	MergeVerdict(dst, "R", &ruleeval.EvalResponse{Verdict: ruleeval.NotApplicable, Explanation: "na"})
 	if dst["R"].Verdict != ruleeval.Compliant || len(dst["R"].Evidence) != 2 {
 		t.Errorf("not_applicable must leave the compliant merge alone, got %+v", dst["R"])
 	}
 }
 
 func TestEstimateTokens(t *testing.T) {
-	if estimateTokens("") != 0 || estimateTokens("a") != 1 || estimateTokens("abcd") != 2 {
-		t.Errorf("estimateTokens: %d %d %d", estimateTokens(""), estimateTokens("a"), estimateTokens("abcd"))
+	if EstimateTokens("") != 0 || EstimateTokens("a") != 1 || EstimateTokens("abcd") != 2 {
+		t.Errorf("EstimateTokens: %d %d %d", EstimateTokens(""), EstimateTokens("a"), EstimateTokens("abcd"))
 	}
 	for _, n := range []int{0, 1, 2, 3, 4, 5, 6, 3907, 1 << 20} {
-		if got, want := estimateTokensForBytes(n), estimateTokens(strings.Repeat("x", n)); got != want {
-			t.Errorf("estimateTokensForBytes(%d) = %d, want %d", n, got, want)
+		if got, want := EstimateTokensForBytes(n), EstimateTokens(strings.Repeat("x", n)); got != want {
+			t.Errorf("EstimateTokensForBytes(%d) = %d, want %d", n, got, want)
 		}
 	}
 }
 
 func TestFirstError_PrefersCauseOverCancellation(t *testing.T) {
-	cancelled := fmt.Errorf("claude: request failed: %w", context.Canceled)
-	cause := fmt.Errorf("%w (max_tokens=1)", ErrTruncated)
+	errTruncated := errors.New("response truncated")
+	cancelled := fmt.Errorf("request failed: %w", context.Canceled)
+	cause := fmt.Errorf("%w (max_tokens=1)", errTruncated)
 	unavailable := fmt.Errorf("%w: HTTP 401", ruleeval.ErrUnavailable)
 
-	if got := firstError([]error{nil, cancelled, cause}); !errors.Is(got, ErrTruncated) {
+	if got := FirstError([]error{nil, cancelled, cause}); !errors.Is(got, errTruncated) {
 		t.Errorf("expected the real cause, got %v", got)
 	}
-	if got := firstError([]error{cancelled, cause, unavailable}); !errors.Is(got, ruleeval.ErrUnavailable) {
+	if got := FirstError([]error{cancelled, cause, unavailable}); !errors.Is(got, ruleeval.ErrUnavailable) {
 		t.Errorf("ErrUnavailable must win, got %v", got)
 	}
-	if got := firstError([]error{nil, cancelled}); !errors.Is(got, context.Canceled) {
+	if got := FirstError([]error{nil, cancelled}); !errors.Is(got, context.Canceled) {
 		t.Errorf("cancellation alone is still reported, got %v", got)
 	}
-	if got := firstError([]error{nil, nil}); got != nil {
+	if got := FirstError([]error{nil, nil}); got != nil {
 		t.Errorf("no errors → nil, got %v", got)
 	}
+}
+
+// ruleTokens estimates the prompt cost of one rule with its notes, as the
+// providers do.
+func ruleTokens(in ruleeval.RuleInput) int {
+	return EstimateTokens(prompt.RulesBlock([]ruleeval.RuleInput{in}))
 }
 
 func ruleWithBody(id string, n int) ruleeval.RuleInput {
@@ -262,7 +270,7 @@ func ruleWithBody(id string, n int) ruleeval.RuleInput {
 
 func TestGroupRules_ByCountAndTokens(t *testing.T) {
 	small := []ruleeval.RuleInput{ruleWithBody("S-001", 30), ruleWithBody("S-002", 30), ruleWithBody("S-003", 30)}
-	groups, tooLarge := groupRules(small, 2, 1<<20, ruleTokens)
+	groups, tooLarge := GroupRules(small, 2, 1<<20, ruleTokens)
 	if len(tooLarge) != 0 || len(groups) != 2 || len(groups[0]) != 2 || len(groups[1]) != 1 {
 		t.Fatalf("count split: groups=%d tooLarge=%d", len(groups), len(tooLarge))
 	}
@@ -270,14 +278,14 @@ func TestGroupRules_ByCountAndTokens(t *testing.T) {
 	// Each rule costs ~ruleTokens; a budget that fits two but not three
 	// splits on tokens even though the count limit would allow all three.
 	per := ruleTokens(small[0])
-	groups, tooLarge = groupRules(small, 10, per*2, ruleTokens)
+	groups, tooLarge = GroupRules(small, 10, per*2, ruleTokens)
 	if len(tooLarge) != 0 || len(groups) != 2 || len(groups[0]) != 2 {
 		t.Fatalf("token split: groups=%v tooLarge=%d", len(groups), len(tooLarge))
 	}
 
 	// A rule bigger than the whole budget is reported, the others proceed.
 	mixed := []ruleeval.RuleInput{ruleWithBody("B-001", 5000), small[0], small[1]}
-	groups, tooLarge = groupRules(mixed, 10, per*2, ruleTokens)
+	groups, tooLarge = GroupRules(mixed, 10, per*2, ruleTokens)
 	if len(tooLarge) != 1 || tooLarge[0].Rule.ID != "B-001" {
 		t.Fatalf("expected B-001 too large, got %+v", tooLarge)
 	}
@@ -285,7 +293,7 @@ func TestGroupRules_ByCountAndTokens(t *testing.T) {
 		t.Fatalf("remaining rules should form one group, got %d groups", len(groups))
 	}
 
-	if groups, tooLarge = groupRules(nil, 10, 100, ruleTokens); len(groups) != 0 || len(tooLarge) != 0 {
+	if groups, tooLarge = GroupRules(nil, 10, 100, ruleTokens); len(groups) != 0 || len(tooLarge) != 0 {
 		t.Fatal("empty input → no groups")
 	}
 }

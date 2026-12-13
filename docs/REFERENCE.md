@@ -71,12 +71,15 @@ value in `.strspc/config.yaml`:
 | -------- | ------ | ----- |
 | `claude` | available | Anthropic Messages API via `ruleeval/claude`. Default model `claude-haiku-5-5`, effort `medium`; structured outputs (verdicts keyed by rule id, then one detail request per violated rule that confirms or withdraws it); prompt caching on the system prompt and diff; API key from `ANTHROPIC_API_KEY` (workspace-scoped). Source: [`provider.go`](https://github.com/SteerSpec/strspc-manager/blob/main/src/ruleeval/claude/provider.go). |
 | `static-only` (or null) | available | No AI calls; `ruleeval` emits `RE003` and only structural checks run. The strings `static` and `null` are unknown providers (SPCFG-014). |
-| `openai` | planned | Returns `ErrProviderNotImplemented` ([#67](https://github.com/SteerSpec/strspc-manager/issues/67)). |
+| `openai` | experimental | OpenAI Chat Completions API via `ruleeval/openai`, on the shared chat engine (`ruleeval/internal/chat`) with the same contract as `claude`, audits included. Default model `gpt-6-luna`; no effort sent unless set. Each request carries its JSON Schema as a strict `response_format` and quotes it in its instructions; an endpoint that rejects `response_format` as unsupported gets the request again without it, and none from then on, so its replies are no longer constrained by the schema (`SchemaEnforced` reports false) and a reply that is not the JSON asked for is asked again once. `endpoint` may name an endpoint with the same contract (`POST {endpoint}/chat/completions`, Bearer key); Azure OpenAI is not supported. API key from `OPENAI_API_KEY`. Source: [`provider.go`](https://github.com/SteerSpec/strspc-manager/blob/main/src/ruleeval/openai/provider.go). |
 | `ollama` | planned | Returns `ErrProviderNotImplemented` ([#67](https://github.com/SteerSpec/strspc-manager/issues/67)). |
 
 Provider tests replay synthetic HTTP cassettes (scripted responses, not recordings of the live API) from [`src/ruleeval/claude/testdata/cassettes/`](https://github.com/SteerSpec/strspc-manager/tree/v1.42.0/src/ruleeval/claude/testdata/cassettes)
 and never call the network in CI. Set `STRSPC_RECORD=1` with an API key to re-record the
 scenarios marked recordable, or run the live smoke test with `go test -tags live ./src/ruleeval/claude/`.
+The `openai` cassettes in [`src/ruleeval/openai/testdata/cassettes/`](https://github.com/SteerSpec/strspc-manager/tree/main/src/ruleeval/openai/testdata/cassettes)
+are synthetic too (`STRSPC_SYNTHESIZE=1` regenerates them). Its live tests run on demand from the
+**Live provider tests** workflow, on `develop` or `main` only, with the model to test.
 
 A GitHub Models provider is proposed in [#79](https://github.com/SteerSpec/strspc-manager/issues/79).
 

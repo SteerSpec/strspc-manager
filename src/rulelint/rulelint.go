@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -497,6 +498,7 @@ func (l *Linter) lintEntity(ef *entity.File, container string, standard bool, re
 	checkAddedBy(ef, res, path)
 	checkVisibility(ef, container, res, path)
 	checkSupersedesEntity(ef, res, path)
+	checkSupersededImplemented(ef, res, path)
 
 	effective := entity.EffectiveVisibility(ef.Entity.Visibility, container)
 	for i := range ef.SubEntities {
@@ -554,6 +556,70 @@ func checkSupersedesEntity(ef *entity.File, res *result.Result, path string) {
 			Path:     path + "/rules/" + r.ID,
 		})
 	}
+}
+
+// checkSupersededImplemented runs RL051: an Implemented rule that is
+// superseded stays Implemented only while one of its successors is Draft or
+// Published (RULST-015). A rule is superseded once a Published, Implemented,
+// Retired or Terminated rule names it in `supersedes` (RUL-032). A successor
+// names the rule in `supersedes`, directly or through other rules (RUL-042),
+// but not through an Abandoned one, which is not waited for; successors live
+// in the rule's own entity (RUL-012), and a rule that names itself is not its
+// own successor.
+func checkSupersededImplemented(ef *entity.File, res *result.Result, path string) {
+	named := map[string][]entity.Rule{} // rule ID → the rules naming it in supersedes
+	for _, r := range ef.Rules {
+		if r.Supersedes != nil && *r.Supersedes != r.ID {
+			named[*r.Supersedes] = append(named[*r.Supersedes], r)
+		}
+	}
+	for _, r := range ef.Rules {
+		if r.State != entity.StateImplemented || !slices.ContainsFunc(named[r.ID], supersedes) {
+			continue
+		}
+		var successors []string
+		live := false
+		seen := map[string]bool{r.ID: true}
+		queue := slices.Clone(named[r.ID])
+		for len(queue) > 0 && !live {
+			s := queue[0]
+			queue = queue[1:]
+			if seen[s.ID] {
+				continue
+			}
+			seen[s.ID] = true
+			if s.State == entity.StateDraft || s.State == entity.StatePublished {
+				live = true
+			}
+			successors = append(successors, fmt.Sprintf("%s (%s)", s.ID, s.State))
+			if s.State != entity.StateAbandoned {
+				// An Abandoned successor never took effect: it is not waited
+				// for, and doesn't hand the wait on (RULST-015/01).
+				queue = append(queue, named[s.ID]...)
+			}
+		}
+		if live {
+			continue
+		}
+		res.Add(result.Diagnostic{
+			Module:   module,
+			Code:     "RL051",
+			Severity: result.Error,
+			Message: fmt.Sprintf("rule %s is Implemented, but none of its successors %s is Draft or Published (RULST-015, RUL-042)",
+				r.ID, strings.Join(successors, ", ")),
+			Path: path + "/rules/" + r.ID,
+		})
+	}
+}
+
+// supersedes reports whether r, naming a rule in `supersedes`, supersedes it:
+// whether r is Published, Implemented, Retired or Terminated (RUL-032).
+func supersedes(r entity.Rule) bool {
+	switch r.State {
+	case entity.StatePublished, entity.StateImplemented, entity.StateRetired, entity.StateTerminated:
+		return true
+	}
+	return false
 }
 
 // getCompiledSchema returns the cached compiled JSON Schema. On first

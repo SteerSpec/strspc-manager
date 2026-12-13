@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -286,9 +287,8 @@ func TestEvaluateBatch_DiffQuestion(t *testing.T) {
 
 func TestEvaluateBatch_JevFailureFailsWithoutClaude(t *testing.T) {
 	for name, err := range map[string]error{
-		"unavailable":  fmt.Errorf("%w: jev: 401", ruleeval.ErrUnavailable),
-		"does not fit": fmt.Errorf("%w: about 300000 tokens", jev.ErrDoesNotFit),
-		"other":        errors.New("jev: 500"),
+		"unavailable": fmt.Errorf("%w: jev: 401", ruleeval.ErrUnavailable),
+		"other":       errors.New("jev: 500"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			full := &fakeFull{}
@@ -299,6 +299,43 @@ func TestEvaluateBatch_JevFailureFailsWithoutClaude(t *testing.T) {
 			}
 			if len(full.reqs) != 0 {
 				t.Error("Claude called after Jev failed")
+			}
+		})
+	}
+}
+
+// A diff or file set too large for Jev skips triage: every rule goes to
+// the full evaluator, which splits what Jev cannot, and Jev is not asked
+// for probes on the same state.
+func TestEvaluateBatch_TooLargeForJevSkipsTriage(t *testing.T) {
+	for name, req := range map[string]ruleeval.BatchRequest{
+		"diff":  {EntityID: "E", Diff: "+x", Detail: ruleeval.DetailViolated},
+		"audit": {EntityID: "E", Files: []ruleeval.File{{Path: "a.go", Content: "package a"}}, Detail: ruleeval.DetailCompliant},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fast := &fakeFast{err: fmt.Errorf("%w: about 300000 tokens", jev.ErrDoesNotFit)}
+			full := &fakeFull{verdicts: map[string]ruleeval.Verdict{"E-001": ruleeval.Compliant}}
+			p := newTriage(t, fast, full, Config{})
+			req.Inputs = []ruleeval.RuleInput{input("E-001"), input("E-002")}
+
+			resp, err := p.EvaluateBatch(context.Background(), req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(full.reqs) != 1 || !reflect.DeepEqual(full.reqs[0], req) {
+				t.Errorf("full evaluator got %+v, want the request unchanged", full.reqs)
+			}
+			if v := resp.Verdicts["E-001"]; v == nil || v.Verdict != ruleeval.Compliant || v.Explanation != "full: E-001" {
+				t.Errorf("E-001 = %+v, want the full evaluator's verdict", v)
+			}
+			if v := resp.Verdicts["E-002"]; v == nil || v.Verdict != ruleeval.Violated || v.Explanation != "full: E-002" {
+				t.Errorf("E-002 = %+v, want the full evaluator's verdict without Jev hints", v)
+			}
+			if len(fast.asked) != 1 {
+				t.Errorf("Jev asked %d times, want once", len(fast.asked))
+			}
+			if len(resp.Errors) != 0 {
+				t.Errorf("Errors = %v", resp.Errors)
 			}
 		})
 	}

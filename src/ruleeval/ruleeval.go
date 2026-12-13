@@ -28,7 +28,8 @@ const (
 	// the rule's state is in fail_on, Warning otherwise.
 	CodeViolated = "RE001"
 	// CodeProviderError (RE002) reports that the AI provider failed for a rule
-	// or entity, or returned no usable verdict.
+	// or entity, or returned no usable verdict: Error for a rule whose state is
+	// in fail_on (SPCFGFAIL-003), Warning otherwise.
 	CodeProviderError = "RE002"
 	// CodeStaticOnly (RE003) reports that AI evaluation was skipped because the
 	// evaluator runs in static-only mode.
@@ -625,12 +626,13 @@ func (e *Evaluator) evaluate(ctx context.Context, res *result.Result, inputs []R
 		if !o.done {
 			continue // skipped, or never reached because the context was cancelled
 		}
+		failOn := e.cfg.FailOn[input.EnforcedState()]
 		if o.err != nil {
-			res.Add(providerError(input.Rule.ID, o.err))
+			res.Add(providerError(input.Rule.ID, o.err, failOn))
 			continue
 		}
 		if o.resp == nil {
-			res.Add(providerError(input.Rule.ID, fmt.Errorf("provider returned nil response without error")))
+			res.Add(providerError(input.Rule.ID, fmt.Errorf("provider returned nil response without error"), failOn))
 			continue
 		}
 		switch o.resp.Verdict {
@@ -638,7 +640,7 @@ func (e *Evaluator) evaluate(ctx context.Context, res *result.Result, inputs []R
 			// no diagnostic
 		case Violated:
 			sev := result.Warning
-			if e.cfg.FailOn[input.EnforcedState()] {
+			if failOn {
 				sev = result.Error
 			}
 			d := result.Diagnostic{
@@ -653,7 +655,7 @@ func (e *Evaluator) evaluate(ctx context.Context, res *result.Result, inputs []R
 			}
 			res.Add(d)
 		default:
-			res.Add(providerError(input.Rule.ID, fmt.Errorf("unrecognized verdict %q", o.resp.Verdict)))
+			res.Add(providerError(input.Rule.ID, fmt.Errorf("unrecognized verdict %q", o.resp.Verdict), failOn))
 			continue
 		}
 		if o.fresh && e.cfg.Cache != nil {
@@ -838,11 +840,19 @@ func (e *Evaluator) runGroup(ctx context.Context, g group, inputs []RuleInput, s
 	return gerrs
 }
 
-func providerError(ruleID string, err error) result.Diagnostic {
-	return result.Diagnostic{
+// providerError reports a rule sent to the provider that got no result. When
+// fail_on names the rule's enforced state, the rule is treated as violated
+// (SPCFGFAIL-003): the diagnostic is an Error.
+func providerError(ruleID string, err error, failOn bool) result.Diagnostic {
+	d := result.Diagnostic{
 		Module:   module,
 		Code:     CodeProviderError,
 		Severity: result.Warning,
 		Message:  fmt.Sprintf("evaluation failed for rule %s: %v", ruleID, err),
 	}
+	if failOn {
+		d.Severity = result.Error
+		d.Message += "; treated as violated because fail_on names its state (SPCFGFAIL-003)"
+	}
+	return d
 }

@@ -1,4 +1,8 @@
-package claude
+// Package plan holds the request planning the AI providers share: the token
+// estimate, the split of a diff into chunks that fit a request, the grouping
+// of rules into requests, the merge of the verdicts of every chunk and the
+// concurrent run of the requests of a batch.
+package plan
 
 import (
 	"strconv"
@@ -8,8 +12,8 @@ import (
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/prompt"
 )
 
-// bytesPerToken is the ratio the estimate assumes, as the fraction
-// bytesPerTokenNum/bytesPerTokenDen. Request sizing and the inverse
+// BytesPerTokenNum/BytesPerTokenDen is the ratio the estimate assumes, as the fraction
+// BytesPerTokenNum/BytesPerTokenDen. Request sizing and the inverse
 // conversion both read it, so it is the one place to tune.
 //
 // Measured with the count_tokens endpoint on claude-sonnet-5-5 (#318): a Go
@@ -18,8 +22,10 @@ import (
 // bytes per token stays at or under every sample, so the estimate errs high,
 // most for prose. The former 3 underestimated Go code by about a third.
 const (
-	bytesPerTokenNum = 2
-	bytesPerTokenDen = 1
+	// BytesPerTokenNum is the numerator of the bytes-per-token ratio.
+	BytesPerTokenNum = 2
+	// BytesPerTokenDen is the denominator of the bytes-per-token ratio.
+	BytesPerTokenDen = 1
 )
 
 // EstimateTokens approximates the input tokens that s costs, as the
@@ -27,26 +33,23 @@ const (
 // estimating a run ahead of time (a dry run, say) uses it to match the
 // provider.
 func EstimateTokens(s string) int {
-	return estimateTokensForBytes(len(s))
+	return EstimateTokensForBytes(len(s))
 }
 
-// estimateTokens is EstimateTokens.
-func estimateTokens(s string) int { return EstimateTokens(s) }
-
-// estimateTokensForBytes is EstimateTokens for a known byte count, rounded
+// EstimateTokensForBytes is EstimateTokens for a known byte count, rounded
 // up.
-func estimateTokensForBytes(n int) int {
-	return (n*bytesPerTokenDen + bytesPerTokenNum - 1) / bytesPerTokenNum
+func EstimateTokensForBytes(n int) int {
+	return (n*BytesPerTokenDen + BytesPerTokenNum - 1) / BytesPerTokenNum
 }
 
-// bytesForTokens is the inverse of estimateTokensForBytes: the most bytes
+// BytesForTokens is the inverse of EstimateTokensForBytes: the most bytes
 // that n tokens are assumed to hold, rounded down.
-func bytesForTokens(n int) int {
-	return n * bytesPerTokenNum / bytesPerTokenDen
+func BytesForTokens(n int) int {
+	return n * BytesPerTokenNum / BytesPerTokenDen
 }
 
-// oversizeHunk describes a hunk that cannot fit in a single request.
-type oversizeHunk struct {
+// OversizeHunk describes a hunk that cannot fit in a single request.
+type OversizeHunk struct {
 	// File is the path of the file the hunk belongs to, taken from the diff
 	// header.
 	File string
@@ -186,8 +189,8 @@ func unquoteGit(s string) string {
 	return s[1 : len(s)-1]
 }
 
-// changedFiles returns the path of every file in a diff, in diff order.
-func changedFiles(diff string) []string {
+// ChangedFiles returns the path of every file in a diff, in diff order.
+func ChangedFiles(diff string) []string {
 	var files []string
 	for _, f := range splitFiles(diff) {
 		if p := filePath(f); p != "<unknown>" {
@@ -197,9 +200,9 @@ func changedFiles(diff string) []string {
 	return files
 }
 
-// capFiles keeps the leading files whose rendered list entries fit in budget
+// CapFiles keeps the leading files whose rendered list entries fit in budget
 // bytes and counts the rest.
-func capFiles(files []string, budget int) (kept []string, unlisted int) {
+func CapFiles(files []string, budget int) (kept []string, unlisted int) {
 	for i, f := range files {
 		budget -= len(prompt.FileEntry(f))
 		if budget < 0 {
@@ -210,11 +213,11 @@ func capFiles(files []string, budget int) (kept []string, unlisted int) {
 	return kept, 0
 }
 
-// chunkDiff packs the diff into chunks of at most budget bytes. Whole
+// ChunkDiff packs the diff into chunks of at most budget bytes. Whole
 // files are kept together when they fit; larger files are split on hunk
 // boundaries with the file header repeated once per chunk. A single hunk
 // larger than the budget is reported in oversize and left out.
-func chunkDiff(diff string, budget int) (chunks []string, oversize []oversizeHunk) {
+func ChunkDiff(diff string, budget int) (chunks []string, oversize []OversizeHunk) {
 	var cur strings.Builder
 	curHeader := "" // header of the split file whose hunks are being appended
 	flush := func() {
@@ -239,12 +242,12 @@ func chunkDiff(diff string, budget int) (chunks []string, oversize []oversizeHun
 		}
 		header, hunks := splitHunks(f)
 		if len(hunks) == 0 {
-			oversize = append(oversize, oversizeHunk{File: filePath(f), Bytes: len(f)})
+			oversize = append(oversize, OversizeHunk{File: filePath(f), Bytes: len(f)})
 			continue
 		}
 		for _, h := range hunks {
 			if len(header)+len(h) > budget {
-				oversize = append(oversize, oversizeHunk{File: filePath(f), Bytes: len(header) + len(h)})
+				oversize = append(oversize, OversizeHunk{File: filePath(f), Bytes: len(header) + len(h)})
 				continue
 			}
 			if curHeader == header && cur.Len()+len(h) <= budget {
@@ -274,10 +277,10 @@ func precedence(v ruleeval.Verdict) int {
 	}
 }
 
-// mergeVerdict folds v into dst[id] using precedence. Equal-precedence
+// MergeVerdict folds v into dst[id] using precedence. Equal-precedence
 // violated or compliant verdicts accumulate their evidence, so the
 // locations cover every part of the diff, not one.
-func mergeVerdict(dst map[string]*ruleeval.EvalResponse, id string, v *ruleeval.EvalResponse) {
+func MergeVerdict(dst map[string]*ruleeval.EvalResponse, id string, v *ruleeval.EvalResponse) {
 	cur, ok := dst[id]
 	if !ok {
 		dst[id] = cloneResponse(v)

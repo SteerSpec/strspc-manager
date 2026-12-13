@@ -227,6 +227,24 @@ var goCases = []goCase{
 		},
 	},
 	{
+		name: "rule-lint reports an Implemented rule with no live successor",
+		want: []string{"RL002 info", "RL051 error"},
+		run: func(t *testing.T) *result.Result {
+			dir := t.TempDir()
+			old := "SUP-001"
+			writeQAJSON(t, filepath.Join(dir, "realm.json"), entity.RealmFile{Realm: entity.RealmMeta{ID: "dev.qa.r", Title: "R", Version: "1.0.0"}})
+			writeQAJSON(t, filepath.Join(dir, "SUP.json"), entity.File{
+				Entity:  entity.Entity{ID: "SUP", Title: "S"},
+				RuleSet: entity.RuleSet{Version: "0.1.0", Timestamp: "2026-01-01T00:00:00Z"},
+				Rules: []entity.Rule{
+					{ID: "SUP-001", Revision: 0, State: "I", Body: "The system MUST log.", AddedBy: "github:a", AddedAt: "2026-01-01"},
+					{ID: "SUP-002", Revision: 0, State: "I", Body: "The system MUST log in JSON.", Supersedes: &old, AddedBy: "github:a", AddedAt: "2026-01-01"},
+				},
+			})
+			return rulelint.New().LintRealm(t.Context(), dir)
+		},
+	},
+	{
 		name: "realm-lint reports a manifest number written with a sign",
 		want: []string{"RM002 info", "RM003 error", "RM005 info", "RM033 error"},
 		run: func(t *testing.T) *result.Result {
