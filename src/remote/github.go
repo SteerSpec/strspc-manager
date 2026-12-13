@@ -285,7 +285,8 @@ func (f *Fetcher) repoDir(ref Ref) (string, error) {
 	}
 	// The repository directory holds the fetcher's dot names (.meta, and
 	// .tmp-* and .old-* below each ref), so only the ref must not start with
-	// a dot. A repository may (.github), and GitHub refuses an owner that does.
+	// a dot. A repository name may start with a dot (.github, .claude). The
+	// owner keeps the ban, since GitHub refuses an owner that starts with one.
 	for _, c := range []string{ref.Owner, ref.Ref} {
 		if !safeComponent(c) {
 			return "", fmt.Errorf("remote: illegal component %q in reference %q", c, ref.String())
