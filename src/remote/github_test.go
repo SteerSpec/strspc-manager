@@ -464,6 +464,30 @@ func TestEnsureDir_RejectsUnsafeRefComponents(t *testing.T) {
 	}
 }
 
+// A repository name may start with a dot on GitHub (.github, .claude). The
+// cache keeps its own dot names (.meta, .tmp-*, .old-*) below the repository
+// directory, so a dot repository cannot collide with them.
+func TestEnsureDir_DotRepository(t *testing.T) {
+	for _, repo := range []string{".github", ".meta"} {
+		t.Run(repo, func(t *testing.T) {
+			tb := buildTarball(t, "o-r-1", []tarEntry{{name: "rules/a.json", body: "x"}})
+			g := &fakeGitHub{t: t, tarballs: map[string][]byte{"v1": tb}}
+			f, _ := newFetcher(t, g)
+			ref, err := ParseGitHub("github://o/" + repo + "@v1/rules")
+			if err != nil {
+				t.Fatalf("ParseGitHub: %v", err)
+			}
+			dir, err := f.EnsureDir(context.Background(), ref)
+			if err != nil {
+				t.Fatalf("EnsureDir: %v", err)
+			}
+			if got := readFile(t, filepath.Join(dir, "a.json")); got != "x" {
+				t.Errorf("a.json = %q, want %q", got, "x")
+			}
+		})
+	}
+}
+
 func TestEnsureDir_SizeCapExceeded(t *testing.T) {
 	// Fake a huge size via a synthetic header: the tarball lies about the
 	// entry size so we don't need to materialise 50 MB in the test.
@@ -1970,6 +1994,7 @@ func TestEnsureDir_ValidatesRefBeforeAnyRequest(t *testing.T) {
 		{"no ref", Ref{Owner: "o", Repo: "r"}, "remote: incomplete reference"},
 		{"hidden owner", Ref{Owner: ".git", Repo: "r", Ref: "v1"}, `remote: illegal component ".git"`},
 		{"slash in repo", Ref{Owner: "o", Repo: "a/b", Ref: "v1"}, `remote: illegal component "a/b"`},
+		{"dot-dot repo", Ref{Owner: "o", Repo: "..", Ref: "v1"}, `remote: illegal component ".."`},
 		{"backslash in ref", Ref{Owner: "o", Repo: "r", Ref: `a\b`}, `remote: illegal component "a\\b"`},
 		{"hidden ref", Ref{Owner: "o", Repo: "r", Ref: ".meta"}, `remote: illegal component ".meta"`},
 		{"dot-dot in path", Ref{Owner: "o", Repo: "r", Ref: "v1", Path: "a/../b"}, "remote: illegal path in reference"},
