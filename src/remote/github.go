@@ -283,10 +283,16 @@ func (f *Fetcher) repoDir(ref Ref) (string, error) {
 	if ref.Owner == "" || ref.Repo == "" || ref.Ref == "" {
 		return "", fmt.Errorf("remote: incomplete reference %q", ref.String())
 	}
-	for _, c := range []string{ref.Owner, ref.Repo, ref.Ref} {
+	// The repository directory holds the fetcher's dot names (.meta, and
+	// .tmp-* and .old-* below each ref), so only the ref must not start with
+	// a dot. A repository may (.github), and GitHub refuses an owner that does.
+	for _, c := range []string{ref.Owner, ref.Ref} {
 		if !safeComponent(c) {
 			return "", fmt.Errorf("remote: illegal component %q in reference %q", c, ref.String())
 		}
+	}
+	if !safeName(ref.Repo) {
+		return "", fmt.Errorf("remote: illegal component %q in reference %q", ref.Repo, ref.String())
 	}
 	if hasDotDot(ref.Path) || strings.Contains(ref.Path, `\`) {
 		return "", fmt.Errorf("remote: illegal path in reference %q", ref.String())
@@ -302,7 +308,13 @@ func (f *Fetcher) repoDir(ref Ref) (string, error) {
 // name: non-empty, not "." or "..", no path separators, and not starting
 // with "." (reserved for fetcher metadata and staging directories).
 func safeComponent(c string) bool {
-	return c != "" && c != "." && c != ".." && !strings.ContainsAny(c, `/\`) && !strings.HasPrefix(c, ".")
+	return safeName(c) && !strings.HasPrefix(c, ".")
+}
+
+// safeName reports whether c can be used as a single directory name:
+// non-empty, not "." or "..", and no path separators.
+func safeName(c string) bool {
+	return c != "" && c != "." && c != ".." && !strings.ContainsAny(c, `/\`)
 }
 
 // pathKey derives the per-path cache segment.
