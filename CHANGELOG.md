@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.72.1](https://github.com/SteerSpec/strspc-manager/compare/v1.72.0...v1.72.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* **remote:** accept a github:// repository name that starts with a dot ([#534](https://github.com/SteerSpec/strspc-manager/issues/534)) ([a7b980a](https://github.com/SteerSpec/strspc-manager/commit/a7b980a24e3d4d098114b33e4d74cbd056ca18b8))
+
 ## [1.72.0](https://github.com/SteerSpec/strspc-manager/compare/v1.71.0...v1.72.0) (2026-12-13)
 
 
