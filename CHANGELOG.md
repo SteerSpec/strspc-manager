@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.72.0](https://github.com/SteerSpec/strspc-manager/compare/v1.71.0...v1.72.0) (2026-12-13)
+
+
+### Features
+
+* **rulediff:** export StandardRealmFile, the Standard Realm decision for one entity file ([#525](https://github.com/SteerSpec/strspc-manager/issues/525)) ([c92b784](https://github.com/SteerSpec/strspc-manager/commit/c92b784fe66ec7026e80d6bb543e34b6b6742a29))
+* **ruleeval:** add the chat engine and an openai provider, not yet enabled ([#527](https://github.com/SteerSpec/strspc-manager/issues/527)) ([5dfcd68](https://github.com/SteerSpec/strspc-manager/commit/5dfcd681068d8c3d03dcea96bb8ed72340f0e4da))
+* **ruleeval:** audit files with the chat engine and the openai provider ([#529](https://github.com/SteerSpec/strspc-manager/issues/529)) ([fe51491](https://github.com/SteerSpec/strspc-manager/commit/fe51491997bfcc3fd9a02f562d77b456bdf129ee))
+* **ruleeval:** enable the openai provider, experimental, with gpt-6-luna by default ([#531](https://github.com/SteerSpec/strspc-manager/issues/531)) ([f8fc371](https://github.com/SteerSpec/strspc-manager/commit/f8fc371d511e5c37a5530d28b40815ab577d9b45))
+* **ruleeval:** fail the run when a fail_on rule gets no verdict (RE002, SPCFGFAIL-003) ([#520](https://github.com/SteerSpec/strspc-manager/issues/520)) ([4947954](https://github.com/SteerSpec/strspc-manager/commit/4947954ab8f50f422062d5bb99657df4070c7770))
+* **rulelint:** report a superseded rule still Implemented with no live successor (RL051, RULST-015) ([#521](https://github.com/SteerSpec/strspc-manager/issues/521)) ([873ca67](https://github.com/SteerSpec/strspc-manager/commit/873ca6707477e6ec7d3754d17bab7b944b4ee3e5))
+
+
+### Bug Fixes
+
+* **rulediff:** stop CompareRealms repeating RD000 and reporting RD031 for an unchanged source ([#522](https://github.com/SteerSpec/strspc-manager/issues/522)) ([6710308](https://github.com/SteerSpec/strspc-manager/commit/67103086d890eeedef44c60bd9ed7efcd920fffa))
+* **rulelint:** report RL051 only for a rule superseded per RUL-032 ([#524](https://github.com/SteerSpec/strspc-manager/issues/524)) ([191d06b](https://github.com/SteerSpec/strspc-manager/commit/191d06b60e9c76a364c9b2d89921336aff2bdd71))
+* **triage:** skip Jev for a diff too large for it and send every rule to the provider ([#532](https://github.com/SteerSpec/strspc-manager/issues/532)) ([9ee5709](https://github.com/SteerSpec/strspc-manager/commit/9ee570945176cc886d8a6803d82046c523c4c907))
+
+
+### Refactoring
+
+* **ruleeval:** move claude's audit in parts to internal/audit ([#528](https://github.com/SteerSpec/strspc-manager/issues/528)) ([c8a5bc6](https://github.com/SteerSpec/strspc-manager/commit/c8a5bc649478cd9c7a461e6ff8c2a280a70aa9ee))
+* **ruleeval:** move the shared request planning out of the claude provider ([#526](https://github.com/SteerSpec/strspc-manager/issues/526)) ([ae607fe](https://github.com/SteerSpec/strspc-manager/commit/ae607fe1ea36af250340c7932aabf55a7a4d0e1c))
+
 ## [1.71.0](https://github.com/SteerSpec/strspc-manager/compare/v1.70.0...v1.71.0) (2026-12-11)
 
 
