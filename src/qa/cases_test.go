@@ -245,6 +245,26 @@ var goCases = []goCase{
 		},
 	},
 	{
+		name: "rule-lint reports a rule with two applies_to notes",
+		want: []string{"RL002 info", "RL052 error"},
+		run: func(t *testing.T) *result.Result {
+			dir := t.TempDir()
+			writeQAJSON(t, filepath.Join(dir, "realm.json"), entity.RealmFile{Realm: entity.RealmMeta{ID: "dev.qa.r", Title: "R", Version: "1.0.0"}})
+			writeQAJSON(t, filepath.Join(dir, "APP.json"), entity.File{
+				Entity:  entity.Entity{ID: "APP", Title: "A"},
+				RuleSet: entity.RuleSet{Version: "0.1.0", Timestamp: "2026-01-01T00:00:00Z"},
+				Rules: []entity.Rule{
+					{ID: "APP-001", Revision: 0, State: "P", Body: "The system MUST log.", AddedBy: "github:a", AddedAt: "2026-01-01"},
+				},
+				Notes: []entity.Note{
+					{ID: "APP-001/01", RuleRef: "APP-001", Type: "applies_to", Content: "The API.", AddedBy: "github:a", AddedAt: "2026-01-01"},
+					{ID: "APP-001/02", RuleRef: "APP-001", Type: "applies_to", Content: "The CLI.", AddedBy: "github:a", AddedAt: "2026-01-01"},
+				},
+			})
+			return rulelint.New().LintRealm(t.Context(), dir)
+		},
+	},
+	{
 		name: "realm-lint reports a manifest number written with a sign",
 		want: []string{"RM002 info", "RM003 error", "RM005 info", "RM033 error"},
 		run: func(t *testing.T) *result.Result {
