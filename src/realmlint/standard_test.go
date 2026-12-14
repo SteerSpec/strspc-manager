@@ -210,6 +210,18 @@ func TestManifest_ProfileWithoutRealm(t *testing.T) {
 	}
 }
 
+// RM018 reports an implements reference with no version and no realm
+// (STDREF-032). With a realm, RM027 reports it (STDREF-018).
+func TestManifest_ImplementsWithoutVersion(t *testing.T) {
+	rf := stdManifest()
+	rf.Realm.Standards[1] = entity.StandardRef{ID: "ietf.rfc2119", Relation: entity.RelationImplements}
+	dir := t.TempDir()
+	writeManifest(t, dir, rf, false)
+	if got := countCodes(New().Lint(t.Context(), dir), "RM018"); got["RM018"] != 1 {
+		t.Errorf("RM018 = %d, want 1", got["RM018"])
+	}
+}
+
 // A sub-realm manifest gets the checks too, judged by its own kind.
 func TestManifest_SubRealm(t *testing.T) {
 	dir := t.TempDir()

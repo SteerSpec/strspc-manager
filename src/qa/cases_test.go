@@ -29,7 +29,7 @@ import (
 )
 
 // asvsRef is a sound Standard Reference.
-var asvsRef = entity.StandardRef{ID: "owasp.asvs", Relation: entity.RelationImplements}
+var asvsRef = entity.StandardRef{ID: "owasp.asvs", Relation: entity.RelationImplements, Version: "4.0.3"}
 
 // standardsFile is a sound entity declaring ref, with a `standard` note on its
 // rule for each content.
@@ -132,6 +132,14 @@ var goCases = []goCase{
 		want: []string{"RL028 error"},
 		run: func(*testing.T) *result.Result {
 			f := standardsFile(entity.StandardRef{ID: "owasp", Relation: entity.RelationImplements})
+			return rulelint.New().LintFile(f)
+		},
+	},
+	{
+		name: "rule-lint reports an implements reference without a version (STDREF-032)",
+		want: []string{"RL028 error"},
+		run: func(*testing.T) *result.Result {
+			f := standardsFile(entity.StandardRef{ID: "owasp.asvs", Relation: entity.RelationImplements})
 			return rulelint.New().LintFile(f)
 		},
 	},

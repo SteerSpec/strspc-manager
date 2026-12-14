@@ -11,8 +11,8 @@ import (
 )
 
 // checkStandards runs RL028 on the entity's `standards` array, and RL029 and
-// RL030 on its `standard` notes (STDREF-002 to STDREF-004, STDREF-008, NTE-014,
-// NTE-015). Whether a note's id is declared needs the manifests, so that is
+// RL030 on its `standard` notes (STDREF-002 to STDREF-004, STDREF-008,
+// STDREF-032, NTE-014, NTE-015). Whether a note's id is declared needs the manifests, so that is
 // RL031, in LintRealm.
 func checkStandards(ef *entity.File, res *result.Result, path string) {
 	for _, err := range entity.ValidateStandardRefs(ef.Entity.Standards) {
