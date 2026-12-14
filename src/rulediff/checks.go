@@ -16,7 +16,7 @@ import (
 // ruleNumRe extracts the numeric suffix from a rule ID (e.g. "FOO-042" → "042").
 var ruleNumRe = regexp.MustCompile(`-(\d{3})$`)
 
-// checkRules runs RD001–RD006, RD010–RD016, RD018, RD021, RD022, RD024–RD027 and RD033 for one entity's rules and notes.
+// checkRules runs RD001–RD006, RD010–RD016, RD018, RD021, RD022, RD024–RD027, RD032, RD033 and RD036 for one entity's rules and notes.
 // RD017 (entity inherits) is run by checkInherits. standard reports that the
 // entity is a Standard Realm's (see validateTransition).
 func checkRules(base, head *entity.File, standard bool, res *result.Result, path string) {
@@ -58,6 +58,9 @@ func checkRules(base, head *entity.File, standard bool, res *result.Result, path
 
 	// RD025: structured notes of rules that have left Draft.
 	checkStructuredFreeze(base, head, res, path)
+
+	// RD036: applies_to notes of rules leaving or out of Draft.
+	checkAppliesToFreeze(base, head, res, path)
 
 	// RD032: an override entering Published is acknowledged.
 	checkOverrideAcks(baseMap, head, res, path)
@@ -851,6 +854,65 @@ func checkStructuredFreeze(base, head *entity.File, res *result.Result, path str
 			Severity: result.Error,
 			Message:  fmt.Sprintf("structured note %q of rule %s changed, added or retyped after the rule left Draft", h.ID, h.RuleRef),
 			Path:     path + "/notes/" + h.ID,
+		})
+	}
+}
+
+// checkAppliesToFreeze runs RD036: the `applies_to` notes of a rule don't
+// change in or after the change in which the rule leaves Draft (NTE-048). They
+// change when one is added, when the content of one changes, and when a note
+// is retyped to or from the type (NTE-048/03); moving one onto or off a rule
+// adds it to or takes it from that rule. Unlike RD025, the change that moves
+// the rule out of Draft is held to it too. A removed note is RD014.
+func checkAppliesToFreeze(base, head *entity.File, res *result.Result, path string) {
+	frozen := map[string]bool{}
+	for _, rules := range [][]entity.Rule{base.Rules, head.Rules} {
+		for _, r := range rules {
+			if r.State != entity.StateDraft {
+				frozen[r.ID] = true
+			}
+		}
+	}
+	baseNotes := make(map[string]entity.Note, len(base.Notes))
+	for _, n := range base.Notes {
+		baseNotes[n.ID] = n
+	}
+	for _, h := range head.Notes {
+		b, existed := baseNotes[h.ID]
+		if existed && b.Type == h.Type && b.Content == h.Content && b.RuleRef == h.RuleRef {
+			continue
+		}
+		var rule, what string
+		switch {
+		case h.Type == entity.NoteTypeAppliesTo && frozen[h.RuleRef]:
+			rule = h.RuleRef
+			switch {
+			case !existed:
+				what = "added"
+			case b.RuleRef != h.RuleRef:
+				what = "moved onto it from " + b.RuleRef
+			case b.Type != h.Type:
+				what = fmt.Sprintf("retyped from %q", b.Type)
+			default:
+				what = "changed"
+			}
+		case existed && b.Type == entity.NoteTypeAppliesTo && frozen[b.RuleRef]:
+			rule = b.RuleRef
+			if b.RuleRef != h.RuleRef {
+				what = "moved off it to " + h.RuleRef
+			} else {
+				what = fmt.Sprintf("retyped to %q", h.Type)
+			}
+		default:
+			continue
+		}
+		res.Add(result.Diagnostic{
+			Module:   module,
+			Code:     "RD036",
+			Severity: result.Error,
+			Message: fmt.Sprintf("applies_to note %q of rule %s %s in or after the change in which the rule leaves Draft: its scope is final, so supersede the rule to change it (NTE-048)",
+				h.ID, rule, what),
+			Path: path + "/notes/" + h.ID,
 		})
 	}
 }

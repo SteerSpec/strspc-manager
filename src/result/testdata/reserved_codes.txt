@@ -186,3 +186,4 @@ RD032 active override-published-unacknowledged
 RD033 active override-ack-changed
 RD034 active unchanged-text-cites-changed-rule
 RD035 active realm-version-lowered
+RD036 active applies-to-note-changed-after-draft

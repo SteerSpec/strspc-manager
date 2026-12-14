@@ -713,6 +713,14 @@ var codeTable = []CodeInfo{
 		Fix:      "Set `realm.version` to the base version or higher. A release that withdraws changes still takes a higher version.",
 	},
 	{
+		Code:     "RD036",
+		Module:   "rule-diff",
+		Severity: "Error",
+		Title:    "Scope note changed after Draft",
+		Summary:  "An `applies_to` note was added, changed or retyped to or from that type, or moved onto or off a rule, in or after the change in which the rule leaves Draft (NTE-048). Removing one is RD014.",
+		Fix:      "Restore the note as it was. To change where a rule applies, add a rule that supersedes it, with its own `applies_to` note added while it is in Draft.",
+	},
+	{
 		Code:     "RM001",
 		Module:   "realm-lint",
 		Severity: "Error",

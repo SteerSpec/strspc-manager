@@ -170,7 +170,7 @@ The evaluator receives the note types listed in `ruleeval.PromptNoteTypes`, ever
 | `example` | Code or scenario demonstrating compliance. | Rules |
 | `counter_example` | Code or scenario demonstrating violation. | Rules |
 | `reference` | Link to external specification, RFC, or documentation. | Rules, Rule Sets |
-| `applies_to` | Scope hint describing what this rule targets (language, module, API surface). Used by the AI evaluator as context, not as a hard filter. | Rules |
+| `applies_to` | Scope hint describing what this rule targets (language, module, API surface). Used by the AI evaluator as context, not as a hard filter. A statement of where its rule applies (NTE-046), frozen in and after the change in which the rule leaves Draft (NTE-048): rule-diff reports a change as RD036. | Rules |
 | `changelog` | What changed at this revision. | Rules, Rule Sets |
 | `clarification` | Interpretive guidance added after initial authoring. | Rules |
 | `deprecation_notice` | Explanation of why a rule is being retired. | Rules, Rule Sets |
@@ -631,6 +631,7 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RD033 | Error | An `override_ack` note present in the base changed in a field other than its type: `content`, `rule_ref`, `added_by`, `added_at` or `revision` (NTE-044). Removing or retyping one is RD012. |
 | RD034 | Info | A note, Realm Note or rule body that the change left as it was cites, in the stored form `<EUID>-<NNN>`, a rule of its Realm tree whose body changed, that a rule comes to supersede, or that became Retired or Terminated. A reading list for the reviewer, never an error, also under `--strict`. Abandoned, Retired and Terminated citers, and citations qualified with a Realm outside the tree, such as a dependency, are left out. `CompareRealms` only, with a base. |
 | RD035 | Error | A `realm.json` declares a `realm.version` lower, by semver precedence, than the highest version base declares for that realm ID, wherever the manifests are (RLMMNFST-019). A version that isn't semver is left to RM007 and RM002. |
+| RD036 | Error | An `applies_to` note was added, changed or retyped to or from that type, or moved onto or off a rule, in or after the change in which the rule leaves Draft (NTE-048). Removing one is RD014. |
 
 RD023 runs only when the caller passes the Realm's contributors with `WithContributors`; `Compare` and `CompareNew` read no manifest. The list must be the one base holds, as `entity.RealmContributors` returns it for the base tree: a list read from head lets a change list its own author, or drop the list, and pass (CTRB-005). `CompareDir` chooses the lists itself, as described below: from base, by realm ID, for each side of the file, with the author in both when they differ.
 
@@ -887,6 +888,7 @@ For each changed entity file, the validator compares the before and after states
 24. **An override is acknowledged before it governs:** A rule that declares `overrides` moves from Draft to Published only with an `override_ack` note whose content is its current revision (RD032, RUL-022). A later Draft edit moves the revision, so publishing it needs a new acknowledgement.
 25. **What cites a moved rule is listed:** When a rule's body changes, a rule comes to supersede it, or it becomes Retired or Terminated, each note, Realm Note and rule body of the same Realm tree that cites it by its stored identifier, and that the change left as it was, is reported as Info (RD034): the reviewer rereads it, as a citation carries no revision. A citing text the change edited is left out, as are dead citers and citations across a dependency.
 26. **A Realm's version never goes down:** No manifest may declare a `realm.version` lower, by semver precedence, than the highest version base declares for that realm ID, wherever the manifests are (RLMMNFST-019, RD035).
+27. **A rule's scope is set in Draft:** In the change in which a rule leaves Draft and after it, no `applies_to` note is added to it, changed, retyped to or from that type, or moved onto or off it (NTE-048, RD036). A different scope takes a rule that supersedes it.
 
 **Output:** GitHub Actions check run with pass/fail per entity file, detailed error messages for each violation. Within one file, the diagnostics about its rules, notes and entities come first, then the rule set's version (RD007) and timestamp (RD009), then its hash (RD008): a hand edit that trips all of them names the edit before its consequences.
 
