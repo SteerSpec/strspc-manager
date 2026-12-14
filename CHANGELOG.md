@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.73.0](https://github.com/SteerSpec/strspc-manager/compare/v1.72.1...v1.73.0) (2026-12-14)
+
+
+### Features
+
+* **entity:** require a version on an implements Standard Reference (STDREF-032) ([#545](https://github.com/SteerSpec/strspc-manager/issues/545)) ([be1f5d2](https://github.com/SteerSpec/strspc-manager/commit/be1f5d234258d53faf9a7857ca519b1a18619803))
+* **realmlint:** report a Realm without a core dependency (RM034) ([#542](https://github.com/SteerSpec/strspc-manager/issues/542)) ([f633e17](https://github.com/SteerSpec/strspc-manager/commit/f633e1762bb66a8a5f3bdb87f1ec5805a2074766))
+* **rulediff:** refuse an applies_to note changed once its rule leaves draft (RD036) ([#546](https://github.com/SteerSpec/strspc-manager/issues/546)) ([246fd3a](https://github.com/SteerSpec/strspc-manager/commit/246fd3af88d1ca3ba9287969c3949737cb31f963))
+* **rulelint:** report a rule set timestamp not written as YYYY-MM-DDThh:mm:ssZ (RL053, RSTVRS-006) ([#544](https://github.com/SteerSpec/strspc-manager/issues/544)) ([5030c2c](https://github.com/SteerSpec/strspc-manager/commit/5030c2c59c925712a06fe66aa88377996b9b95be))
+* **rulelint:** report a rule with more than one applies_to note (RL052, NTE-047) ([#541](https://github.com/SteerSpec/strspc-manager/issues/541)) ([74ef01d](https://github.com/SteerSpec/strspc-manager/commit/74ef01de27801c7b2c03d7901629f17857d7f8e6))
+
+
+### Bug Fixes
+
+* **entity:** declare NoteTypeAppliesTo once so develop builds again ([#548](https://github.com/SteerSpec/strspc-manager/issues/548)) ([c7f6f79](https://github.com/SteerSpec/strspc-manager/commit/c7f6f795b3266ef78035d02dec224121b5fbb659))
+* **rulediff:** check the version of each changed contained entity (RD007) ([#543](https://github.com/SteerSpec/strspc-manager/issues/543)) ([24e4f1d](https://github.com/SteerSpec/strspc-manager/commit/24e4f1d4f6355c3508db5135c889c838bd5733d7))
+* **rulediff:** refuse an earlier timestamp when the rule set version rises (RD009) ([#540](https://github.com/SteerSpec/strspc-manager/issues/540)) ([1577ea0](https://github.com/SteerSpec/strspc-manager/commit/1577ea000fb5f3a29d7ceb878ed0fcf86b891f9f))
+* **ruleeval:** read a fenced reply in an openai audit in parts ([#539](https://github.com/SteerSpec/strspc-manager/issues/539)) ([2022637](https://github.com/SteerSpec/strspc-manager/commit/2022637f30b9952c451ef28d27ddc5d4f4726ddd))
+
 ## [1.72.1](https://github.com/SteerSpec/strspc-manager/compare/v1.72.0...v1.72.1) (2026-12-13)
 
 
