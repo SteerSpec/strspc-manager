@@ -139,6 +139,39 @@ func TestAudit_InParts(t *testing.T) {
 	}
 }
 
+// A model that wraps its JSON in a code fence is read in an audit in parts as
+// in a diff, at the first answer, for the findings and for the judgement.
+func TestAudit_InPartsFencedReplies(t *testing.T) {
+	s := partsScript("violated")
+	plain := s.reply
+	s.reply = func(req Request, call int) (*Reply, error) {
+		r, err := plain(req, call)
+		if r != nil {
+			r.Text = "```json\n" + r.Text + "\n```"
+		}
+		return r, err
+	}
+	resp := runAudit(t, newProvider(s), ruleeval.DetailViolated, bigFiles, nil, rule("CMD-001"))
+	if v := resp.Verdicts["CMD-001"]; v == nil || v.Verdict != ruleeval.Violated {
+		t.Fatalf("verdict = %+v, errors %v", v, resp.Errors)
+	}
+	var extracts, judges int
+	for _, req := range s.reqs {
+		switch req.Messages[0].Content {
+		case prompt.AuditExtractSystem():
+			extracts++
+		case prompt.AuditJudgeSystem():
+			judges++
+		}
+		if len(req.Messages) > 2 {
+			t.Errorf("a fenced reply was asked again: %d messages", len(req.Messages))
+		}
+	}
+	if extracts < 2 || judges != 1 {
+		t.Errorf("%d extractions and %d judgements, want 2 or more and 1", extracts, judges)
+	}
+}
+
 type memStore struct {
 	mu sync.Mutex
 	m  map[string][]byte
