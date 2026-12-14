@@ -342,6 +342,46 @@ func TestDiff_RD009_TimestampNotUpdated(t *testing.T) {
 	assertHasCode(t, res, "RD009")
 }
 
+// A change that raises the version sets the timestamp to a later time
+// (RSTVRS-007), compared as instants, not as text.
+func TestDiff_RD009_TimestampLaterWhenVersionRises(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		from, to   string
+		base, head string
+		want       int
+	}{
+		{"later", "0.1.0", "0.2.0", "2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z", 0},
+		{"equal", "0.1.0", "0.2.0", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", 1},
+		{"earlier", "0.1.0", "0.2.0", "2026-01-01T00:00:00Z", "2025-12-31T23:59:59Z", 1},
+		{"same instant, other offset", "0.1.0", "0.2.0", "2026-01-01T00:00:00Z", "2026-01-01T01:00:00+01:00", 1},
+		{"earlier instant, later text", "0.1.0", "0.2.0", "2026-01-01T10:00:00Z", "2026-01-01T11:00:00+02:00", 1},
+		{"later instant, earlier text", "0.1.0", "0.2.0", "2026-01-01T10:00:00+02:00", "2026-01-01T09:00:00Z", 0},
+		{"version not raised, earlier", "0.2.0", "0.2.0", "2026-02-01T00:00:00Z", "2026-01-01T00:00:00Z", 0},
+		{"head not a time", "0.1.0", "0.2.0", "2026-01-01T00:00:00Z", "soon", 0},
+		{"base not a time", "0.1.0", "0.2.0", "long ago", "2026-01-01T00:00:00Z", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := makeBase()
+			base.RuleSet.Version, base.RuleSet.Timestamp = tc.from, tc.base
+			head := makeHead(base)
+			head.RuleSet.Version, head.RuleSet.Timestamp = tc.to, tc.head
+			var got []result.Diagnostic
+			for _, d := range New().Diff(base, head).Diagnostics {
+				if d.Code == "RD009" {
+					got = append(got, d)
+				}
+			}
+			if len(got) != tc.want {
+				t.Fatalf("RD009 = %v, want %d", got, tc.want)
+			}
+			if tc.want == 1 && (got[0].Severity != result.Error || got[0].Path != "TSTENT/rule_set.timestamp") {
+				t.Errorf("got %+v, want an Error at TSTENT/rule_set.timestamp", got[0])
+			}
+		})
+	}
+}
+
 // --- RD010 ---
 
 func TestDiff_RD010_IDReuse(t *testing.T) {
