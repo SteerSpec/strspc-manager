@@ -500,8 +500,8 @@ var codeTable = []CodeInfo{
 		Module:   "rule-diff",
 		Severity: "Error",
 		Title:    "Rule set timestamp unchanged",
-		Summary:  "`rule_set.timestamp` is unchanged from the base version.",
-		Fix:      "Update `rule_set.timestamp` to the time of the change. `strspc rule` and `strspc note` commands do this.",
+		Summary:  "`rule_set.timestamp` is unchanged from the base version, or `rule_set.version` rises and the timestamp is not a later time than the base's, compared as instants (RSTVRS-007). When either timestamp is not an RFC 3339 time, only the change is checked.",
+		Fix:      "Set `rule_set.timestamp` to the time of the change, later than the base's. `strspc rule` and `strspc note` commands do this.",
 	},
 	{
 		Code:     "RD010",

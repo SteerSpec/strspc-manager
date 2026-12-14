@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/SteerSpec/strspc-manager/src/entity"
 	"github.com/SteerSpec/strspc-manager/src/result"
@@ -668,17 +669,31 @@ func visibilityOf(e *entity.Entity, container string) string {
 	}
 }
 
-// checkTimestamp runs RD009: rule_set.timestamp must be updated.
+// checkTimestamp runs RD009: rule_set.timestamp must be updated, and a change
+// that raises rule_set.version sets it to a later time (RSTVRS-007). The two
+// are compared as instants, so an offset from UTC counts. When either is not
+// an RFC 3339 time, only the update is checked: its format is RSTVRS-006's.
 func checkTimestamp(base, head *entity.File, res *result.Result, path string) {
-	if head.RuleSet.Timestamp == base.RuleSet.Timestamp {
-		res.Add(result.Diagnostic{
-			Module:   module,
-			Code:     "RD009",
-			Severity: result.Error,
-			Message:  "rule_set.timestamp must be updated",
-			Path:     path + "/rule_set.timestamp",
-		})
+	from, to := base.RuleSet.Timestamp, head.RuleSet.Timestamp
+	msg := "rule_set.timestamp must be updated"
+	if to != from {
+		if !isNewerSemver(base.RuleSet.Version, head.RuleSet.Version) {
+			return
+		}
+		b, errB := time.Parse(time.RFC3339, from)
+		h, errH := time.Parse(time.RFC3339, to)
+		if errB != nil || errH != nil || h.After(b) {
+			return
+		}
+		msg = fmt.Sprintf("rule_set.timestamp must be later than %q when rule_set.version rises, got %q (RSTVRS-007)", from, to)
 	}
+	res.Add(result.Diagnostic{
+		Module:   module,
+		Code:     "RD009",
+		Severity: result.Error,
+		Message:  msg,
+		Path:     path + "/rule_set.timestamp",
+	})
 }
 
 // checkHashBytes runs RD008: rule_set.hash must match the recomputed blake3
