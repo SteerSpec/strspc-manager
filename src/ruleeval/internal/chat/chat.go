@@ -585,7 +585,7 @@ func (p *Provider) auditConfig() audit.Config {
 			if system == prompt.AuditExtractSystem() {
 				name = "findings"
 			}
-			return p.ask(ctx, system, shared+"\n"+rules, name, schema, func(text string, _ bool) error { return parse(text) })
+			return p.ask(ctx, system, shared+"\n"+rules, name, schema, func(text string, _ bool) error { return parse(unfence(text)) })
 		},
 		PlanRules: func(system string, schema func(ids []string) map[string]any, inputs []ruleeval.RuleInput) audit.RulePlan {
 			groups, _, budget, errs := p.planRules(system, schema, nil, inputs)
@@ -667,10 +667,17 @@ func reask(err error) string {
 	return "Your reply could not be used: " + err.Error() + ". Reply again with only the JSON object, conforming to the JSON Schema given above."
 }
 
-// decode unmarshals a reply into v. It tolerates whitespace and a Markdown
-// code fence around the object, which models without constrained output
-// add despite the instruction.
+// decode unmarshals a reply into v, after unfence.
 func decode(text string, v any) error {
+	if err := json.Unmarshal([]byte(unfence(text)), v); err != nil {
+		return fmt.Errorf("%w: %w", ErrMalformed, err)
+	}
+	return nil
+}
+
+// unfence strips whitespace and a Markdown code fence around a reply, which
+// models without constrained output add despite the instruction.
+func unfence(text string) string {
 	s := strings.TrimSpace(text)
 	if strings.HasPrefix(s, "```") {
 		s = strings.TrimPrefix(s, "```")
@@ -679,8 +686,5 @@ func decode(text string, v any) error {
 		}
 		s = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(s), "```"))
 	}
-	if err := json.Unmarshal([]byte(s), v); err != nil {
-		return fmt.Errorf("%w: %w", ErrMalformed, err)
-	}
-	return nil
+	return s
 }

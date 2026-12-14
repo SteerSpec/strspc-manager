@@ -76,7 +76,7 @@
     "module": "rule-diff",
     "severity": "Error",
     "title": "Rule set version not raised",
-    "summary": "`rule_set.version` is not valid semver or not strictly higher than the base version.",
+    "summary": "`rule_set.version` is not valid semver or not strictly higher than the base version (RSTVRS-005). Checked for the file's Entity whenever the file changed, and for each contained Entity, matched by its path of IDs, whose Rule Set Hash changed, with RD009 for its timestamp: the hash covers the Entities it contains, so an edit raises each Entity above it too.",
     "fix": "Set `rule_set.version` to a valid semantic version above the base version.",
     "retired": false
   },
@@ -94,8 +94,8 @@
     "module": "rule-diff",
     "severity": "Error",
     "title": "Rule set timestamp unchanged",
-    "summary": "`rule_set.timestamp` is unchanged from the base version.",
-    "fix": "Update `rule_set.timestamp` to the time of the change. `strspc rule` and `strspc note` commands do this.",
+    "summary": "`rule_set.timestamp` is unchanged from the base version, or `rule_set.version` rises and the timestamp is not a later time than the base's, compared as instants (RSTVRS-007). When either timestamp is not an RFC 3339 time, only the change is checked.",
+    "fix": "Set `rule_set.timestamp` to the time of the change, later than the base's. `strspc rule` and `strspc note` commands do this.",
     "retired": false
   },
   {
@@ -330,6 +330,15 @@
     "title": "Realm version lowered",
     "summary": "A `realm.json` declares a `realm.version` lower, by semver precedence, than the highest version base declares for that realm ID, wherever the manifests are (RLMMNFST-019). A version that isn't semver is left to RM007 and RM002.",
     "fix": "Set `realm.version` to the base version or higher. A release that withdraws changes still takes a higher version.",
+    "retired": false
+  },
+  {
+    "code": "RD036",
+    "module": "rule-diff",
+    "severity": "Error",
+    "title": "Scope note changed after Draft",
+    "summary": "An `applies_to` note was added, changed or retyped to or from that type, or moved onto or off a rule, in or after the change in which the rule leaves Draft (NTE-048). Removing one is RD014.",
+    "fix": "Restore the note as it was. To change where a rule applies, add a rule that supersedes it, with its own `applies_to` note added while it is in Draft.",
     "retired": false
   },
   {
@@ -724,8 +733,8 @@
     "module": "rule-lint",
     "severity": "Error",
     "title": "Invalid standards entry",
-    "summary": "An entry of `entity.standards` has a bad `id`, an unknown `relation`, a `url` that is not http or https or a `profile` without a `realm`, or repeats an `id` (STDREF-002 to STDREF-004, STDREF-008, STDREF-019).",
-    "fix": "Use a dot-separated lowercase `id`, a `relation` of `implements` or `derived_from`, and an absolute http or https `url`. Give a `profile` only with the `realm` it is a profile of.",
+    "summary": "An entry of `entity.standards` has a bad `id`, an unknown `relation`, a `url` that is not http or https, a `profile` without a `realm`, or the relation `implements` with neither a `version` nor a `realm`, or repeats an `id` (STDREF-002 to STDREF-004, STDREF-008, STDREF-019, STDREF-032). An `implements` reference with a `realm` and no `version` is left to RM027 (STDREF-018).",
+    "fix": "Use a dot-separated lowercase `id`, a `relation` of `implements` or `derived_from`, and an absolute http or https `url`. Give an `implements` reference the `version` of the edition it claims. Give a `profile` only with the `realm` it is a profile of.",
     "retired": false
   },
   {
@@ -936,6 +945,24 @@
     "retired": false
   },
   {
+    "code": "RL052",
+    "module": "rule-lint",
+    "severity": "Error",
+    "title": "Rule holds more than one applies_to note",
+    "summary": "A rule holds two or more notes of type `applies_to`; a rule holds at most one (NTE-047).",
+    "fix": "While the rule is Draft, keep one `applies_to` note that states the whole scope. Past Draft its `applies_to` notes can't change (NTE-048): supersede it with a rule that gets one `applies_to` note while it is Draft.",
+    "retired": false
+  },
+  {
+    "code": "RL053",
+    "module": "rule-lint",
+    "severity": "Error",
+    "title": "Rule set timestamp not written as YYYY-MM-DDThh:mm:ssZ",
+    "summary": "The `rule_set.timestamp` of the file's Entity, or of a contained Entity at any depth, is not a valid UTC time written as `YYYY-MM-DDThh:mm:ssZ` (RSTVRS-006), such as one with an offset, a fraction of a second or text after the seconds.",
+    "fix": "Write the timestamp in UTC as `YYYY-MM-DDThh:mm:ssZ`, such as `2026-01-01T09:30:00Z`, then rehash the file with `strspc entity rehash`.",
+    "retired": false
+  },
+  {
     "code": "RM001",
     "module": "realm-lint",
     "severity": "Error",
@@ -1093,8 +1120,8 @@
     "module": "realm-lint",
     "severity": "Error",
     "title": "Invalid realm standards entry",
-    "summary": "An entry of `realm.standards` has a bad `id`, an unknown `relation`, a `url` that is not http or https or a `profile` without a `realm`, or repeats an `id` (STDREF-002 to STDREF-004, STDREF-008, STDREF-019).",
-    "fix": "Use a dot-separated lowercase `id`, a `relation` of `implements` or `derived_from`, and an absolute http or https `url`. Give a `profile` only with the `realm` it is a profile of.",
+    "summary": "An entry of `realm.standards` has a bad `id`, an unknown `relation`, a `url` that is not http or https, a `profile` without a `realm`, or the relation `implements` with neither a `version` nor a `realm`, or repeats an `id` (STDREF-002 to STDREF-004, STDREF-008, STDREF-019, STDREF-032). An `implements` reference with a `realm` and no `version` is left to RM027 (STDREF-018).",
+    "fix": "Use a dot-separated lowercase `id`, a `relation` of `implements` or `derived_from`, and an absolute http or https `url`. Give an `implements` reference the `version` of the edition it claims. Give a `profile` only with the `realm` it is a profile of.",
     "retired": false
   },
   {
@@ -1230,6 +1257,15 @@
     "title": "Number not written as digits only",
     "summary": "A number in a `realm.json`, the Realm's or a sub-realm's, is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RM001, or RM009 for a sub-realm).",
     "fix": "Write the number as decimal digits only, such as `0` for `-0`, then update the manifest's `hash` if it declares one.",
+    "retired": false
+  },
+  {
+    "code": "RM034",
+    "module": "realm-lint",
+    "severity": "Error",
+    "title": "No core dependency",
+    "summary": "A Realm that is neither `dev.steerspec.core` nor a sub-realm declares no dependency on `dev.steerspec.core` in its `realm.json` (RLM-031). A sub-realm inherits its parent's dependencies (RLM-014), so it is not reported, whether linted from its parent or on its own with its parent's manifest listing it.",
+    "fix": "Add a `dependencies` entry for `dev.steerspec.core`, with the core release the Realm's files are validated against as `version` and a `source` naming the same release, such as `github://SteerSpec/strspc-rules@v<version>/rules/core`.",
     "retired": false
   },
   {

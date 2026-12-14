@@ -14,19 +14,24 @@ func TestValidateStandardRef(t *testing.T) {
 		ref  StandardRef
 		want string
 	}{
-		{"id and relation", StandardRef{ID: "owasp.asvs", Relation: RelationImplements}, ""},
+		{"id and relation", StandardRef{ID: "owasp.asvs", Relation: RelationDerivedFrom}, ""},
+		{"implements with a version", StandardRef{ID: "owasp.asvs", Relation: RelationImplements, Version: "4.0.3"}, ""},
+		// STDREF-032: an implements reference names the edition it claims.
+		{"implements without a version", StandardRef{ID: "owasp.asvs", Relation: RelationImplements}, "version"},
+		// RM027 reports a linked reference without a version (STDREF-018).
+		{"implements with a realm and no version", StandardRef{ID: "owasp.asvs", Relation: RelationImplements, Realm: "dev.example.std"}, ""},
 		{"all fields", StandardRef{ID: "ietf.rfc2119", Relation: RelationDerivedFrom, Version: "BCP 14", URL: "https://www.rfc-editor.org/rfc/rfc2119"}, ""},
-		{"leading digit and inner hyphens", StandardRef{ID: "3gpp.ts-23-501", Relation: RelationImplements}, ""},
+		{"leading digit and inner hyphens", StandardRef{ID: "3gpp.ts-23-501", Relation: RelationImplements, Version: "18.0.0"}, ""},
 		{"no dot", StandardRef{ID: "owasp", Relation: RelationImplements}, "id"},
 		{"edge hyphen", StandardRef{ID: "owasp.asvs-", Relation: RelationImplements}, "id"},
 		{"uppercase", StandardRef{ID: "OWASP.asvs", Relation: RelationImplements}, "id"},
 		{"missing relation", StandardRef{ID: "owasp.asvs"}, "relation"},
 		{"unknown relation", StandardRef{ID: "owasp.asvs", Relation: "cites"}, "relation"},
-		{"relative url", StandardRef{ID: "owasp.asvs", Relation: RelationImplements, URL: "owasp.org/asvs"}, "url"},
-		{"script url", StandardRef{ID: "owasp.asvs", Relation: RelationImplements, URL: "javascript://x/%0aalert(1)"}, "url"},
-		{"no host", StandardRef{ID: "owasp.asvs", Relation: RelationImplements, URL: "https://:443"}, "url"},
-		{"unknown scheme", StandardRef{ID: "owasp.asvs", Relation: RelationImplements, URL: "x://y"}, "url"},
-		{"http url", StandardRef{ID: "owasp.asvs", Relation: RelationImplements, URL: "http://owasp.org/asvs"}, ""},
+		{"relative url", StandardRef{ID: "owasp.asvs", Relation: RelationImplements, Version: "4.0.3", URL: "owasp.org/asvs"}, "url"},
+		{"script url", StandardRef{ID: "owasp.asvs", Relation: RelationImplements, Version: "4.0.3", URL: "javascript://x/%0aalert(1)"}, "url"},
+		{"no host", StandardRef{ID: "owasp.asvs", Relation: RelationImplements, Version: "4.0.3", URL: "https://:443"}, "url"},
+		{"unknown scheme", StandardRef{ID: "owasp.asvs", Relation: RelationImplements, Version: "4.0.3", URL: "x://y"}, "url"},
+		{"http url", StandardRef{ID: "owasp.asvs", Relation: RelationImplements, Version: "4.0.3", URL: "http://owasp.org/asvs"}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -43,7 +48,7 @@ func TestValidateStandardRef(t *testing.T) {
 
 func TestValidateStandardRefs_DuplicateID(t *testing.T) {
 	errs := ValidateStandardRefs([]StandardRef{
-		{ID: "owasp.asvs", Relation: RelationImplements},
+		{ID: "owasp.asvs", Relation: RelationImplements, Version: "4.0.3"},
 		{ID: "owasp.asvs", Relation: RelationDerivedFrom},
 	})
 	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "more than once") {

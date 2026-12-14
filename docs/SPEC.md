@@ -61,7 +61,7 @@ An entity MAY declare `inherits`, the EUID of one other entity whose effective r
 | `protected` | inherit, override | inherit, override | inherit |
 | `private` | inherit, override | inherit | nothing |
 
-**Standards.** An entity MAY declare a `standards` array of Standard References (ENT-017), and so MAY a Realm (RLMMNFST-007). Each holds `id`, `relation` (`implements` or `derived_from`) and optional `version` and `url`, and from Core 1.21.0 an optional `realm`, the Standard Realm the reference links to (STDREF-017), with an optional `profile` of that Realm, allowed only with `realm` (STDREF-019). A rule maps to a clause through a `standard` note (§2.6), whose `id` resolves in the entity owning the rule, its containing entities nearest first, its Realm, then that Realm's parent (NTE-016). `inherits` passes on no references (STDREF-009).
+**Standards.** An entity MAY declare a `standards` array of Standard References (ENT-017), and so MAY a Realm (RLMMNFST-007). Each holds `id`, `relation` (`implements` or `derived_from`) and optional `version` and `url`, though one with the relation `implements` needs a `version` (STDREF-032), and from Core 1.21.0 an optional `realm`, the Standard Realm the reference links to (STDREF-017), with an optional `profile` of that Realm, allowed only with `realm` (STDREF-019). A rule maps to a clause through a `standard` note (§2.6), whose `id` resolves in the entity owning the rule, its containing entities nearest first, its Realm, then that Realm's parent (NTE-016). `inherits` passes on no references (STDREF-009).
 
 **Coverage.** The `coverage` package measures each entity of a Realm tree over its coverage rule set (STDREF-010): `inherit.Effective` with its default states. A clause, identified by its text with the `id` and `version` its note resolves to (STDREF-011), is `covered`, `mapped` or `lapsed`, or `cited` when its reference is `derived_from`. Only a rule whose enforced state is Implemented covers (STDREF-012), so a Published override of an Implemented rule covers through its own mappings. A rule that overrides or supersedes another has only its own mappings (STDREF-016), and a clause it drops shows as `lapsed`, built from the old rule's note. A Draft override replaces nothing, so it removes no coverage and lapses nothing (STDREF-010, STDREF-015). SteerSpec holds no clause lists, so for a reference without a `realm` a clause nothing maps can't be reported.
 
@@ -170,7 +170,7 @@ The evaluator receives the note types listed in `ruleeval.PromptNoteTypes`, ever
 | `example` | Code or scenario demonstrating compliance. | Rules |
 | `counter_example` | Code or scenario demonstrating violation. | Rules |
 | `reference` | Link to external specification, RFC, or documentation. | Rules, Rule Sets |
-| `applies_to` | Scope hint describing what this rule targets (language, module, API surface). Used by the AI evaluator as context, not as a hard filter. | Rules |
+| `applies_to` | Scope hint describing what this rule targets (language, module, API surface). Used by the AI evaluator as context, not as a hard filter. A statement of where its rule applies (NTE-046), frozen in and after the change in which the rule leaves Draft (NTE-048): rule-diff reports a change as RD036. | Rules |
 | `changelog` | What changed at this revision. | Rules, Rule Sets |
 | `clarification` | Interpretive guidance added after initial authoring. | Rules |
 | `deprecation_notice` | Explanation of why a rule is being retired. | Rules, Rule Sets |
@@ -206,7 +206,7 @@ A **Realm** is the namespace of Entity Unique Identifiers (RLM-001). It is the o
 
 **Rule Identifier Format:** Each Realm carries a Rule Identifier Format (RLM-002) that determines how rule identifiers are rendered. If not overridden, the Realm inherits the RLIFRMT defaults (see §4). A sub-realm inherits its parent Realm's format (RLM-015) and leaves `rule_identifier_format` null (RM013); a Realm never inherits the format of a Realm it depends on.
 
-**Dependencies:** A Realm can import the rules of other Realms read-only (RLM-005), and its EUIDs stay clear of theirs (RLM-006).
+**Dependencies:** A Realm can import the rules of other Realms read-only (RLM-005), and its EUIDs stay clear of theirs (RLM-006). A Realm that is neither `dev.steerspec.core` nor a sub-realm declares a dependency on `dev.steerspec.core`, whose version says which schemas its files are validated against (RLM-031, RM034).
 
 **Cross-Realm References:** Entity references across Realm boundaries MUST use the qualified form `<realm-id>:<EUID>` (e.g., `dev.steerspec.core:ENT`; RLM-024). Within the same Realm, the short form (EUID only) is sufficient (RLM-025).
 
@@ -566,7 +566,7 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RL025 | Error | A rule's `supersedes` names a rule of another entity (RUL-012). |
 | RL026 | Warning | A `D` rule's body, or a note on one of a type other than `example`, `counter_example` and `structured`, holds `such as`, `e.g.`, `for example` or `cf.` (NTE-020). Text in backticks is ignored. Not checked in a Standard Realm, whose bodies keep the standard's examples (a Draft rule in strspc-rules#186). |
 | RL027 | Info | A `D` rule's body has more than one key word, so it may hold two statements (RUL-004). Text in backticks and rule IDs are ignored. |
-| RL028 | Error | An entry of `entity.standards` has a bad `id`, an unknown `relation`, a `url` that is not http or https or a `profile` without a `realm`, or repeats an `id` (STDREF-002 to STDREF-004, STDREF-008, STDREF-019). |
+| RL028 | Error | An entry of `entity.standards` has a bad `id`, an unknown `relation`, a `url` that is not http or https, a `profile` without a `realm`, or the relation `implements` with neither a `version` nor a `realm`, or repeats an `id` (STDREF-002 to STDREF-004, STDREF-008, STDREF-019, STDREF-032). An `implements` reference with a `realm` and no `version` is left to RM027 (STDREF-018). |
 | RL029 | Error | The content of a `standard` note is not `<id>:<clause>`, where the clause is printable with no space around it (NTE-014). |
 | RL030 | Error | A rule holds two `standard` notes with the same content (NTE-015). |
 | RL031 | Error | The `<id>` of a `standard` note matches no reference declared by the entity, an entity containing it, its Realm or that Realm's parent (NTE-016). |
@@ -590,6 +590,8 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RL049 | Error | The `rule_set.hash` of the file's Entity, or of a contained Entity at any depth, is missing or null; it must be the Rule Set Hash of its Entity (RSTHSH-007). |
 | RL050 | Error | A number in the Entity file is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RL001). |
 | RL051 | Error | An Implemented rule is superseded, named in `supersedes` by a Published, Implemented, Retired or Terminated rule (RUL-032), but none of its successors, the rules that name it in `supersedes` directly or through other rules that are not Abandoned, is Draft or Published (RULST-015). |
+| RL052 | Error | A rule holds two or more notes of type `applies_to`; a rule holds at most one (NTE-047). |
+| RL053 | Error | The `rule_set.timestamp` of the file's Entity, or of a contained Entity at any depth, is not a valid UTC time written as `YYYY-MM-DDThh:mm:ssZ` (RSTVRS-006), such as one with an offset, a fraction of a second or text after the seconds. |
 
 #### `rule-diff` (RD)
 
@@ -602,9 +604,9 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RD004 | Error | A new rule has revision ≠ 0 or state ≠ `D`, or new rule numbers are not consecutive. |
 | RD005 | Error | A rule, sub-entity or entity file present in the base version was deleted. A file with a top-level `realm` key and no entity content holds no rules, so deleting it is not RD005. |
 | RD006 | Warning | A superseding rule reached `I` but the superseded rule is missing or in neither state `R` nor `T` (RULST-012 lets a superseded Published rule go to `T`). |
-| RD007 | Error | `rule_set.version` is not valid semver or not strictly higher than the base version. |
+| RD007 | Error | `rule_set.version` is not valid semver or not strictly higher than the base version (RSTVRS-005). Checked for the file's Entity whenever the file changed, and for each contained Entity, matched by its path of IDs, whose Rule Set Hash changed, with RD009 for its timestamp: the hash covers the Entities it contains, so an edit raises each Entity above it too. |
 | RD008 | Error | A `rule_set.hash` in the head file, of its Entity or of a contained Entity at any depth, cannot be computed or differs from the Blake3 hash of that Entity's JSON. |
-| RD009 | Error | `rule_set.timestamp` is unchanged from the base version. |
+| RD009 | Error | `rule_set.timestamp` is unchanged from the base version, or `rule_set.version` rises and the timestamp is not a later time than the base's, compared as instants (RSTVRS-007). When either timestamp is not an RFC 3339 time, only the change is checked. |
 | RD010 | Error | A new rule reuses a rule number present in the base version. |
 | RD011 | Error | A new rule or new note has an empty `added_by`. |
 | RD012 | Error | An append-only note (`changelog`, `supersedes`, `extends`, `related`, `override_ack`) was removed or retyped. |
@@ -631,6 +633,7 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RD033 | Error | An `override_ack` note present in the base changed in a field other than its type: `content`, `rule_ref`, `added_by`, `added_at` or `revision` (NTE-044). Removing or retyping one is RD012. |
 | RD034 | Info | A note, Realm Note or rule body that the change left as it was cites, in the stored form `<EUID>-<NNN>`, a rule of its Realm tree whose body changed, that a rule comes to supersede, or that became Retired or Terminated. A reading list for the reviewer, never an error, also under `--strict`. Abandoned, Retired and Terminated citers, and citations qualified with a Realm outside the tree, such as a dependency, are left out. `CompareRealms` only, with a base. |
 | RD035 | Error | A `realm.json` declares a `realm.version` lower, by semver precedence, than the highest version base declares for that realm ID, wherever the manifests are (RLMMNFST-019). A version that isn't semver is left to RM007 and RM002. |
+| RD036 | Error | An `applies_to` note was added, changed or retyped to or from that type, or moved onto or off a rule, in or after the change in which the rule leaves Draft (NTE-048). Removing one is RD014. |
 
 RD023 runs only when the caller passes the Realm's contributors with `WithContributors`; `Compare` and `CompareNew` read no manifest. The list must be the one base holds, as `entity.RealmContributors` returns it for the base tree: a list read from head lets a change list its own author, or drop the list, and pass (CTRB-005). `CompareDir` chooses the lists itself, as described below: from base, by realm ID, for each side of the file, with the author in both when they differ.
 
@@ -643,6 +646,7 @@ RM015, RM016 and the manifest half of RM014 need a dependency fetcher, and are s
 RM026–RM029 check each Standard Reference with a `realm`, in the manifests of the Realm and its sub-realms and in their entities, and each `standard` note that resolves to one (NTE-016). The dependencies of the Realm tree are those its manifests declare: the Realm's, its sub-realms' and, for a sub-realm linted on its own, its parent's, which is not fetched. A reference of a sub-realm uses the first declaration of the dependency its `realm` names: its parent's (RLM-014), then its own, then another sub-realm's. So a sub-realm that repeats its parent's pin, which RLM-027 forbids (RM032), has its references judged against the parent's. A sub-realm linted on its own looks at its own declarations first, as its parent's dependencies aren't fetched. RM029 resolves a note's reference where it is declared, as `coverage.Links` does, so both read one clause list: a reference a manifest declares against that manifest's Realm, and one an entity declares against the entity's Realm. An entity of a sub-realm that maps a reference the root declares is judged against the root's pin, even when the sub-realm pins another transcription of the same Standard Realm. A reference the parent of a Realm linted on its own declares resolves in that Realm, as the parent is not fetched. Without a dependency fetcher only RM026's "names no dependency" and RM027's "no `version`" run. A dependency that can't be fetched, or fails either half of RM014 (RM016, RM014), gets only those two checks too, and so does one only the parent declares. RM026–RM029 fetch nothing: they use what the RM014–RM016 checks fetched for each declaration. Whether the clause an exclusion names is in the linked clause list is not checked: NTE-034 asks only that its `<id>` names a linked Standard Reference, which RM023 checks.
 RM002 and RL002 validate a Realm against the schemas of the core version it pins. The caller selects the core Realm's own `_schema/` explicitly (`--core`); a Realm declaring the core ID does not. Any other Realm's `_schema/` never decides validation. A sub-realm that pins no core Realm of its own uses its parent's, and so does one that repeats its parent's pin (RLM-027, RM032); one that pins a core Realm its parent doesn't is validated against its own pin only, not also against its parent's, when the caller supplies the linters for sub-realms to `realm-lint` and, for the Realm tree, to `rule-lint`. Its `_schema/` is compared (RM015) with the same core.
 A caller that lints the entity files itself, as `rule-lint` over the Realm tree, can tell `realm-lint` so; `realm-lint` then runs without a rule linter and does not emit the Info form of RM005.
+RM034 fires only for a Realm that is not a sub-realm: a sub-realm is skipped when linted from its parent, and one linted on its own is a sub-realm when the manifest in its parent directory lists it and its ID is that Realm's ID followed by its directory name (RLM-011).
 RM999 is not emitted by `realm-lint`; it appears only as a placeholder in its strict-mode unit test.
 
 | Code | Severity | When it fires |
@@ -664,7 +668,7 @@ RM999 is not emitted by `realm-lint`; it appears only as a placeholder in its st
 | RM015 | Warning | A file in `_schema/` holds different JSON from the file of the same name in the pinned `dev.steerspec.core`, or cannot be compared with it; or has no counterpart, because the pinned core has no file of that name. Core files the Realm lacks are ignored. Skipped when the fetched core is not the one pinned, which RM014 reports. |
 | RM016 | Warning | A pinned dependency or its manifest cannot be fetched or read, so the manifest half of RM014 and any RM015 comparison with it could not run; or an entity file of a linked Standard Realm cannot be read, so RM029 does not check notes against its clause list. |
 | RM017 | Error | A sub-realm `realm.json` sets `realm.language` (RLM-022); a sub-realm inherits its parent's language (RLM-018). |
-| RM018 | Error | An entry of `realm.standards` has a bad `id`, an unknown `relation`, a `url` that is not http or https or a `profile` without a `realm`, or repeats an `id` (STDREF-002 to STDREF-004, STDREF-008, STDREF-019). |
+| RM018 | Error | An entry of `realm.standards` has a bad `id`, an unknown `relation`, a `url` that is not http or https, a `profile` without a `realm`, or the relation `implements` with neither a `version` nor a `realm`, or repeats an `id` (STDREF-002 to STDREF-004, STDREF-008, STDREF-019, STDREF-032). An `implements` reference with a `realm` and no `version` is left to RM027 (STDREF-018). |
 | RM019 | Error | An entry of `realm.contributors` has an `id` that is not a contributor identifier `<idp>:<subject>` with an identity provider that core lists, or repeats an `id` (CTRB-001, CTRB-002). |
 | RM020 | Error | A sub-realm `realm.json` declares `realm.contributors`, even empty or null; a sub-realm uses its parent's contributors (CTRB-006, CTRB-010). |
 | RM021 | Error | A `realm.json` that declares `kind` `standard` has no `edition`, `license` or `attribution` (STDRLM-002, STDRLM-003, STDRLM-015). |
@@ -680,6 +684,7 @@ RM999 is not emitted by `realm-lint`; it appears only as a placeholder in its st
 | RM031 | Error | A `realm.json` declares a `license` that is neither an SPDX license identifier, made of letters, digits, dots and hyphens, nor `LicenseRef-` followed by one or more of those characters (RLMMNFST-016). Only the form is checked, not the SPDX License List. In a Realm of any kind. |
 | RM032 | Error | A sub-realm `realm.json` declares a dependency whose `realm_id` its parent also declares, at the same version or another; a sub-realm inherits its parent's dependencies (RLM-014, RLM-027). The parent's entry wins when the tree is resolved or linted from the parent; RM014–RM016 still check the repeated entry itself, and a sub-realm handled on its own is judged as written. |
 | RM033 | Error | A number in a `realm.json`, the Realm's or a sub-realm's, is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RM001, or RM009 for a sub-realm). |
+| RM034 | Error | A Realm that is neither `dev.steerspec.core` nor a sub-realm declares no dependency on `dev.steerspec.core` in its `realm.json` (RLM-031). A sub-realm inherits its parent's dependencies (RLM-014), so it is not reported, whether linted from its parent or on its own with its parent's manifest listing it. |
 
 #### `realm-resolve` (RR)
 
@@ -841,13 +846,15 @@ github://<owner>/<repo>@<ref>[/<path>]
 24. A rule's `supersedes` names a rule of the same entity (RUL-012).
 25. Bodies of `D` rules, and notes on them other than `example`, `counter_example` and `structured`, hold no inline example outside backticks (NTE-020). Notes on other rules are not checked.
 26. Bodies of `D` rules with more than one key word outside backticks and rule IDs are reported at Info, since a relative clause can carry its own key word (RUL-004).
-27. Each `entity.standards` entry is valid and its `id` unique (STDREF-002 to STDREF-004, STDREF-008).
+27. Each `entity.standards` entry is valid and its `id` unique (STDREF-002 to STDREF-004, STDREF-008), and one with the relation `implements` and no `realm` has a `version` (STDREF-032).
 28. Each `standard` note holds `<id>:<clause>`, and no rule holds the same one twice (NTE-014, NTE-015).
 29. Each `standard` note's `<id>` resolves to a declared reference (NTE-016). This needs the manifests, so it runs in `strspc realm validate` and only for a Realm with a `realm.json`, not in `strspc lint`. A sub-realm linted alone reads its parent from `../realm.json`.
 30. Bodies of `P` and `I` rules cite no Draft rule of their Realm tree outside backticks (RULST-013, RL046). A rule never returns to Draft and its body is final once Published, so the citer entered Published citing a Draft rule. Citations qualified with a dependency are allowed (RULST-013/02).
 31. In a Standard Realm, no rule that is not `A`, `R` or `T` declares `overrides` (STDRLM-022, RL047), whatever it names. A Draft rule drops it; a rule past Draft is cured by a successor without `overrides`, and enters `T` when that successor enters `P` (STDRLM-013).
 32. Notes on `P` and `I` rules cite no Draft rule of their Realm tree (NTE-045, RL048). The condition is read on the result, so a note written on a Draft rule breaks it once that rule is Published while the cited rule stays Draft (NTE-045/02). Citations qualified with a dependency are allowed. NTE-045 is Draft in the pinned core, so RL048 is Info and fails no build until it is Implemented.
 33. An `I` rule superseded by a `P`, `I`, `R` or `T` rule (RUL-032) has a successor, named in `supersedes` directly or through other rules that are not `A`, that is `D` or `P` (RULST-015, RL051). Once every successor is `I`, `A`, `R` or `T`, the superseded rule moves on to `R`.
+34. No rule holds more than one note of type `applies_to` (NTE-047, RL052).
+35. The `rule_set.timestamp` of every Entity, contained ones included, is a valid UTC time written exactly as `YYYY-MM-DDThh:mm:ssZ` (RSTVRS-006, RL053). The entity schema anchors only the start of the value, so an offset or text after the seconds passes RL002.
 
 **Output:** GitHub Actions annotations inline on PR files, plus a summary check.
 
@@ -867,9 +874,9 @@ For each changed entity file, the validator compares the before and after states
 4. **New rule added:** Must have `revision: 0`, `state: "D"`, and the next sequential number for that entity.
 5. **Rule removed:** Reject. Rules are never removed from the file. They transition to `A` or `T`.
 6. **Supersession consistency:** If a rule with `supersedes` reaches state `I`, the superseded rule must move to `R` (or to `T`, if it was Published) in the same PR or a linked subsequent PR.
-7. **Rule Set version:** Must be strictly higher than the previous version (semver comparison).
+7. **Rule Set version:** Must be strictly higher than the previous version (semver comparison), for the file's Entity and for each contained Entity whose Rule Set Hash changed, which also updates its timestamp (RSTVRS-005).
 8. **Rule Set hash:** Must be recomputed and updated to match the new file content.
-9. **Rule Set timestamp:** Must be updated.
+9. **Rule Set timestamp:** Must be updated, and set to a later time than the base's when the version rises (RSTVRS-007).
 10. **No ID reuse:** New rule numbers must not reuse any previously existing rule number in the entity's history.
 11. **`added_by` present:** Required on new rules and new notes. Must be present; its format is checked by `rule-lint` (RL032).
 12. **Notes never removed:** Every note present in the base version must still be present. Append-only notes (`changelog`, `supersedes`, `extends`, `related`, `override_ack`) must also keep their type and content unchanged, and an `override_ack` note keeps every field, `added_by` and `revision` included (RD033, NTE-044). An `added_by` rewrite of the other append-only types stays allowed (NTE-010/01).
@@ -887,8 +894,9 @@ For each changed entity file, the validator compares the before and after states
 24. **An override is acknowledged before it governs:** A rule that declares `overrides` moves from Draft to Published only with an `override_ack` note whose content is its current revision (RD032, RUL-022). A later Draft edit moves the revision, so publishing it needs a new acknowledgement.
 25. **What cites a moved rule is listed:** When a rule's body changes, a rule comes to supersede it, or it becomes Retired or Terminated, each note, Realm Note and rule body of the same Realm tree that cites it by its stored identifier, and that the change left as it was, is reported as Info (RD034): the reviewer rereads it, as a citation carries no revision. A citing text the change edited is left out, as are dead citers and citations across a dependency.
 26. **A Realm's version never goes down:** No manifest may declare a `realm.version` lower, by semver precedence, than the highest version base declares for that realm ID, wherever the manifests are (RLMMNFST-019, RD035).
+27. **A rule's scope is set in Draft:** In the change in which a rule leaves Draft and after it, no `applies_to` note is added to it, changed, retyped to or from that type, or moved onto or off it (NTE-048, RD036). A different scope takes a rule that supersedes it.
 
-**Output:** GitHub Actions check run with pass/fail per entity file, detailed error messages for each violation. Within one file, the diagnostics about its rules, notes and entities come first, then the rule set's version (RD007) and timestamp (RD009), then its hash (RD008): a hand edit that trips all of them names the edit before its consequences.
+**Output:** GitHub Actions check run with pass/fail per entity file, detailed error messages for each violation. Within one file, the diagnostics about its rules, notes and entities come first, then the rule set's version (RD007) and timestamp (RD009), those of the file's Entity before those of the Entities it contains, depth first in file order, then its hash (RD008): a hand edit that trips all of them names the edit before its consequences.
 
 ### 7.3 Files Outside the Compared Trees
 

@@ -184,6 +184,9 @@ func (l *RealmLinter) Lint(ctx context.Context, dir string) *result.Result {
 	// RM003 + RM004: Directory structure.
 	checkSchemaDir(dir, res)
 
+	// RM034: A Realm that is not a sub-realm depends on the core Realm.
+	checkCoreDependency(dir, rf, realmPath, res)
+
 	// RM014–RM016: Dependency pins and schema drift.
 	fetched := make(fetchedDeps)
 	coreDir := l.checkDependencies(ctx, dir, rf, realmPath, fetched, res)
@@ -505,6 +508,26 @@ func declaresRealmKey(data []byte, key string) bool {
 // declaresCore reports whether rf itself pins the core Realm.
 func declaresCore(rf *entity.RealmFile) bool {
 	return rf.DependsOn(coreRealmID)
+}
+
+// checkCoreDependency reports RM034 when the Realm at dir, whose manifest is
+// rf, is neither the core Realm nor a sub-realm and doesn't declare a
+// dependency on the core Realm (RLM-031). Without one, nothing says which core
+// version its files are validated against. A sub-realm inherits its parent's
+// dependencies (RLM-014): sub-realms are skipped when linted from the parent,
+// and one linted on its own is a sub-realm when its parent's manifest is on
+// disk and lists it.
+func checkCoreDependency(dir string, rf *entity.RealmFile, realmPath string, res *result.Result) {
+	if rf.Realm.ID == coreRealmID || declaresCore(rf) || entity.ParentRealm(dir, rf.Realm.ID) != nil {
+		return
+	}
+	res.Add(result.Diagnostic{
+		Module:   module,
+		Code:     "RM034",
+		Severity: result.Error,
+		Message:  fmt.Sprintf("realm %q declares no dependency on %s; a Realm that is neither %s nor a sub-realm must (RLM-031)", rf.Realm.ID, coreRealmID, coreRealmID),
+		Path:     realmPath,
+	})
 }
 
 // RM015: Files in _schema/ must match the core Realm's copies. A file the core
