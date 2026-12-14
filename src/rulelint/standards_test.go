@@ -41,7 +41,8 @@ func mappedFile(id string, refs []entity.StandardRef, contents ...string) *entit
 var asvs = []entity.StandardRef{{ID: "owasp.asvs", Relation: entity.RelationImplements, Version: "4.0.3"}}
 
 func TestRL028_EntityStandards(t *testing.T) {
-	bad := []entity.StandardRef{{ID: "owasp", Relation: entity.RelationImplements}}
+	// A version, so only the bad ID can draw this RL028.
+	bad := []entity.StandardRef{{ID: "owasp", Relation: entity.RelationImplements, Version: "4.0.3"}}
 	if got := codes(New().LintFile(mappedFile("MAPPED", bad)))["RL028"]; got != 1 {
 		t.Errorf("RL028 = %d, want 1", got)
 	}
