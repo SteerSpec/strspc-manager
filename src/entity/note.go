@@ -28,15 +28,13 @@ const (
 	// NoteTypeClarification marks a Note clarifying what is meant.
 	NoteTypeClarification = "clarification"
 	// NoteTypeAppliesTo marks a statement of where its Rule applies
-	// (NTE-046). A Rule holds at most one (NTE-047).
+	// (NTE-046). A Rule holds at most one (NTE-047), and its applies_to
+	// Notes are frozen once the Rule leaves Draft (NTE-048).
 	NoteTypeAppliesTo = "applies_to"
 	// NoteTypeOverrideAck marks the acknowledgement, by a contributor of its
 	// Realm, that its Rule is to replace the inherited Rule it overrides
 	// (NTE-042). Its content is the revision acknowledged (RUL-022).
 	NoteTypeOverrideAck = "override_ack"
-	// NoteTypeAppliesTo marks a statement of where its Rule applies (NTE-046),
-	// frozen once the Rule leaves Draft (NTE-048).
-	NoteTypeAppliesTo = "applies_to"
 )
 
 // realmNoteTypes is the closed enum of Realm Note types (NTE-031), in schema
