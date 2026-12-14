@@ -778,7 +778,7 @@ func TestDiff_RD004_Sequential_Valid(t *testing.T) {
 	assertNoCode(t, res, "RD004")
 }
 
-// --- sub-entity version/timestamp not required (RD007/RD009 top-level only) ---
+// --- sub-entity version/timestamp not required while its hash is unchanged ---
 
 func TestDiff_UnchangedSubEntityNoVersionError(t *testing.T) {
 	d := New()

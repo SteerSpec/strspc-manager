@@ -484,7 +484,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-diff",
 		Severity: "Error",
 		Title:    "Rule set version not raised",
-		Summary:  "`rule_set.version` is not valid semver or not strictly higher than the base version.",
+		Summary:  "`rule_set.version` is not valid semver or not strictly higher than the base version (RSTVRS-005). Checked for the file's Entity whenever the file changed, and for each contained Entity, matched by its path of IDs, whose Rule Set Hash changed, with RD009 for its timestamp: the hash covers the Entities it contains, so an edit raises each Entity above it too.",
 		Fix:      "Set `rule_set.version` to a valid semantic version above the base version.",
 	},
 	{
