@@ -603,7 +603,7 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RD004 | Error | A new rule has revision ≠ 0 or state ≠ `D`, or new rule numbers are not consecutive. |
 | RD005 | Error | A rule, sub-entity or entity file present in the base version was deleted. A file with a top-level `realm` key and no entity content holds no rules, so deleting it is not RD005. |
 | RD006 | Warning | A superseding rule reached `I` but the superseded rule is missing or in neither state `R` nor `T` (RULST-012 lets a superseded Published rule go to `T`). |
-| RD007 | Error | `rule_set.version` is not valid semver or not strictly higher than the base version. |
+| RD007 | Error | `rule_set.version` is not valid semver or not strictly higher than the base version (RSTVRS-005). Checked for the file's Entity whenever the file changed, and for each contained Entity, matched by its path of IDs, whose Rule Set Hash changed, with RD009 for its timestamp: the hash covers the Entities it contains, so an edit raises each Entity above it too. |
 | RD008 | Error | A `rule_set.hash` in the head file, of its Entity or of a contained Entity at any depth, cannot be computed or differs from the Blake3 hash of that Entity's JSON. |
 | RD009 | Error | `rule_set.timestamp` is unchanged from the base version, or `rule_set.version` rises and the timestamp is not a later time than the base's, compared as instants (RSTVRS-007). When either timestamp is not an RFC 3339 time, only the change is checked. |
 | RD010 | Error | A new rule reuses a rule number present in the base version. |
@@ -871,7 +871,7 @@ For each changed entity file, the validator compares the before and after states
 4. **New rule added:** Must have `revision: 0`, `state: "D"`, and the next sequential number for that entity.
 5. **Rule removed:** Reject. Rules are never removed from the file. They transition to `A` or `T`.
 6. **Supersession consistency:** If a rule with `supersedes` reaches state `I`, the superseded rule must move to `R` (or to `T`, if it was Published) in the same PR or a linked subsequent PR.
-7. **Rule Set version:** Must be strictly higher than the previous version (semver comparison).
+7. **Rule Set version:** Must be strictly higher than the previous version (semver comparison), for the file's Entity and for each contained Entity whose Rule Set Hash changed, which also updates its timestamp (RSTVRS-005).
 8. **Rule Set hash:** Must be recomputed and updated to match the new file content.
 9. **Rule Set timestamp:** Must be updated, and set to a later time than the base's when the version rises (RSTVRS-007).
 10. **No ID reuse:** New rule numbers must not reuse any previously existing rule number in the entity's history.
@@ -892,7 +892,7 @@ For each changed entity file, the validator compares the before and after states
 25. **What cites a moved rule is listed:** When a rule's body changes, a rule comes to supersede it, or it becomes Retired or Terminated, each note, Realm Note and rule body of the same Realm tree that cites it by its stored identifier, and that the change left as it was, is reported as Info (RD034): the reviewer rereads it, as a citation carries no revision. A citing text the change edited is left out, as are dead citers and citations across a dependency.
 26. **A Realm's version never goes down:** No manifest may declare a `realm.version` lower, by semver precedence, than the highest version base declares for that realm ID, wherever the manifests are (RLMMNFST-019, RD035).
 
-**Output:** GitHub Actions check run with pass/fail per entity file, detailed error messages for each violation. Within one file, the diagnostics about its rules, notes and entities come first, then the rule set's version (RD007) and timestamp (RD009), then its hash (RD008): a hand edit that trips all of them names the edit before its consequences.
+**Output:** GitHub Actions check run with pass/fail per entity file, detailed error messages for each violation. Within one file, the diagnostics about its rules, notes and entities come first, then the rule set's version (RD007) and timestamp (RD009), those of the file's Entity before those of the Entities it contains, depth first in file order, then its hash (RD008): a hand edit that trips all of them names the edit before its consequences.
 
 ### 7.3 Files Outside the Compared Trees
 
