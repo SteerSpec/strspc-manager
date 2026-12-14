@@ -424,6 +424,14 @@ var codeTable = []CodeInfo{
 		Fix:      "Retire the superseded rule, now that a successor has taken over, or give it a Draft or Published successor.",
 	},
 	{
+		Code:     "RL052",
+		Module:   "rule-lint",
+		Severity: "Error",
+		Title:    "Rule holds more than one applies_to note",
+		Summary:  "A rule holds two or more notes of type `applies_to`; a rule holds at most one (NTE-047).",
+		Fix:      "While the rule is Draft, keep one `applies_to` note that states the whole scope. Past Draft its `applies_to` notes can't change (NTE-048): supersede it with a rule that gets one `applies_to` note while it is Draft.",
+	},
+	{
 		Code:     "RD000",
 		Module:   "rule-diff",
 		Severity: "Error",

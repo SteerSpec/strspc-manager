@@ -27,6 +27,9 @@ const (
 	NoteTypeRationale = "rationale"
 	// NoteTypeClarification marks a Note clarifying what is meant.
 	NoteTypeClarification = "clarification"
+	// NoteTypeAppliesTo marks a statement of where its Rule applies
+	// (NTE-046). A Rule holds at most one (NTE-047).
+	NoteTypeAppliesTo = "applies_to"
 	// NoteTypeOverrideAck marks the acknowledgement, by a contributor of its
 	// Realm, that its Rule is to replace the inherited Rule it overrides
 	// (NTE-042). Its content is the revision acknowledged (RUL-022).

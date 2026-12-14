@@ -936,6 +936,15 @@
     "retired": false
   },
   {
+    "code": "RL052",
+    "module": "rule-lint",
+    "severity": "Error",
+    "title": "Rule holds more than one applies_to note",
+    "summary": "A rule holds two or more notes of type `applies_to`; a rule holds at most one (NTE-047).",
+    "fix": "While the rule is Draft, keep one `applies_to` note that states the whole scope. Past Draft its `applies_to` notes can't change (NTE-048): supersede it with a rule that gets one `applies_to` note while it is Draft.",
+    "retired": false
+  },
+  {
     "code": "RM001",
     "module": "realm-lint",
     "severity": "Error",

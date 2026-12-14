@@ -590,6 +590,7 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RL049 | Error | The `rule_set.hash` of the file's Entity, or of a contained Entity at any depth, is missing or null; it must be the Rule Set Hash of its Entity (RSTHSH-007). |
 | RL050 | Error | A number in the Entity file is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RL001). |
 | RL051 | Error | An Implemented rule is superseded, named in `supersedes` by a Published, Implemented, Retired or Terminated rule (RUL-032), but none of its successors, the rules that name it in `supersedes` directly or through other rules that are not Abandoned, is Draft or Published (RULST-015). |
+| RL052 | Error | A rule holds two or more notes of type `applies_to`; a rule holds at most one (NTE-047). |
 
 #### `rule-diff` (RD)
 
@@ -848,6 +849,7 @@ github://<owner>/<repo>@<ref>[/<path>]
 31. In a Standard Realm, no rule that is not `A`, `R` or `T` declares `overrides` (STDRLM-022, RL047), whatever it names. A Draft rule drops it; a rule past Draft is cured by a successor without `overrides`, and enters `T` when that successor enters `P` (STDRLM-013).
 32. Notes on `P` and `I` rules cite no Draft rule of their Realm tree (NTE-045, RL048). The condition is read on the result, so a note written on a Draft rule breaks it once that rule is Published while the cited rule stays Draft (NTE-045/02). Citations qualified with a dependency are allowed. NTE-045 is Draft in the pinned core, so RL048 is Info and fails no build until it is Implemented.
 33. An `I` rule superseded by a `P`, `I`, `R` or `T` rule (RUL-032) has a successor, named in `supersedes` directly or through other rules that are not `A`, that is `D` or `P` (RULST-015, RL051). Once every successor is `I`, `A`, `R` or `T`, the superseded rule moves on to `R`.
+34. No rule holds more than one note of type `applies_to` (NTE-047, RL052).
 
 **Output:** GitHub Actions annotations inline on PR files, plus a summary check.
 
