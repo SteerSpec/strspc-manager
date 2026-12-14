@@ -333,6 +333,15 @@
     "retired": false
   },
   {
+    "code": "RD036",
+    "module": "rule-diff",
+    "severity": "Error",
+    "title": "Scope note changed after Draft",
+    "summary": "An `applies_to` note was added, changed or retyped to or from that type, or moved onto or off a rule, in or after the change in which the rule leaves Draft (NTE-048). Removing one is RD014.",
+    "fix": "Restore the note as it was. To change where a rule applies, add a rule that supersedes it, with its own `applies_to` note added while it is in Draft.",
+    "retired": false
+  },
+  {
     "code": "RE001",
     "module": "rule-eval",
     "severity": "Warning / Error",

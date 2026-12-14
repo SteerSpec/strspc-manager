@@ -412,6 +412,20 @@ var goCases = []goCase{
 		},
 	},
 	{
+		name: "rule-diff reports an applies_to note added to a Published rule",
+		want: []string{"RD036 error"},
+		run: func(*testing.T) *result.Result {
+			base := structuredFile()
+			head := structuredFile()
+			head.RuleSet.Version, head.RuleSet.Timestamp = "0.2.0", "2026-02-01T00:00:00Z"
+			head.Notes = append(head.Notes, entity.Note{
+				ID: "STDNOTE-001/01", RuleRef: "STDNOTE-001", Type: entity.NoteTypeAppliesTo,
+				Content: "The public API.", AddedBy: "github:qa", AddedAt: "2026-01-01",
+			})
+			return rulediff.New().Diff(base, head)
+		},
+	},
+	{
 		name: "rule-diff reports a structured note added to a Published rule",
 		want: []string{"RD025 error"},
 		run: func(*testing.T) *result.Result {
