@@ -5,7 +5,13 @@
     "title": "Parent Realm",
     "version": "0.1.0"
   },
-  "dependencies": [],
+  "dependencies": [
+    {
+      "realm_id": "dev.steerspec.core",
+      "version": "9.9.9",
+      "source": "github://SteerSpec/strspc-rules@v9.9.9/rules/core"
+    }
+  ],
   "sub_realms": ["sync"],
   "rule_identifier_format": null
 }

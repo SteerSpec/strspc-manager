@@ -985,6 +985,14 @@ var codeTable = []CodeInfo{
 		Fix:      "Write the number as decimal digits only, such as `0` for `-0`, then update the manifest's `hash` if it declares one.",
 	},
 	{
+		Code:     "RM034",
+		Module:   "realm-lint",
+		Severity: "Error",
+		Title:    "No core dependency",
+		Summary:  "A Realm that is neither `dev.steerspec.core` nor a sub-realm declares no dependency on `dev.steerspec.core` in its `realm.json` (RLM-031). A sub-realm inherits its parent's dependencies (RLM-014), so it is not reported, whether linted from its parent or on its own with its parent's manifest listing it.",
+		Fix:      "Add a `dependencies` entry for `dev.steerspec.core`, with the core release the Realm's files are validated against as `version` and a `source` naming the same release, such as `github://SteerSpec/strspc-rules@v<version>/rules/core`.",
+	},
+	{
 		Code:     "RR000",
 		Module:   "realm-resolve",
 		Severity: "Error",
