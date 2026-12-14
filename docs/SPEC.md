@@ -591,6 +591,7 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RL050 | Error | A number in the Entity file is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RL001). |
 | RL051 | Error | An Implemented rule is superseded, named in `supersedes` by a Published, Implemented, Retired or Terminated rule (RUL-032), but none of its successors, the rules that name it in `supersedes` directly or through other rules that are not Abandoned, is Draft or Published (RULST-015). |
 | RL052 | Error | A rule holds two or more notes of type `applies_to`; a rule holds at most one (NTE-047). |
+| RL053 | Error | The `rule_set.timestamp` of the file's Entity, or of a contained Entity at any depth, is not a valid UTC time written as `YYYY-MM-DDThh:mm:ssZ` (RSTVRS-006), such as one with an offset, a fraction of a second or text after the seconds. |
 
 #### `rule-diff` (RD)
 
@@ -853,6 +854,7 @@ github://<owner>/<repo>@<ref>[/<path>]
 32. Notes on `P` and `I` rules cite no Draft rule of their Realm tree (NTE-045, RL048). The condition is read on the result, so a note written on a Draft rule breaks it once that rule is Published while the cited rule stays Draft (NTE-045/02). Citations qualified with a dependency are allowed. NTE-045 is Draft in the pinned core, so RL048 is Info and fails no build until it is Implemented.
 33. An `I` rule superseded by a `P`, `I`, `R` or `T` rule (RUL-032) has a successor, named in `supersedes` directly or through other rules that are not `A`, that is `D` or `P` (RULST-015, RL051). Once every successor is `I`, `A`, `R` or `T`, the superseded rule moves on to `R`.
 34. No rule holds more than one note of type `applies_to` (NTE-047, RL052).
+35. The `rule_set.timestamp` of every Entity, contained ones included, is a valid UTC time written exactly as `YYYY-MM-DDThh:mm:ssZ` (RSTVRS-006, RL053). The entity schema anchors only the start of the value, so an offset or text after the seconds passes RL002.
 
 **Output:** GitHub Actions annotations inline on PR files, plus a summary check.
 

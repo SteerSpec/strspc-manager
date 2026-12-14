@@ -432,6 +432,14 @@ var codeTable = []CodeInfo{
 		Fix:      "While the rule is Draft, keep one `applies_to` note that states the whole scope. Past Draft its `applies_to` notes can't change (NTE-048): supersede it with a rule that gets one `applies_to` note while it is Draft.",
 	},
 	{
+		Code:     "RL053",
+		Module:   "rule-lint",
+		Severity: "Error",
+		Title:    "Rule set timestamp not written as YYYY-MM-DDThh:mm:ssZ",
+		Summary:  "The `rule_set.timestamp` of the file's Entity, or of a contained Entity at any depth, is not a valid UTC time written as `YYYY-MM-DDThh:mm:ssZ` (RSTVRS-006), such as one with an offset, a fraction of a second or text after the seconds.",
+		Fix:      "Write the timestamp in UTC as `YYYY-MM-DDThh:mm:ssZ`, such as `2026-01-01T09:30:00Z`, then rehash the file with `strspc entity rehash`.",
+	},
+	{
 		Code:     "RD000",
 		Module:   "rule-diff",
 		Severity: "Error",

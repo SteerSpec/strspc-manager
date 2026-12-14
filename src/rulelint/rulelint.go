@@ -492,6 +492,7 @@ func (l *Linter) lintEntity(ef *entity.File, container string, standard bool, re
 	checkNoteTypes(ef, res, path)
 	checkAppliesToNotes(ef, res, path)
 	checkSemver(ef, res, path)
+	checkTimestamp(ef, res, path)
 	checkDraftBodies(ef, standard, res, path)
 	checkStandards(ef, res, path)
 	checkStructured(ef, res, path)

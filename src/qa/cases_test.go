@@ -273,6 +273,22 @@ var goCases = []goCase{
 		},
 	},
 	{
+		name: "rule-lint reports a rule set timestamp with an offset",
+		want: []string{"RL002 info", "RL053 error"},
+		run: func(t *testing.T) *result.Result {
+			dir := t.TempDir()
+			writeQAJSON(t, filepath.Join(dir, "realm.json"), entity.RealmFile{Realm: entity.RealmMeta{ID: "dev.qa.r", Title: "R", Version: "1.0.0"}})
+			writeQAJSON(t, filepath.Join(dir, "TSP.json"), entity.File{
+				Entity:  entity.Entity{ID: "TSP", Title: "T"},
+				RuleSet: entity.RuleSet{Version: "0.1.0", Timestamp: "2026-01-01T05:00:00+05:00"},
+				Rules: []entity.Rule{
+					{ID: "TSP-001", Revision: 0, State: "D", Body: "The system MUST log.", AddedBy: "github:a", AddedAt: "2026-01-01"},
+				},
+			})
+			return rulelint.New().LintRealm(t.Context(), dir)
+		},
+	},
+	{
 		name: "realm-lint reports a manifest number written with a sign",
 		want: []string{"RM002 info", "RM003 error", "RM005 info", "RM033 error", "RM034 error"},
 		run: func(t *testing.T) *result.Result {
