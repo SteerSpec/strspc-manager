@@ -936,6 +936,15 @@
     "retired": false
   },
   {
+    "code": "RL053",
+    "module": "rule-lint",
+    "severity": "Error",
+    "title": "Rule set timestamp not written as YYYY-MM-DDThh:mm:ssZ",
+    "summary": "The `rule_set.timestamp` of the file's Entity, or of a contained Entity at any depth, is not a valid UTC time written as `YYYY-MM-DDThh:mm:ssZ` (RSTVRS-006), such as one with an offset, a fraction of a second or text after the seconds.",
+    "fix": "Write the timestamp in UTC as `YYYY-MM-DDThh:mm:ssZ`, such as `2026-01-01T09:30:00Z`, then rehash the file with `strspc entity rehash`.",
+    "retired": false
+  },
+  {
     "code": "RM001",
     "module": "realm-lint",
     "severity": "Error",

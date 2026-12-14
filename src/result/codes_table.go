@@ -424,6 +424,14 @@ var codeTable = []CodeInfo{
 		Fix:      "Retire the superseded rule, now that a successor has taken over, or give it a Draft or Published successor.",
 	},
 	{
+		Code:     "RL053",
+		Module:   "rule-lint",
+		Severity: "Error",
+		Title:    "Rule set timestamp not written as YYYY-MM-DDThh:mm:ssZ",
+		Summary:  "The `rule_set.timestamp` of the file's Entity, or of a contained Entity at any depth, is not a valid UTC time written as `YYYY-MM-DDThh:mm:ssZ` (RSTVRS-006), such as one with an offset, a fraction of a second or text after the seconds.",
+		Fix:      "Write the timestamp in UTC as `YYYY-MM-DDThh:mm:ssZ`, such as `2026-01-01T09:30:00Z`, then rehash the file with `strspc entity rehash`.",
+	},
+	{
 		Code:     "RD000",
 		Module:   "rule-diff",
 		Severity: "Error",
