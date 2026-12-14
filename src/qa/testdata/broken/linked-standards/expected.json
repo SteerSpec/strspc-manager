@@ -46,5 +46,11 @@
     "code": "RM029",
     "severity": "error",
     "path": "realm/APP.json"
+  },
+  {
+    "module": "realm-lint",
+    "code": "RM034",
+    "severity": "error",
+    "path": "realm/realm.json"
   }
 ]
