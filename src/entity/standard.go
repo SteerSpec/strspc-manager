@@ -47,13 +47,18 @@ type StandardRef struct {
 }
 
 // ValidateStandardRef checks one reference against STDREF-002, STDREF-004,
-// STDREF-008 and STDREF-019.
+// STDREF-008, STDREF-019 and STDREF-032. An `implements` reference with a
+// `realm` and no `version` is left to RM027, which checks the version against
+// the linked Realm's edition (STDREF-018).
 func ValidateStandardRef(ref StandardRef) error {
 	if !standardIDRe.MatchString(ref.ID) {
 		return fmt.Errorf("standard id %q: must be a dot-separated lowercase slug (STDREF-002)", ref.ID)
 	}
 	if ref.Relation != RelationImplements && ref.Relation != RelationDerivedFrom {
 		return fmt.Errorf("standard %s: relation %q must be %s or %s (STDREF-004)", ref.ID, ref.Relation, RelationImplements, RelationDerivedFrom)
+	}
+	if ref.Relation == RelationImplements && ref.Version == "" && ref.Realm == "" {
+		return fmt.Errorf("standard %s: relation %s needs a version naming the edition it claims (STDREF-032)", ref.ID, RelationImplements)
 	}
 	if ref.Profile != "" && ref.Realm == "" {
 		return fmt.Errorf("standard %s: profile %q is allowed only with a realm (STDREF-019)", ref.ID, ref.Profile)

@@ -38,12 +38,17 @@ func mappedFile(id string, refs []entity.StandardRef, contents ...string) *entit
 	return f
 }
 
-var asvs = []entity.StandardRef{{ID: "owasp.asvs", Relation: entity.RelationImplements}}
+var asvs = []entity.StandardRef{{ID: "owasp.asvs", Relation: entity.RelationImplements, Version: "4.0.3"}}
 
 func TestRL028_EntityStandards(t *testing.T) {
 	bad := []entity.StandardRef{{ID: "owasp", Relation: entity.RelationImplements}}
 	if got := codes(New().LintFile(mappedFile("MAPPED", bad)))["RL028"]; got != 1 {
 		t.Errorf("RL028 = %d, want 1", got)
+	}
+	// STDREF-032: an implements reference names the edition it claims.
+	unversioned := []entity.StandardRef{{ID: "owasp.asvs", Relation: entity.RelationImplements}}
+	if got := codes(New().LintFile(mappedFile("MAPPED", unversioned)))["RL028"]; got != 1 {
+		t.Errorf("RL028 for an implements reference without a version = %d, want 1", got)
 	}
 	if got := codes(New().LintFile(mappedFile("MAPPED", asvs)))["RL028"]; got != 0 {
 		t.Errorf("RL028 = %d, want 0", got)
