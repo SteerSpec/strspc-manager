@@ -67,6 +67,7 @@ RL048 active note-on-published-cites-draft
 RL049 active rule-set-hash-null
 RL050 active number-not-digits
 RL051 active superseded-rule-implemented
+RL052 active applies-to-note-repeated
 RL053 active rule-set-timestamp-format
 RD000 active entity-unreadable
 RD001 active draft-body-edit-without-revision
@@ -182,6 +183,7 @@ RM030 active realm-note-added-by-format
 RM031 active realm-license-form
 RM032 active sub-realm-repeats-parent-dependency
 RM033 active manifest-number-not-digits
+RM034 active realm-missing-core-dependency
 RD031 active dependency-source-changed
 RD032 active override-published-unacknowledged
 RD033 active override-ack-changed

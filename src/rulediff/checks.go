@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/SteerSpec/strspc-manager/src/entity"
 	"github.com/SteerSpec/strspc-manager/src/result"
@@ -531,6 +532,85 @@ func checkVersion(base, head *entity.File, res *result.Result, path string) {
 	}
 }
 
+// checkContainedVersions runs RD007 and RD009 for each Entity that head
+// contains, at any depth, whose Rule Set Hash differs from that of the Entity
+// base holds at the same path of IDs (RSTVRS-005). The hash covers the
+// Entities it contains (RSTHSH-003), so an edit raises each Entity above it,
+// and an untouched sibling stays as it is. A new Entity has no base to
+// compare. The file's own Entity is checked whenever the file changed, by
+// checkVersion and checkTimestamp. When the hashes of either side can't be
+// computed, nothing is compared here: RD008 reports a head that fails.
+func checkContainedVersions(base, head *entity.File, baseData, headData []byte, res *result.Result, path string) {
+	baseHashes, err := entity.ContainedHashes(baseData)
+	if err != nil {
+		return
+	}
+	headHashes, err := entity.ContainedHashes(headData)
+	if err != nil {
+		return
+	}
+	hashOf := func(hashes []entity.ContainedHash) map[string]string {
+		m := make(map[string]string, len(hashes))
+		for _, c := range hashes {
+			key := strings.Join(c.Path, " > ")
+			if _, dup := m[key]; !dup {
+				m[key] = c.Computed
+			}
+		}
+		return m
+	}
+	baseHash, headHash := hashOf(baseHashes), hashOf(headHashes)
+	baseSubs := containedByPath(base)
+	for _, sub := range containedByPathOrdered(head) {
+		b, ok := baseSubs[sub.key]
+		if !ok || baseHash[sub.key] == headHash[sub.key] {
+			continue
+		}
+		subPath := path + " > " + sub.key
+		checkVersion(b, sub.file, res, subPath)
+		checkTimestamp(b, sub.file, res, subPath)
+	}
+}
+
+// containedEntity is an Entity that a file contains and its path of IDs below
+// the file's own Entity, joined with " > ".
+type containedEntity struct {
+	key  string
+	file *entity.File
+}
+
+// containedByPathOrdered returns the Entities f contains, at any depth, depth
+// first in file order, as entity.ContainedHashes lists them.
+func containedByPathOrdered(f *entity.File) []containedEntity {
+	var out []containedEntity
+	var walk func(parent *entity.File, prefix string)
+	walk = func(parent *entity.File, prefix string) {
+		for i := range parent.SubEntities {
+			sub := &parent.SubEntities[i]
+			key := sub.Entity.ID
+			if prefix != "" {
+				key = prefix + " > " + key
+			}
+			out = append(out, containedEntity{key: key, file: sub})
+			walk(sub, key)
+		}
+	}
+	walk(f, "")
+	return out
+}
+
+// containedByPath indexes the Entities f contains by their path of IDs; the
+// first of two at the same path wins, as in checkContainedVersions.
+func containedByPath(f *entity.File) map[string]*entity.File {
+	m := map[string]*entity.File{}
+	for _, c := range containedByPathOrdered(f) {
+		if _, dup := m[c.key]; !dup {
+			m[c.key] = c.file
+		}
+	}
+	return m
+}
+
 // sameRef reports whether two optional rule references are equal.
 func sameRef(a, b *string) bool {
 	if a == nil || b == nil {
@@ -668,17 +748,31 @@ func visibilityOf(e *entity.Entity, container string) string {
 	}
 }
 
-// checkTimestamp runs RD009: rule_set.timestamp must be updated.
+// checkTimestamp runs RD009: rule_set.timestamp must be updated, and a change
+// that raises rule_set.version sets it to a later time (RSTVRS-007). The two
+// are compared as instants, so an offset from UTC counts. When either is not
+// an RFC 3339 time, only the update is checked: its format is RSTVRS-006's.
 func checkTimestamp(base, head *entity.File, res *result.Result, path string) {
-	if head.RuleSet.Timestamp == base.RuleSet.Timestamp {
-		res.Add(result.Diagnostic{
-			Module:   module,
-			Code:     "RD009",
-			Severity: result.Error,
-			Message:  "rule_set.timestamp must be updated",
-			Path:     path + "/rule_set.timestamp",
-		})
+	from, to := base.RuleSet.Timestamp, head.RuleSet.Timestamp
+	msg := "rule_set.timestamp must be updated"
+	if to != from {
+		if !isNewerSemver(base.RuleSet.Version, head.RuleSet.Version) {
+			return
+		}
+		b, errB := time.Parse(time.RFC3339, from)
+		h, errH := time.Parse(time.RFC3339, to)
+		if errB != nil || errH != nil || h.After(b) {
+			return
+		}
+		msg = fmt.Sprintf("rule_set.timestamp must be later than %q when rule_set.version rises, got %q (RSTVRS-007)", from, to)
 	}
+	res.Add(result.Diagnostic{
+		Module:   module,
+		Code:     "RD009",
+		Severity: result.Error,
+		Message:  msg,
+		Path:     path + "/rule_set.timestamp",
+	})
 }
 
 // checkHashBytes runs RD008: rule_set.hash must match the recomputed blake3

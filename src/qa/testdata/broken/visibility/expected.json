@@ -12,6 +12,12 @@
     "path": "realm/team"
   },
   {
+    "module": "realm-lint",
+    "code": "RM034",
+    "severity": "error",
+    "path": "realm/realm.json"
+  },
+  {
     "module": "realm-resolve",
     "code": "RR016",
     "severity": "warning",

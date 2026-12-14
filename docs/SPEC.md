@@ -206,7 +206,7 @@ A **Realm** is the namespace of Entity Unique Identifiers (RLM-001). It is the o
 
 **Rule Identifier Format:** Each Realm carries a Rule Identifier Format (RLM-002) that determines how rule identifiers are rendered. If not overridden, the Realm inherits the RLIFRMT defaults (see §4). A sub-realm inherits its parent Realm's format (RLM-015) and leaves `rule_identifier_format` null (RM013); a Realm never inherits the format of a Realm it depends on.
 
-**Dependencies:** A Realm can import the rules of other Realms read-only (RLM-005), and its EUIDs stay clear of theirs (RLM-006).
+**Dependencies:** A Realm can import the rules of other Realms read-only (RLM-005), and its EUIDs stay clear of theirs (RLM-006). A Realm that is neither `dev.steerspec.core` nor a sub-realm declares a dependency on `dev.steerspec.core`, whose version says which schemas its files are validated against (RLM-031, RM034).
 
 **Cross-Realm References:** Entity references across Realm boundaries MUST use the qualified form `<realm-id>:<EUID>` (e.g., `dev.steerspec.core:ENT`; RLM-024). Within the same Realm, the short form (EUID only) is sufficient (RLM-025).
 
@@ -590,6 +590,7 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RL049 | Error | The `rule_set.hash` of the file's Entity, or of a contained Entity at any depth, is missing or null; it must be the Rule Set Hash of its Entity (RSTHSH-007). |
 | RL050 | Error | A number in the Entity file is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RL001). |
 | RL051 | Error | An Implemented rule is superseded, named in `supersedes` by a Published, Implemented, Retired or Terminated rule (RUL-032), but none of its successors, the rules that name it in `supersedes` directly or through other rules that are not Abandoned, is Draft or Published (RULST-015). |
+| RL052 | Error | A rule holds two or more notes of type `applies_to`; a rule holds at most one (NTE-047). |
 | RL053 | Error | The `rule_set.timestamp` of the file's Entity, or of a contained Entity at any depth, is not a valid UTC time written as `YYYY-MM-DDThh:mm:ssZ` (RSTVRS-006), such as one with an offset, a fraction of a second or text after the seconds. |
 
 #### `rule-diff` (RD)
@@ -603,9 +604,9 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RD004 | Error | A new rule has revision ≠ 0 or state ≠ `D`, or new rule numbers are not consecutive. |
 | RD005 | Error | A rule, sub-entity or entity file present in the base version was deleted. A file with a top-level `realm` key and no entity content holds no rules, so deleting it is not RD005. |
 | RD006 | Warning | A superseding rule reached `I` but the superseded rule is missing or in neither state `R` nor `T` (RULST-012 lets a superseded Published rule go to `T`). |
-| RD007 | Error | `rule_set.version` is not valid semver or not strictly higher than the base version. |
+| RD007 | Error | `rule_set.version` is not valid semver or not strictly higher than the base version (RSTVRS-005). Checked for the file's Entity whenever the file changed, and for each contained Entity, matched by its path of IDs, whose Rule Set Hash changed, with RD009 for its timestamp: the hash covers the Entities it contains, so an edit raises each Entity above it too. |
 | RD008 | Error | A `rule_set.hash` in the head file, of its Entity or of a contained Entity at any depth, cannot be computed or differs from the Blake3 hash of that Entity's JSON. |
-| RD009 | Error | `rule_set.timestamp` is unchanged from the base version. |
+| RD009 | Error | `rule_set.timestamp` is unchanged from the base version, or `rule_set.version` rises and the timestamp is not a later time than the base's, compared as instants (RSTVRS-007). When either timestamp is not an RFC 3339 time, only the change is checked. |
 | RD010 | Error | A new rule reuses a rule number present in the base version. |
 | RD011 | Error | A new rule or new note has an empty `added_by`. |
 | RD012 | Error | An append-only note (`changelog`, `supersedes`, `extends`, `related`, `override_ack`) was removed or retyped. |
@@ -644,6 +645,7 @@ RM015, RM016 and the manifest half of RM014 need a dependency fetcher, and are s
 RM026–RM029 check each Standard Reference with a `realm`, in the manifests of the Realm and its sub-realms and in their entities, and each `standard` note that resolves to one (NTE-016). The dependencies of the Realm tree are those its manifests declare: the Realm's, its sub-realms' and, for a sub-realm linted on its own, its parent's, which is not fetched. A reference of a sub-realm uses the first declaration of the dependency its `realm` names: its parent's (RLM-014), then its own, then another sub-realm's. So a sub-realm that repeats its parent's pin, which RLM-027 forbids (RM032), has its references judged against the parent's. A sub-realm linted on its own looks at its own declarations first, as its parent's dependencies aren't fetched. RM029 resolves a note's reference where it is declared, as `coverage.Links` does, so both read one clause list: a reference a manifest declares against that manifest's Realm, and one an entity declares against the entity's Realm. An entity of a sub-realm that maps a reference the root declares is judged against the root's pin, even when the sub-realm pins another transcription of the same Standard Realm. A reference the parent of a Realm linted on its own declares resolves in that Realm, as the parent is not fetched. Without a dependency fetcher only RM026's "names no dependency" and RM027's "no `version`" run. A dependency that can't be fetched, or fails either half of RM014 (RM016, RM014), gets only those two checks too, and so does one only the parent declares. RM026–RM029 fetch nothing: they use what the RM014–RM016 checks fetched for each declaration. Whether the clause an exclusion names is in the linked clause list is not checked: NTE-034 asks only that its `<id>` names a linked Standard Reference, which RM023 checks.
 RM002 and RL002 validate a Realm against the schemas of the core version it pins. The caller selects the core Realm's own `_schema/` explicitly (`--core`); a Realm declaring the core ID does not. Any other Realm's `_schema/` never decides validation. A sub-realm that pins no core Realm of its own uses its parent's, and so does one that repeats its parent's pin (RLM-027, RM032); one that pins a core Realm its parent doesn't is validated against its own pin only, not also against its parent's, when the caller supplies the linters for sub-realms to `realm-lint` and, for the Realm tree, to `rule-lint`. Its `_schema/` is compared (RM015) with the same core.
 A caller that lints the entity files itself, as `rule-lint` over the Realm tree, can tell `realm-lint` so; `realm-lint` then runs without a rule linter and does not emit the Info form of RM005.
+RM034 fires only for a Realm that is not a sub-realm: a sub-realm is skipped when linted from its parent, and one linted on its own is a sub-realm when the manifest in its parent directory lists it and its ID is that Realm's ID followed by its directory name (RLM-011).
 RM999 is not emitted by `realm-lint`; it appears only as a placeholder in its strict-mode unit test.
 
 | Code | Severity | When it fires |
@@ -681,6 +683,7 @@ RM999 is not emitted by `realm-lint`; it appears only as a placeholder in its st
 | RM031 | Error | A `realm.json` declares a `license` that is neither an SPDX license identifier, made of letters, digits, dots and hyphens, nor `LicenseRef-` followed by one or more of those characters (RLMMNFST-016). Only the form is checked, not the SPDX License List. In a Realm of any kind. |
 | RM032 | Error | A sub-realm `realm.json` declares a dependency whose `realm_id` its parent also declares, at the same version or another; a sub-realm inherits its parent's dependencies (RLM-014, RLM-027). The parent's entry wins when the tree is resolved or linted from the parent; RM014–RM016 still check the repeated entry itself, and a sub-realm handled on its own is judged as written. |
 | RM033 | Error | A number in a `realm.json`, the Realm's or a sub-realm's, is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RM001, or RM009 for a sub-realm). |
+| RM034 | Error | A Realm that is neither `dev.steerspec.core` nor a sub-realm declares no dependency on `dev.steerspec.core` in its `realm.json` (RLM-031). A sub-realm inherits its parent's dependencies (RLM-014), so it is not reported, whether linted from its parent or on its own with its parent's manifest listing it. |
 
 #### `realm-resolve` (RR)
 
@@ -849,7 +852,8 @@ github://<owner>/<repo>@<ref>[/<path>]
 31. In a Standard Realm, no rule that is not `A`, `R` or `T` declares `overrides` (STDRLM-022, RL047), whatever it names. A Draft rule drops it; a rule past Draft is cured by a successor without `overrides`, and enters `T` when that successor enters `P` (STDRLM-013).
 32. Notes on `P` and `I` rules cite no Draft rule of their Realm tree (NTE-045, RL048). The condition is read on the result, so a note written on a Draft rule breaks it once that rule is Published while the cited rule stays Draft (NTE-045/02). Citations qualified with a dependency are allowed. NTE-045 is Draft in the pinned core, so RL048 is Info and fails no build until it is Implemented.
 33. An `I` rule superseded by a `P`, `I`, `R` or `T` rule (RUL-032) has a successor, named in `supersedes` directly or through other rules that are not `A`, that is `D` or `P` (RULST-015, RL051). Once every successor is `I`, `A`, `R` or `T`, the superseded rule moves on to `R`.
-34. The `rule_set.timestamp` of every Entity, contained ones included, is a valid UTC time written exactly as `YYYY-MM-DDThh:mm:ssZ` (RSTVRS-006, RL053). The entity schema anchors only the start of the value, so an offset or text after the seconds passes RL002.
+34. No rule holds more than one note of type `applies_to` (NTE-047, RL052).
+35. The `rule_set.timestamp` of every Entity, contained ones included, is a valid UTC time written exactly as `YYYY-MM-DDThh:mm:ssZ` (RSTVRS-006, RL053). The entity schema anchors only the start of the value, so an offset or text after the seconds passes RL002.
 
 **Output:** GitHub Actions annotations inline on PR files, plus a summary check.
 
@@ -869,9 +873,9 @@ For each changed entity file, the validator compares the before and after states
 4. **New rule added:** Must have `revision: 0`, `state: "D"`, and the next sequential number for that entity.
 5. **Rule removed:** Reject. Rules are never removed from the file. They transition to `A` or `T`.
 6. **Supersession consistency:** If a rule with `supersedes` reaches state `I`, the superseded rule must move to `R` (or to `T`, if it was Published) in the same PR or a linked subsequent PR.
-7. **Rule Set version:** Must be strictly higher than the previous version (semver comparison).
+7. **Rule Set version:** Must be strictly higher than the previous version (semver comparison), for the file's Entity and for each contained Entity whose Rule Set Hash changed, which also updates its timestamp (RSTVRS-005).
 8. **Rule Set hash:** Must be recomputed and updated to match the new file content.
-9. **Rule Set timestamp:** Must be updated.
+9. **Rule Set timestamp:** Must be updated, and set to a later time than the base's when the version rises (RSTVRS-007).
 10. **No ID reuse:** New rule numbers must not reuse any previously existing rule number in the entity's history.
 11. **`added_by` present:** Required on new rules and new notes. Must be present; its format is checked by `rule-lint` (RL032).
 12. **Notes never removed:** Every note present in the base version must still be present. Append-only notes (`changelog`, `supersedes`, `extends`, `related`, `override_ack`) must also keep their type and content unchanged, and an `override_ack` note keeps every field, `added_by` and `revision` included (RD033, NTE-044). An `added_by` rewrite of the other append-only types stays allowed (NTE-010/01).
@@ -890,7 +894,7 @@ For each changed entity file, the validator compares the before and after states
 25. **What cites a moved rule is listed:** When a rule's body changes, a rule comes to supersede it, or it becomes Retired or Terminated, each note, Realm Note and rule body of the same Realm tree that cites it by its stored identifier, and that the change left as it was, is reported as Info (RD034): the reviewer rereads it, as a citation carries no revision. A citing text the change edited is left out, as are dead citers and citations across a dependency.
 26. **A Realm's version never goes down:** No manifest may declare a `realm.version` lower, by semver precedence, than the highest version base declares for that realm ID, wherever the manifests are (RLMMNFST-019, RD035).
 
-**Output:** GitHub Actions check run with pass/fail per entity file, detailed error messages for each violation. Within one file, the diagnostics about its rules, notes and entities come first, then the rule set's version (RD007) and timestamp (RD009), then its hash (RD008): a hand edit that trips all of them names the edit before its consequences.
+**Output:** GitHub Actions check run with pass/fail per entity file, detailed error messages for each violation. Within one file, the diagnostics about its rules, notes and entities come first, then the rule set's version (RD007) and timestamp (RD009), those of the file's Entity before those of the Entities it contains, depth first in file order, then its hash (RD008): a hand edit that trips all of them names the edit before its consequences.
 
 ### 7.3 Files Outside the Compared Trees
 

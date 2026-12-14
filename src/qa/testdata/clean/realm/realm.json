@@ -14,6 +14,11 @@
   },
   "dependencies": [
     {
+      "realm_id": "dev.steerspec.core",
+      "version": "1.0.0",
+      "source": "../deps/core/"
+    },
+    {
       "realm_id": "dev.steerspec.qa.shared",
       "version": "1.2.0",
       "source": "../deps/shared/"

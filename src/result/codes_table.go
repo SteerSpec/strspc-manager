@@ -424,6 +424,14 @@ var codeTable = []CodeInfo{
 		Fix:      "Retire the superseded rule, now that a successor has taken over, or give it a Draft or Published successor.",
 	},
 	{
+		Code:     "RL052",
+		Module:   "rule-lint",
+		Severity: "Error",
+		Title:    "Rule holds more than one applies_to note",
+		Summary:  "A rule holds two or more notes of type `applies_to`; a rule holds at most one (NTE-047).",
+		Fix:      "While the rule is Draft, keep one `applies_to` note that states the whole scope. Past Draft its `applies_to` notes can't change (NTE-048): supersede it with a rule that gets one `applies_to` note while it is Draft.",
+	},
+	{
 		Code:     "RL053",
 		Module:   "rule-lint",
 		Severity: "Error",
@@ -492,7 +500,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-diff",
 		Severity: "Error",
 		Title:    "Rule set version not raised",
-		Summary:  "`rule_set.version` is not valid semver or not strictly higher than the base version.",
+		Summary:  "`rule_set.version` is not valid semver or not strictly higher than the base version (RSTVRS-005). Checked for the file's Entity whenever the file changed, and for each contained Entity, matched by its path of IDs, whose Rule Set Hash changed, with RD009 for its timestamp: the hash covers the Entities it contains, so an edit raises each Entity above it too.",
 		Fix:      "Set `rule_set.version` to a valid semantic version above the base version.",
 	},
 	{
@@ -508,8 +516,8 @@ var codeTable = []CodeInfo{
 		Module:   "rule-diff",
 		Severity: "Error",
 		Title:    "Rule set timestamp unchanged",
-		Summary:  "`rule_set.timestamp` is unchanged from the base version.",
-		Fix:      "Update `rule_set.timestamp` to the time of the change. `strspc rule` and `strspc note` commands do this.",
+		Summary:  "`rule_set.timestamp` is unchanged from the base version, or `rule_set.version` rises and the timestamp is not a later time than the base's, compared as instants (RSTVRS-007). When either timestamp is not an RFC 3339 time, only the change is checked.",
+		Fix:      "Set `rule_set.timestamp` to the time of the change, later than the base's. `strspc rule` and `strspc note` commands do this.",
 	},
 	{
 		Code:     "RD010",
@@ -983,6 +991,14 @@ var codeTable = []CodeInfo{
 		Title:    "Number not written as digits only",
 		Summary:  "A number in a `realm.json`, the Realm's or a sub-realm's, is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RM001, or RM009 for a sub-realm).",
 		Fix:      "Write the number as decimal digits only, such as `0` for `-0`, then update the manifest's `hash` if it declares one.",
+	},
+	{
+		Code:     "RM034",
+		Module:   "realm-lint",
+		Severity: "Error",
+		Title:    "No core dependency",
+		Summary:  "A Realm that is neither `dev.steerspec.core` nor a sub-realm declares no dependency on `dev.steerspec.core` in its `realm.json` (RLM-031). A sub-realm inherits its parent's dependencies (RLM-014), so it is not reported, whether linted from its parent or on its own with its parent's manifest listing it.",
+		Fix:      "Add a `dependencies` entry for `dev.steerspec.core`, with the core release the Realm's files are validated against as `version` and a `source` naming the same release, such as `github://SteerSpec/strspc-rules@v<version>/rules/core`.",
 	},
 	{
 		Code:     "RR000",

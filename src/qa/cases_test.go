@@ -245,6 +245,26 @@ var goCases = []goCase{
 		},
 	},
 	{
+		name: "rule-lint reports a rule with two applies_to notes",
+		want: []string{"RL002 info", "RL052 error"},
+		run: func(t *testing.T) *result.Result {
+			dir := t.TempDir()
+			writeQAJSON(t, filepath.Join(dir, "realm.json"), entity.RealmFile{Realm: entity.RealmMeta{ID: "dev.qa.r", Title: "R", Version: "1.0.0"}})
+			writeQAJSON(t, filepath.Join(dir, "APP.json"), entity.File{
+				Entity:  entity.Entity{ID: "APP", Title: "A"},
+				RuleSet: entity.RuleSet{Version: "0.1.0", Timestamp: "2026-01-01T00:00:00Z"},
+				Rules: []entity.Rule{
+					{ID: "APP-001", Revision: 0, State: "P", Body: "The system MUST log.", AddedBy: "github:a", AddedAt: "2026-01-01"},
+				},
+				Notes: []entity.Note{
+					{ID: "APP-001/01", RuleRef: "APP-001", Type: "applies_to", Content: "The API.", AddedBy: "github:a", AddedAt: "2026-01-01"},
+					{ID: "APP-001/02", RuleRef: "APP-001", Type: "applies_to", Content: "The CLI.", AddedBy: "github:a", AddedAt: "2026-01-01"},
+				},
+			})
+			return rulelint.New().LintRealm(t.Context(), dir)
+		},
+	},
+	{
 		name: "rule-lint reports a rule set timestamp with an offset",
 		want: []string{"RL002 info", "RL053 error"},
 		run: func(t *testing.T) *result.Result {
@@ -262,7 +282,7 @@ var goCases = []goCase{
 	},
 	{
 		name: "realm-lint reports a manifest number written with a sign",
-		want: []string{"RM002 info", "RM003 error", "RM005 info", "RM033 error"},
+		want: []string{"RM002 info", "RM003 error", "RM005 info", "RM033 error", "RM034 error"},
 		run: func(t *testing.T) *result.Result {
 			dir := t.TempDir()
 			manifest := `{"realm":{"id":"dev.qa.num","title":"N","version":"1.0.0"},"notes":[{"id":"1","type":"reference","content":"x","revision":-0,"added_by":"github:a","added_at":"2026-01-01"}]}`
@@ -274,7 +294,7 @@ var goCases = []goCase{
 	},
 	{
 		name: "realm-lint reports a bad realm standards entry",
-		want: []string{"RM002 info", "RM003 error", "RM005 info", "RM018 error"},
+		want: []string{"RM002 info", "RM003 error", "RM005 info", "RM018 error", "RM034 error"},
 		run: func(t *testing.T) *result.Result {
 			dir := t.TempDir()
 			writeQAJSON(t, filepath.Join(dir, "realm.json"), entity.RealmFile{Realm: entity.RealmMeta{
@@ -287,7 +307,7 @@ var goCases = []goCase{
 	{
 		name: "realm-lint reports a license that is not an identifier",
 		// RM002, RM003 and RM005 fire because the Realm has no _schema/.
-		want: []string{"RM002 info", "RM003 error", "RM005 info", "RM031 error"},
+		want: []string{"RM002 info", "RM003 error", "RM005 info", "RM031 error", "RM034 error"},
 		run: func(t *testing.T) *result.Result {
 			dir := t.TempDir()
 			writeQAJSON(t, filepath.Join(dir, "realm.json"), entity.RealmFile{Realm: entity.RealmMeta{
@@ -297,10 +317,32 @@ var goCases = []goCase{
 		},
 	},
 	{
+		name: "realm-lint reports a Realm without a core dependency (RLM-031)",
+		// RM002, RM003 and RM005 fire because the Realm has no _schema/. The
+		// sub-realm inherits its parent's dependencies, so only the parent is
+		// reported.
+		want: []string{"RM002 info", "RM002 info", "RM003 error", "RM003 error", "RM005 info", "RM005 info", "RM034 error"},
+		run: func(t *testing.T) *result.Result {
+			dir := t.TempDir()
+			if err := os.Mkdir(filepath.Join(dir, "team"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeQAJSON(t, filepath.Join(dir, "realm.json"), entity.RealmFile{
+				Realm:        entity.RealmMeta{ID: "dev.qa.nocore", Title: "N", Version: "1.0.0"},
+				Dependencies: []entity.RealmDep{{RealmID: "dev.qa.other", Version: "1.0.0", Source: "../other/"}},
+				SubRealms:    []string{"team"},
+			})
+			writeQAJSON(t, filepath.Join(dir, "team", "realm.json"), entity.RealmFile{Realm: entity.RealmMeta{
+				ID: "dev.qa.nocore.team", Title: "T", Version: "1.0.0",
+			}})
+			return realmlint.New().Lint(t.Context(), dir)
+		},
+	},
+	{
 		name: "realm-lint reports a bad contributor and a sub-realm declaring contributors",
 		// RM002, RM003 and RM005 fire for the parent and the sub-realm, which
 		// have no _schema/.
-		want: []string{"RM002 info", "RM002 info", "RM003 error", "RM003 error", "RM005 info", "RM005 info", "RM019 error", "RM020 error"},
+		want: []string{"RM002 info", "RM002 info", "RM003 error", "RM003 error", "RM005 info", "RM005 info", "RM019 error", "RM020 error", "RM034 error"},
 		run: func(t *testing.T) *result.Result {
 			dir := t.TempDir()
 			if err := os.Mkdir(filepath.Join(dir, "team"), 0o755); err != nil {
@@ -505,21 +547,21 @@ var goCases = []goCase{
 	},
 	{
 		name: "realm-lint without fetcher or linter skips RM002 and RM005",
-		want: []string{"RM002 info", "RM005 info"},
+		want: []string{"RM002 info", "RM005 info", "RM034 error"},
 		run: func(t *testing.T) *result.Result {
 			return realmlint.New().Lint(t.Context(), soundRealm)
 		},
 	},
 	{
 		name: "realm-lint reports a schema it cannot fetch",
-		want: []string{"RM002 error", "RM005 info"},
+		want: []string{"RM002 error", "RM005 info", "RM034 error"},
 		run: func(t *testing.T) *result.Result {
 			return realmlint.New(realmlint.WithSchemaFetcher(deadSchemaFetcher(t))).Lint(t.Context(), soundRealm)
 		},
 	},
 	{
 		name: "realm-lint delegates entity files to its rule linter",
-		want: []string{"RL001 error", "RL001 error", "RL002 error", "RL003 error"},
+		want: []string{"RL001 error", "RL001 error", "RL002 error", "RL003 error", "RM034 error"},
 		run: func(t *testing.T) *result.Result {
 			fetcher := schemaFetcher(t)
 			l := realmlint.New(
@@ -531,7 +573,7 @@ var goCases = []goCase{
 	},
 	{
 		name: "realm-lint reports an unreadable file",
-		want: []string{"RM002 info", "RM005 error", "RM005 info"},
+		want: []string{"RM002 info", "RM005 error", "RM005 info", "RM034 error"},
 		run: func(t *testing.T) *result.Result {
 			return realmlint.New().Lint(t.Context(), unreadableEntity(t))
 		},

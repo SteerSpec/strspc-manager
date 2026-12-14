@@ -490,6 +490,7 @@ func (l *Linter) lintEntity(ef *entity.File, container string, standard bool, re
 	checkNoteIDs(ef, res, path)
 	checkNoteSequence(ef, res, path)
 	checkNoteTypes(ef, res, path)
+	checkAppliesToNotes(ef, res, path)
 	checkSemver(ef, res, path)
 	checkTimestamp(ef, res, path)
 	checkDraftBodies(ef, standard, res, path)
@@ -952,6 +953,33 @@ func checkNoteTypes(ef *entity.File, res *result.Result, path string) {
 				Path:     path,
 			})
 		}
+	}
+}
+
+// checkAppliesToNotes runs RL052: a rule holds at most one note of type
+// applies_to (NTE-047). Each rule holding more is reported once, in rule
+// order; notes on a rule the entity lacks are RL008's.
+func checkAppliesToNotes(ef *entity.File, res *result.Result, path string) {
+	byRule := map[string][]string{} // rule ID → its applies_to note IDs
+	for _, n := range ef.Notes {
+		if n.Type == entity.NoteTypeAppliesTo {
+			byRule[n.RuleRef] = append(byRule[n.RuleRef], n.ID)
+		}
+	}
+	for _, r := range ef.Rules {
+		ids := byRule[r.ID]
+		if len(ids) < 2 {
+			continue
+		}
+		res.Add(result.Diagnostic{
+			Module:   module,
+			Code:     "RL052",
+			Severity: result.Error,
+			Message: fmt.Sprintf("rule %s holds %d notes of type applies_to (%s); a rule holds at most one (NTE-047)",
+				r.ID, len(ids), strings.Join(ids, ", ")),
+			Path: path + "/rules/" + r.ID,
+		})
+		delete(byRule, r.ID) // a duplicated rule ID (RL005) is reported once
 	}
 }
 
