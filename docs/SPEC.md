@@ -170,7 +170,7 @@ The evaluator receives the note types listed in `ruleeval.PromptNoteTypes`, ever
 | `example` | Code or scenario demonstrating compliance. | Rules |
 | `counter_example` | Code or scenario demonstrating violation. | Rules |
 | `reference` | Link to external specification, RFC, or documentation. | Rules, Rule Sets |
-| `applies_to` | Scope hint describing what this rule targets (language, module, API surface). Used by the AI evaluator as context, not as a hard filter. A statement of where its rule applies (NTE-046), frozen in and after the change in which the rule leaves Draft (NTE-048): rule-diff reports a change as RD036. | Rules |
+| `applies_to` | A statement of where its rule applies (NTE-046), such as a language, module or API surface, and so a limit on it: the AI evaluator returns `not_applicable` for a rule when the code it judges falls outside that scope. At most one per rule (NTE-047), frozen in and after the change in which the rule leaves Draft (NTE-048): rule-diff reports a change as RD036. | Rules |
 | `changelog` | What changed at this revision. | Rules, Rule Sets |
 | `clarification` | Interpretive guidance added after initial authoring. | Rules |
 | `deprecation_notice` | Explanation of why a rule is being retired. | Rules, Rule Sets |
