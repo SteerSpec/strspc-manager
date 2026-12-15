@@ -1029,7 +1029,7 @@ var codeTable = []CodeInfo{
 		Module:   "realm-lint",
 		Severity: "Info",
 		Title:    "Manifest has no hash",
-		Summary:  "A `realm.json`, the Realm's or a sub-realm's, declares no `hash` (RLMMNFST-013). Info, also under `--strict`, until the Realms of the org carry a hash: none does yet, and strict mode would fail every one of them on a Warning.",
+		Summary:  "A `realm.json`, the Realm's or a sub-realm's, declares no `hash` (RLMMNFST-013). Info, also under `--strict`, until the CLI writes a hash on every manifest write: strict mode would otherwise fail each Realm written without one. `strspc realm rehash` adds it.",
 		Fix:      "Write the manifest with `entityops.MarshalRealmManifest`, which sets `hash` to the Blake3 hash of the manifest without it, or add the hash `entity.ComputeRealmHash` gives for the manifest.",
 	},
 	{
