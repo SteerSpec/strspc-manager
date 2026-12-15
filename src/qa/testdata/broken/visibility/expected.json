@@ -19,12 +19,6 @@
   },
   {
     "module": "realm-resolve",
-    "code": "RR016",
-    "severity": "warning",
-    "path": "realm/USEPROT.json"
-  },
-  {
-    "module": "realm-resolve",
     "code": "RR022",
     "severity": "error",
     "path": "realm/USEINNER.json"
@@ -106,6 +100,12 @@
     "code": "RR026",
     "severity": "error",
     "path": "realm/NARROW.json"
+  },
+  {
+    "module": "realm-resolve",
+    "code": "RR028",
+    "severity": "error",
+    "path": "realm/USEPROT.json"
   },
   {
     "module": "rule-lint",

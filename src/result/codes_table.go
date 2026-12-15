@@ -1157,7 +1157,7 @@ var codeTable = []CodeInfo{
 		Module:   "realm-resolve",
 		Severity: "Warning",
 		Title:    "Override has no effect",
-		Summary:  "The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, exists in the chain but is not Published or Implemented, so it is not inherited and the override has no effect. For a Published or Implemented override of a Retired, Terminated or Abandoned target, this is the report RUL-040 asks for.",
+		Summary:  "The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, exists in the chain but is not Published or Implemented, so it is not inherited and the override has no effect. A Draft target named by a Published or Implemented override is RR028. For a Published or Implemented override of a Retired, Terminated or Abandoned target, this is the report RUL-040 asks for.",
 		Fix:      "Promote the target to Published, or override a rule that is Published or Implemented.",
 	},
 	{
@@ -1247,6 +1247,14 @@ var codeTable = []CodeInfo{
 		Title:    "Override target already overridden",
 		Summary:  "A Published or Implemented rule, a superseded one included, overrides a rule that is Published or Implemented in an inherited entity but that an override of an entity in between already replaces, so it is not in the rule set the entity inherits and the override replaces nothing (RUL-040). A Draft override is not reported.",
 		Fix:      "Supersede the override with a rule that declares no `overrides` and holds what the entity still needs: the rule that replaced the target cannot be overridden (RUL-026).",
+	},
+	{
+		Code:     "RR028",
+		Module:   "realm-resolve",
+		Severity: "Error",
+		Title:    "Override of a Draft rule",
+		Summary:  "A Published or Implemented rule, a superseded one included, overrides a rule that is Draft in an inherited entity (RUL-028). A Draft rule is not inherited and its text may still change. A Draft override of a Draft rule is RR016.",
+		Fix:      "Keep the override in Draft until its target is Published; inside one Realm tree both may be Published in the same change. An override already past Draft is retired if Implemented, or superseded and then terminated if Published.",
 	},
 	{
 		Code:     "RSV000",

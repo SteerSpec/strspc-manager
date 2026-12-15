@@ -7,7 +7,7 @@
   "rule_set": {
     "version": "1.0.0",
     "timestamp": "2026-01-15T10:00:00Z",
-    "hash": "blake3:bf11690e9306a273f879c908ddde6e27164a230619ed1f2fe999731677115746"
+    "hash": "blake3:7534a6b736a886054b55aeecc8a6957b0b891b3acc8f99d5edfb16abf4d1e758"
   },
   "rules": [
     {
@@ -32,6 +32,15 @@
       "id": "BASE-003",
       "revision": 0,
       "state": "P",
+      "body": "The subject of base MUST hold.",
+      "added_by": "github:qa",
+      "added_at": "2026-01-15",
+      "supersedes": null
+    },
+    {
+      "id": "BASE-004",
+      "revision": 0,
+      "state": "R",
       "body": "The subject of base MUST hold.",
       "added_by": "github:qa",
       "added_at": "2026-01-15",
