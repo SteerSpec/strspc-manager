@@ -266,23 +266,47 @@ func TestEvaluateBatch_ClassifiesA400ByItsMessage(t *testing.T) {
 	}
 }
 
-// The verdict schema of a diff counts against the rules' half of the budget
-// (strspc-manager-z7d): forty rules whose text alone fits in one request
-// but whose schema does not are split, with no request refused.
+// The verdict schema of a diff counts against its budget
+// (strspc-manager-z7d): next to forty rules in one group, a diff that fits
+// with their text but not with their schema as well is split. A rule's
+// detail request costs more than its share of the verdict schema, so the
+// schema no longer decides how rules are grouped, but the schema of a whole
+// group still outweighs any one rule's detail request.
 func TestEvaluateBatch_CountsTheVerdictSchemaInTheBudget(t *testing.T) {
 	g := &grammarServer{limit: 1000}
 	inputs := manyRules(40)
-	rulesOnly := claude.EstimateTokens(prompt.RulesBlock(inputs))
-	p := g.provider(t, func(c *claude.Config) {
-		c.MaxRulesPerRequest = len(inputs)
-		// The rules get half of what is left: room for their text with a
-		// quarter to spare, not for their schema as well.
-		c.MaxInputTokens = claude.EstimateTokens(prompt.System()) + 256 + 2*(rulesOnly+rulesOnly/4)
-	})
-	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{EntityID: "CMD", Inputs: inputs, Diff: diffWithLong})
+	ids := make([]string, len(inputs))
+	for i, in := range inputs {
+		ids[i] = in.Rule.ID
+	}
+	b, err := json.Marshal(prompt.VerdictSchema(ids))
+	if err != nil {
+		t.Fatal(err)
+	}
+	available := claude.DefaultMaxInputTokens - claude.EstimateTokens(prompt.System()) - 256
+	withText := available - claude.EstimateTokens(prompt.RulesBlock(inputs))
+	withSchema := withText - claude.EstimateTokens(string(b))
+	// Two files whose diff falls between the two budgets.
+	perLine := len(bigHunkDiff("src/a.go", 2)) - len(bigHunkDiff("src/a.go", 1))
+	// About two bytes a token, over two files: a start the loop corrects.
+	n := (withSchema + withText) / 2 / perLine
+	diff := func() string { return bigHunkDiff("src/a.go", n) + bigHunkDiff("src/b.go", n) }
+	for claude.EstimateTokens(prompt.DiffBlock(diff())) < (withSchema+withText)/2 {
+		n++
+	}
+	if got := claude.EstimateTokens(prompt.DiffBlock(diff())); got <= withSchema || got > withText {
+		t.Fatalf("the diff (~%d tokens) does not fall between %d and %d", got, withSchema, withText)
+	}
+	p := g.provider(t, func(c *claude.Config) { c.MaxRulesPerRequest = len(inputs) })
+	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{EntityID: "CMD", Inputs: inputs, Diff: diff()})
 	checkAllCompliant(t, resp, err, inputs)
 	if len(g.answered) < 2 {
-		t.Errorf("answered %d verdict requests, want the rules split by their schema", len(g.answered))
+		t.Errorf("answered %d verdict requests, want the diff split by the rules' schema", len(g.answered))
+	}
+	for _, a := range g.answered {
+		if len(a) != len(inputs) {
+			t.Errorf("a request asked for %d rules, want all %d in one group", len(a), len(inputs))
+		}
 	}
 }
 
