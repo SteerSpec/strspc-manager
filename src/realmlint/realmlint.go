@@ -362,14 +362,15 @@ func checkRealmFields(rf *entity.RealmFile, realmPath string, res *result.Result
 	}
 
 	// RM036: Two entries share a `github_id`, so rule-diff takes them for one
-	// contributor (CTRB-008, CTRB-011).
+	// contributor (CTRB-008, CTRB-011). Info, as strict mode doesn't promote it.
 	checkSharedGitHubIDs(rf.Realm.Contributors, realmPath, res)
 }
 
 // checkSharedGitHubIDs reports RM036 for each entry of a contributor list
 // whose positive `github_id` an earlier entry holds, naming the first such
 // entry. rule-diff takes both logins for one contributor (CTRB-008,
-// CTRB-011), as after a rename at GitHub, so it is a Warning. An entry RM019
+// CTRB-011), as after a rename at GitHub, so it is Info: strict mode promotes
+// a Warning to an Error and would fail that rename's first step. An entry RM019
 // reports, an id that is no contributor identifier or one that repeats an
 // earlier id, is left out: a repeated login is one contributor.
 func checkSharedGitHubIDs(list []entity.Contributor, realmPath string, res *result.Result) {
@@ -386,7 +387,7 @@ func checkSharedGitHubIDs(list []entity.Contributor, realmPath string, res *resu
 		res.Add(result.Diagnostic{
 			Module:   module,
 			Code:     "RM036",
-			Severity: result.Warning,
+			Severity: result.Info,
 			Message:  fmt.Sprintf("contributors[%d]: %q holds github_id %d, as %q does, so rule-diff takes them for one contributor and lets an added_by move between them (CTRB-008, CTRB-011)", i, c.ID, c.GitHubID, prev),
 			Path:     realmPath,
 		})

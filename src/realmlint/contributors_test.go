@@ -155,8 +155,8 @@ func TestRM036_SharedGitHubID(t *testing.T) {
 				t.Fatalf("RM036: %v", got)
 			}
 			for i, d := range got {
-				if d.Severity != result.Warning {
-					t.Errorf("severity = %v, want Warning", d.Severity)
+				if d.Severity != result.Info {
+					t.Errorf("severity = %v, want Info", d.Severity)
 				}
 				if filepath.Base(d.Path) != "realm.json" || strings.Contains(d.Path, "sync") {
 					t.Errorf("path = %q, want the parent manifest", d.Path)
@@ -169,6 +169,14 @@ func TestRM036_SharedGitHubID(t *testing.T) {
 			}
 			if tt.want != nil && len(codeDiags(res, "RM019")) == 0 && !res.OK() {
 				t.Errorf("a shared github_id alone fails the lint: %v", res.Diagnostics)
+			}
+			// A rename lists both logins for a while, so strict mode, which
+			// promotes warnings, must not fail it either.
+			strict := New(WithStrict(true)).Lint(context.Background(), contributorRealm(t, tt.list, nil))
+			for _, d := range codeDiags(strict, "RM036") {
+				if d.Severity != result.Info {
+					t.Errorf("strict severity = %v, want Info", d.Severity)
+				}
 			}
 		})
 	}

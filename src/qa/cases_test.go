@@ -371,9 +371,9 @@ var goCases = []goCase{
 		},
 	},
 	{
-		name: "realm-lint warns of two contributor entries sharing a github_id",
+		name: "realm-lint notes two contributor entries sharing a github_id",
 		// RM002, RM003 and RM005 fire because the Realm has no _schema/.
-		want: []string{"RM002 info", "RM003 error", "RM005 info", "RM034 error", "RM036 warning"},
+		want: []string{"RM002 info", "RM003 error", "RM005 info", "RM034 error", "RM036 info"},
 		run: func(t *testing.T) *result.Result {
 			dir := t.TempDir()
 			writeQAJSON(t, filepath.Join(dir, "realm.json"), entity.RealmFile{Realm: entity.RealmMeta{
