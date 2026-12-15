@@ -1,6 +1,8 @@
 package rulediff
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -65,6 +67,31 @@ func manifestEverywhere(tr tree, depth int) tree {
 		}
 	}
 	return out
+}
+
+// A manifest is read once per comparison, as several checks read it; one
+// that isn't there is looked for again on each read.
+func TestCompareRealms_ManifestReadOnce(t *testing.T) {
+	head := tree{"realm.json": codeRealm, "APP.json": someEntity}.write(t)
+	c := runRealms(t.TempDir(), head)
+	if err := os.Remove(filepath.Join(head, "realm.json")); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := c.readIn(c.head, "realm.json"); err != nil || string(data) != codeRealm {
+		t.Errorf("manifest read again: %q, %v", data, err)
+	}
+	if data, _ := c.readIn(c.head, "sub/realm.json"); data != nil {
+		t.Fatalf("no manifest: got %q", data)
+	}
+	if err := os.MkdirAll(filepath.Join(head, "sub"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(head, "sub", "realm.json"), []byte(codeChild), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := c.readIn(c.head, "sub/realm.json"); err != nil || string(data) != codeChild {
+		t.Errorf("manifest added: %q, %v", data, err)
+	}
 }
 
 func BenchmarkCompareRealms_DeepManifests(b *testing.B) {

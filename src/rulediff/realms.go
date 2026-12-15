@@ -36,7 +36,9 @@ const manifestName = "realm.json"
 //   - RD030: a Draft rule of a Standard Realm came to supersede a rule that is
 //     not Published after the change, or a rule left Draft superseding one
 //     that was not Published before it (STDRLM-017).
-//   - RD035: the version of a Realm went down (RLMMNFST-019).
+//   - RD035: the version of a Realm went down (RLMMNFST-019), at a manifest's
+//     path or, for a manifest moved or added, from the base manifests of its
+//     ID.
 //   - RD034, as Info: the unchanged notes, Realm Notes and rule bodies of a
 //     Realm tree that cite a rule the change moved (gh #434).
 //
@@ -111,6 +113,8 @@ type realmComparison struct {
 	// standard records the head files compareFile found to be a Standard
 	// Realm's for every source root (standardFile).
 	standard map[string]bool
+	// manifests holds the manifests readIn read, by root and slash path.
+	manifests map[string][]byte
 }
 
 // depSource is a dependency source declared by the manifest at rel.
@@ -285,12 +289,24 @@ func (c *realmComparison) checkNoLinks(dir, root string, head bool) {
 
 // readIn returns the file at rel below root, or nil when there is none. A
 // link there, or in a directory on the way, is never read: in head it is an
-// error, and in base errUnreadableBase.
+// error, and in base errUnreadableBase. A manifest read is kept, as several
+// checks read each one; a manifest that isn't there, or can't be read, is
+// tried again on each call.
 func (c *realmComparison) readIn(root, rel string) ([]byte, error) {
 	if root == "" {
 		return nil, nil
 	}
+	key := root + "\x00" + rel
+	if data, ok := c.manifests[key]; ok {
+		return data, nil
+	}
 	data, err := realmfs.ReadUnder(root, rel)
+	if err == nil && path.Base(rel) == manifestName {
+		if c.manifests == nil {
+			c.manifests = map[string][]byte{}
+		}
+		c.manifests[key] = data
+	}
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, nil
@@ -592,25 +608,36 @@ func recordVersion(versions map[string]map[string]string, rf *entity.RealmFile, 
 }
 
 // compareVersionsByID runs RD035: a change MUST NOT lower a Realm's version
-// by semver precedence (RLMMNFST-019). A Realm is its ID, so each head
-// manifest is compared with the highest version base declares for that ID,
-// wherever the manifests are. A version that isn't semver is left to RM007
-// and the schema.
+// by semver precedence (RLMMNFST-019). Two manifests may declare one realm
+// ID, as a fixture copy does, so each head manifest is compared with what it
+// was: the version base declares at its path, when base held a manifest of
+// that ID there. Otherwise it is a manifest moved, renamed or added: it is
+// compared with the highest version of the base manifests of the ID that head
+// no longer holds at their path, as it may come from any of them, or of all
+// of them when there are none, so that a lower copy can't be added. A version
+// that isn't semver is left to RM007 and the schema.
 func (c *realmComparison) compareVersionsByID() {
 	for _, id := range slices.Sorted(maps.Keys(c.headVersions)) {
-		var top *semver.Version
-		var topRel string
-		for _, rel := range slices.Sorted(maps.Keys(c.baseVersions[id])) {
-			v, err := semver.StrictNewVersion(c.baseVersions[id][rel])
-			if err == nil && (top == nil || v.GreaterThan(top)) {
-				top, topRel = v, rel
+		was, now := c.baseVersions[id], c.headVersions[id]
+		gone := map[string]string{}
+		for rel, v := range was {
+			if _, kept := now[rel]; !kept {
+				gone[rel] = v
 			}
 		}
-		if top == nil {
-			continue
+		if len(gone) == 0 {
+			gone = was
 		}
-		for _, rel := range slices.Sorted(maps.Keys(c.headVersions[id])) {
-			v, err := semver.StrictNewVersion(c.headVersions[id][rel])
+		for _, rel := range slices.Sorted(maps.Keys(now)) {
+			from := gone
+			if v, ok := was[rel]; ok {
+				from = map[string]string{rel: v}
+			}
+			top, topRel := highestVersion(from)
+			if top == nil {
+				continue
+			}
+			v, err := semver.StrictNewVersion(now[rel])
 			if err != nil || !v.LessThan(top) {
 				continue
 			}
@@ -623,6 +650,20 @@ func (c *realmComparison) compareVersionsByID() {
 			})
 		}
 	}
+}
+
+// highestVersion returns the highest semver version of versions, by path, and
+// its path, or nil when none is semver.
+func highestVersion(versions map[string]string) (*semver.Version, string) {
+	var top *semver.Version
+	var topRel string
+	for _, rel := range slices.Sorted(maps.Keys(versions)) {
+		v, err := semver.StrictNewVersion(versions[rel])
+		if err == nil && (top == nil || v.GreaterThan(top)) {
+			top, topRel = v, rel
+		}
+	}
+	return top, topRel
 }
 
 // compareDependencySources runs RD031: a dependency keeps its realm ID, so the

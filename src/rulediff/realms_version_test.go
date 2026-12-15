@@ -82,3 +82,63 @@ func TestCompareRealms_VersionNotLowered(t *testing.T) {
 		})
 	}
 }
+
+// rd035 returns the RD035 diagnostics of res.
+func rd035(res *result.Result) []result.Diagnostic {
+	var got []result.Diagnostic
+	for _, d := range res.Diagnostics {
+		if d.Code == "RD035" {
+			got = append(got, d)
+		}
+	}
+	return got
+}
+
+// Two manifests of a tree may declare one realm ID, as a fixture copy does.
+// Each is held to its own base version at its path, so the lower one isn't
+// reported in every diff (bead strspc-manager-2m3j). A manifest at a path base
+// held for no manifest of its ID is held to the highest version of those
+// manifests of the ID that head no longer holds at their path, as it may have
+// moved from any of them, or to the highest of all when none moved.
+func TestCompareRealms_VersionSameRealmID(t *testing.T) {
+	pair := tree{"realm.json": versioned("a.b", "1.2.0"), "sub/realm.json": versioned("a.b", "1.0.0")}
+	for _, tc := range []struct {
+		name       string
+		base, head tree
+		path, from string // the RD035 expected, if any
+	}{
+		{"unchanged", pair, pair, "", ""},
+		{"root raised", pair, pair.with(tree{"realm.json": versioned("a.b", "1.3.0")}), "", ""},
+		{"copy raised", pair, pair.with(tree{"sub/realm.json": versioned("a.b", "1.1.0")}), "", ""},
+		{"copy lowered", pair, pair.with(tree{"sub/realm.json": versioned("a.b", "0.9.0")}), "sub/realm.json", "1.0.0"},
+		{"root lowered to the copy's", pair, pair.with(tree{"realm.json": versioned("a.b", "1.0.0")}), "realm.json", "1.2.0"},
+		{"copy moved", pair, tree{"realm.json": versioned("a.b", "1.2.0"), "new/realm.json": versioned("a.b", "1.0.0")}, "", ""},
+		{"copy moved and lowered", pair, tree{"realm.json": versioned("a.b", "1.2.0"), "new/realm.json": versioned("a.b", "0.9.0")}, "new/realm.json", "1.0.0"},
+		{"both moved into one", pair, tree{"new/realm.json": versioned("a.b", "1.0.0")}, "new/realm.json", "1.2.0"},
+		{"lower copy added", tree{"realm.json": versioned("a.b", "1.2.0")}, pair, "sub/realm.json", "1.2.0"},
+		{"ID changed in place to a lower copy", tree{"realm.json": versioned("a.b", "2.0.0"), "sub/realm.json": versioned("a.c", "1.0.0")}, tree{"realm.json": versioned("a.b", "2.0.0"), "sub/realm.json": versioned("a.b", "1.0.0")}, "sub/realm.json", "2.0.0"},
+		// RM007 and the schema report it: a repair isn't held to the copy's.
+		{"own base not semver", tree{"realm.json": versioned("a.b", "1.2.0"), "sub/realm.json": versioned("a.b", "v2")}, pair, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := rd035(compareTrees(t, tc.base, tc.head))
+			if tc.path == "" {
+				if len(got) != 0 {
+					t.Fatalf("unexpected RD035: %v", got)
+				}
+				return
+			}
+			if len(got) != 1 || got[0].Path != tc.path || !strings.Contains(got[0].Message, "from "+tc.from+" ") {
+				t.Fatalf("RD035 = %v, want one at %s from %s", got, tc.path, tc.from)
+			}
+		})
+	}
+}
+
+// A tree compared with itself is read once, as head: nothing changed.
+func TestCompareRealms_VersionSameRealmIDSelf(t *testing.T) {
+	dir := tree{"realm.json": versioned("a.b", "1.2.0"), "sub/realm.json": versioned("a.b", "1.0.0")}.write(t)
+	if got := rd035(CompareRealms(dir, dir)); len(got) != 0 {
+		t.Fatalf("unexpected RD035: %v", got)
+	}
+}
