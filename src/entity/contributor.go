@@ -115,8 +115,8 @@ func FindContributor(list []Contributor, addedBy string) *Contributor {
 // in another case, or when each names an entry of list, as FindContributor
 // matches it, and both entries hold the same numeric GitHub user ID
 // (CTRB-008). A rename at GitHub thus takes an entry for the new login with
-// the numeric ID of the old one's. An entry without a numeric ID matches no
-// other, and an empty list, a Realm that declares no contributors, matches
+// the numeric ID of the old one's. An entry without a positive numeric ID, as
+// a manifest that skipped schema validation may hold, matches no other, and an empty list, a Realm that declares no contributors, matches
 // none.
 func SameContributor(list []Contributor, a, b string) bool {
 	aIdp, aSubject, errA := ParseContributorID(a)
@@ -128,7 +128,7 @@ func SameContributor(list []Contributor, a, b string) bool {
 		return true
 	}
 	ea, eb := FindContributor(list, a), FindContributor(list, b)
-	return ea != nil && eb != nil && ea.GitHubID != 0 && ea.GitHubID == eb.GitHubID
+	return ea != nil && eb != nil && ea.GitHubID > 0 && ea.GitHubID == eb.GitHubID
 }
 
 // RealmContributors returns the contributors of the Realm whose manifest is

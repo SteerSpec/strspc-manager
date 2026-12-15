@@ -263,6 +263,8 @@ func TestSameContributor(t *testing.T) {
 		{ID: "github:bob", GitHubID: 2},
 		{ID: "github:carol"},
 		{ID: "github:carol-b"},
+		{ID: "github:dave", GitHubID: -1},
+		{ID: "github:dave-b", GitHubID: -1},
 	}
 	for _, tc := range []struct {
 		name, a, b string
@@ -276,6 +278,7 @@ func TestSameContributor(t *testing.T) {
 		{"another person", "github:alice", "github:bob", list, false},
 		{"renamed, no list", "github:alice", "github:alice-b", nil, false},
 		{"entries without a numeric ID", "github:carol", "github:carol-b", list, false},
+		{"entries with a negative numeric ID", "github:dave", "github:dave-b", list, false},
 		{"new identifier not listed", "github:alice", "github:alice-c", list, false},
 		{"old identifier not listed", "github:alice-c", "github:alice", list, false},
 		{"old not an identifier", "@alice", "github:alice", list, false},
