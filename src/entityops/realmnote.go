@@ -38,11 +38,15 @@ var realmNoteIDRe = regexp.MustCompile(`^REALM/(\d{3})$`)
 // pin it resolves. When the tree pins that Realm more than once, put first
 // the pin realm-lint resolves for the manifest's Realm: its parent's for a
 // sub-realm, which inherits its parent's dependencies (RLM-014), else its
-// own, else that of another Realm of the tree. A pin whose clause list couldn't be read is given as a StandardRealm
-// with that ID and nil Clauses, so that a later pin isn't read in its place.
+// own, else that of another Realm of the tree. A pin whose clause list
+// couldn't be read is given as a StandardRealm with that ID and nil Clauses,
+// so that a later pin isn't read in its place.
 //
 // The Realm's version is left as is, and so is its hash: the caller recomputes
 // the hash when it writes the manifest (RLMMNFST-014).
+//
+// Deprecated: Use AddRealmNoteAt, which resolves the pin itself, as RM035
+// does, so the result doesn't depend on the order of linked.
 func AddRealmNote(rf *entity.RealmFile, noteType, content, ref, addedBy string, contributors []entity.Contributor, linked ...*entity.StandardRealm) (string, error) {
 	if rf == nil {
 		return "", errors.New("realm file is nil")
@@ -89,6 +93,43 @@ func AddRealmNote(rf *entity.RealmFile, noteType, content, ref, addedBy string, 
 		Revision: 0,
 	})
 	return id, nil
+}
+
+// StandardRealmLoader reads the Standard Realm held by dep, a dependency that
+// the manifest of r declares, as entity.LoadStandardRealm returns it. It
+// returns nil when it can't read it, or when dep isn't a Standard Realm; the
+// caller reports why. A Standard Realm whose clause list couldn't be read is
+// returned with nil Clauses, or as nil.
+type StandardRealmLoader func(r entity.TreeRealm, dep entity.RealmDep) *entity.StandardRealm
+
+// AddRealmNoteAt is AddRealmNote for the manifest rf of the Realm at dir,
+// resolving the pin of the Standard Realm an exclusion's Standard Reference
+// names as RM035 does, rather than from the order the caller passes pins in.
+// The pin is the nearest declaration of that Realm in entity.DependencyScope
+// of the Realm's tree, entity.RealmTree(dir, rf): its parent's for a
+// sub-realm, which inherits its parent's dependencies (RLM-014), else its own,
+// else that of another Realm of the tree. load is asked for that one pin
+// only, and only for an exclusion whose ref entity.CheckExclusionRef accepts.
+// When no Realm of the tree pins it (RM026), load is nil or load returns
+// nil, the clause isn't checked here; realm-lint checks it (RM035) once the
+// list can be read.
+//
+// rf stands for the manifest at dir, which isn't read again, so a caller may
+// pass the one it is changing. The other manifests of the tree are read from
+// disk.
+func AddRealmNoteAt(dir string, rf *entity.RealmFile, noteType, content, ref, addedBy string, contributors []entity.Contributor, load StandardRealmLoader) (string, error) {
+	var linked []*entity.StandardRealm
+	if rf != nil && load != nil && noteType == entity.NoteTypeExclusion && entity.CheckExclusionRef(ref, rf.Realm.Standards) == nil {
+		id, _, _ := strings.Cut(ref, ":")
+		realmID := entity.FindStandard(rf.Realm.Standards, id).Realm
+		tree, self := entity.RealmTree(dir, rf)
+		if r, dep, ok := entity.NearestDeclaration(entity.DependencyScope(tree, self), realmID); ok {
+			if sr := load(r, dep); sr != nil {
+				linked = append(linked, sr)
+			}
+		}
+	}
+	return AddRealmNote(rf, noteType, content, ref, addedBy, contributors, linked...)
 }
 
 // UpdateRealmNote revises the content and/or type of a Realm Note in place and

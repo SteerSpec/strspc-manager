@@ -785,7 +785,7 @@ func (l *RealmLinter) checkSubRealms(ctx context.Context, dir string, rf *entity
 
 	for _, srName := range rf.SubRealms {
 		// Validate sub-realm name is a clean directory name (no path traversal).
-		if !isSubRealmName(srName) {
+		if !entity.IsSubRealmName(srName) {
 			res.Add(result.Diagnostic{
 				Module:   module,
 				Code:     "RM008",
