@@ -33,6 +33,11 @@ type Config struct {
 	MaxInputTokens        int
 	MaxRulesPerRequest    int
 	RequestOverheadTokens int
+	// SchemaCopies is how many times a request carries its response
+	// schema, each copy counted against MaxInputTokens: claude sends it
+	// once, as the output format; the chat engine also quotes it in the
+	// JSON instruction, so twice. Zero or less counts as one.
+	SchemaCopies int
 	// Send sends one request: the system prompt, the shared block (files,
 	// or the scope and findings) and the rules block, the reply held to
 	// schema, and hands the reply's text to parse. It returns parse's
@@ -77,6 +82,9 @@ type work struct {
 func (p *engine) split(err error) bool {
 	return is(err, p.cfg.ErrTruncated) || p.schemaTooLarge(err)
 }
+
+// schemaCopies returns Config.SchemaCopies, at least 1.
+func (p *engine) schemaCopies() int { return max(p.cfg.SchemaCopies, 1) }
 
 func (p *engine) schemaTooLarge(err error) bool { return is(err, p.cfg.ErrSchemaTooLarge) }
 

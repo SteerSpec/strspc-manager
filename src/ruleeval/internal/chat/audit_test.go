@@ -3,11 +3,13 @@ package chat
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/internal/audit"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/internal/plan"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/prompt"
 )
@@ -261,5 +263,59 @@ func TestAudit_BudgetCountsDetailRequest(t *testing.T) {
 	runAudit(t, p, ruleeval.DetailViolated, []ruleeval.File{f}, nil, in)
 	if len(s.reqs) == 0 || s.reqs[0].Messages[0].Content != prompt.AuditExtractSystem() {
 		t.Errorf("the file set was sent whole, though its detail request would not fit")
+	}
+}
+
+// A judgement request of an audit in parts carries its schema twice, as
+// response_format and in the JSON instruction, so the judge plan counts it
+// twice (strspc-manager-8iyk): rules that would fit one judgement with the
+// schema counted once are judged in groups that each fit MaxInputTokens.
+func TestAudit_JudgePlanCountsTheSchemaTwice(t *testing.T) {
+	const n = 10
+	inputs := make([]ruleeval.RuleInput, n)
+	for i := range inputs {
+		inputs[i] = rule(fmt.Sprintf("CMD-%03d", i+1))
+	}
+	files := []ruleeval.File{
+		{Path: "src/a.go", Content: strings.Repeat("x := 1\n", 2000)},
+		{Path: "src/b.go", Content: strings.Repeat("y := 2\n", 2000)},
+	}
+	scope := prompt.AuditScope(audit.FilePaths(files), 0, nil) + prompt.FindingsBlock(nil, nil)
+	once := 0
+	for _, in := range inputs {
+		once += plan.EstimateTokens(prompt.RulesBlock([]ruleeval.RuleInput{in})) +
+			plan.EstimateTokens(prompt.RuleFindings(in.Rule.ID, nil)) +
+			schemaTokens(prompt.JudgeSchema([]string{in.Rule.ID}))
+	}
+	schema := schemaTokens(prompt.JudgeSchema([]string{inputs[0].Rule.ID}))
+	// Room for every rule with its schema once and half again: one
+	// judgement if the schema counted once, more if it counts twice.
+	maxInput := plan.EstimateTokens(prompt.AuditJudgeSystem()) + requestOverheadTokens + plan.EstimateTokens(scope) + once + n*schema/2
+
+	s := partsScript("compliant")
+	p := New(Config{Name: "test", Model: "m", Identity: "/effort=low", MaxInputTokens: maxInput, MaxRulesPerRequest: 40, Concurrency: 1}, s)
+	resp := runAudit(t, p, ruleeval.DetailViolated, files, nil, inputs...)
+	for _, in := range inputs {
+		if v := resp.Verdicts[in.Rule.ID]; v == nil || v.Verdict != ruleeval.Compliant {
+			t.Errorf("rule %s: verdict %+v, errors %v", in.Rule.ID, v, resp.Errors)
+		}
+	}
+	judges := 0
+	for _, req := range s.reqs {
+		if req.Messages[0].Content != prompt.AuditJudgeSystem() {
+			continue
+		}
+		judges++
+		// The schema is sent as response_format; the last user turn quotes it.
+		sent := schemaTokens(req.Schema)
+		for _, m := range req.Messages {
+			sent += plan.EstimateTokens(m.Content)
+		}
+		if sent > maxInput {
+			t.Errorf("a judgement of %d rules costs ~%d tokens, over MaxInputTokens %d", len(requiredIDs(req)), sent, maxInput)
+		}
+	}
+	if judges < 2 {
+		t.Errorf("%d judgements, want the rules split by their schema counted twice", judges)
 	}
 }
