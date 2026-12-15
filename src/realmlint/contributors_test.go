@@ -129,3 +129,47 @@ func TestRM020_SubRealmContributors(t *testing.T) {
 		t.Errorf("RM020 without sub-realm contributors: %v", got)
 	}
 }
+
+func TestRM036_SharedGitHubID(t *testing.T) {
+	tests := []struct {
+		name string
+		list []map[string]any
+		want [][]string // one entry per warning, the strings its message holds
+	}{
+		{"distinct ids", []map[string]any{{"id": "github:alice", "github_id": 1}, {"id": "github:bob", "github_id": 2}}, nil},
+		{"no ids", []map[string]any{{"id": "github:alice"}, {"id": "github:bob"}}, nil},
+		{"renamed", []map[string]any{{"id": "github:alice", "github_id": 7}, {"id": "github:alice-b", "github_id": 7}},
+			[][]string{{"contributors[1]", `"github:alice-b"`, `"github:alice"`, "github_id 7", "CTRB-008", "CTRB-011"}}},
+		{"three share one", []map[string]any{{"id": "github:a", "github_id": 7}, {"id": "github:b", "github_id": 7}, {"id": "github:c", "github_id": 7}},
+			[][]string{{"contributors[1]", `"github:b"`, `"github:a"`}, {"contributors[2]", `"github:c"`, `"github:a"`}}},
+		// A repeated login is one contributor, which RM019 reports.
+		{"repeated login", []map[string]any{{"id": "github:alice", "github_id": 7}, {"id": "github:Alice", "github_id": 7}}, nil},
+		// An id that is no contributor identifier is RM019's.
+		{"invalid id", []map[string]any{{"id": "alice", "github_id": 7}, {"id": "github:alice", "github_id": 7}}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res := New().Lint(context.Background(), contributorRealm(t, tt.list, nil))
+			got := codeDiags(res, "RM036")
+			if len(got) != len(tt.want) {
+				t.Fatalf("RM036: %v", got)
+			}
+			for i, d := range got {
+				if d.Severity != result.Warning {
+					t.Errorf("severity = %v, want Warning", d.Severity)
+				}
+				if filepath.Base(d.Path) != "realm.json" || strings.Contains(d.Path, "sync") {
+					t.Errorf("path = %q, want the parent manifest", d.Path)
+				}
+				for _, w := range tt.want[i] {
+					if !strings.Contains(d.Message, w) {
+						t.Errorf("message %q lacks %q", d.Message, w)
+					}
+				}
+			}
+			if tt.want != nil && len(codeDiags(res, "RM019")) == 0 && !res.OK() {
+				t.Errorf("a shared github_id alone fails the lint: %v", res.Diagnostics)
+			}
+		})
+	}
+}

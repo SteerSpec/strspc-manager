@@ -371,6 +371,19 @@ var goCases = []goCase{
 		},
 	},
 	{
+		name: "realm-lint warns of two contributor entries sharing a github_id",
+		// RM002, RM003 and RM005 fire because the Realm has no _schema/.
+		want: []string{"RM002 info", "RM003 error", "RM005 info", "RM034 error", "RM036 warning"},
+		run: func(t *testing.T) *result.Result {
+			dir := t.TempDir()
+			writeQAJSON(t, filepath.Join(dir, "realm.json"), entity.RealmFile{Realm: entity.RealmMeta{
+				ID: "dev.qa.ren", Title: "R", Version: "1.0.0",
+				Contributors: []entity.Contributor{{ID: "github:qa", GitHubID: 7}, {ID: "github:qa-renamed", GitHubID: 7}},
+			}})
+			return realmlint.New().Lint(t.Context(), dir)
+		},
+	},
+	{
 		name: "rule-lint reports an added_by that is not a contributor identifier",
 		want: []string{"RL032 error"},
 		run: func(*testing.T) *result.Result {
