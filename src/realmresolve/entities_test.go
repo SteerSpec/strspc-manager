@@ -82,7 +82,7 @@ func TestDependencySubManifests(t *testing.T) {
 		}
 	}
 	dep := &ResolvedRealm{Dir: dir, Realm: &entity.RealmFile{SubRealms: []string{".", "..", "a/b", "team"}}}
-	got := dependencySubManifests(dep)
+	got := dependencySubManifests(dep, nil)
 	if len(got) != 1 || got[filepath.Join(dir, "team")] == nil {
 		t.Errorf("got %v, want only team", got)
 	}

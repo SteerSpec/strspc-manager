@@ -20,6 +20,7 @@ import (
 type Finder struct {
 	root      string
 	manifests map[string]manifest
+	read      entity.ReadFileFunc
 }
 
 // manifest is what a directory holds of a realm.json.
@@ -32,14 +33,30 @@ type manifest struct {
 
 // New returns a Finder for the directory root.
 func New(root string) *Finder {
-	return &Finder{root: root, manifests: make(map[string]manifest)}
+	return NewReading(root, nil)
+}
+
+// NewReading returns a Finder for the directory root that reads each manifest
+// through read; nil reads with entity.ReadFile. Which directories hold one is
+// still looked up on disk.
+func NewReading(root string, read entity.ReadFileFunc) *Finder {
+	return &Finder{root: root, manifests: make(map[string]manifest), read: read}
+}
+
+// Know makes rf the manifest of the directory dir, which the Finder then
+// doesn't read: a caller holding the manifest it resolves from gives each file
+// the kind that manifest says.
+func (f *Finder) Know(dir string, rf *entity.RealmFile) {
+	if abs, err := filepath.Abs(dir); err == nil {
+		f.manifests[abs] = manifest{found: true, file: rf}
+	}
 }
 
 // At returns a Finder for the directory root that shares f's manifests, each
 // read once for both, as when the sources rooted at each directory of one
 // tree are tried. Neither is safe for concurrent use with the other.
 func (f *Finder) At(root string) *Finder {
-	return &Finder{root: root, manifests: f.manifests}
+	return &Finder{root: root, manifests: f.manifests, read: f.read}
 }
 
 // KindOf returns entity.KindStandard for a file in one of the two layouts
@@ -209,7 +226,7 @@ func (f *Finder) load(dir string) manifest {
 	info, err := os.Lstat(path)
 	m.found = !errors.Is(err, fs.ErrNotExist)
 	if err == nil && info.Mode().IsRegular() {
-		if rf, err := entity.LoadRealm(path); err == nil {
+		if rf, err := entity.LoadRealmUsing(path, f.read); err == nil {
 			m.file = rf
 		}
 	}

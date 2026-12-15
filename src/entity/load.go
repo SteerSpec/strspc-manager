@@ -29,6 +29,26 @@ var errReservedIndex error = rejection("index.json is reserved for a published i
 // published with a Realm, the only index.json the walker skips.
 func IsPublishedIndex(data []byte) bool { return isPublishedIndex(data) }
 
+// ReadFileFunc returns the bytes of the file at path for the caller to parse,
+// as ReadFile does. A resolver given one parses exactly the bytes it returns,
+// so a caller that validates each file in it, then returns what it validated,
+// knows the resolver used nothing else. Which files and directories
+// exist is still read from disk: a reader supplies content, not layout.
+type ReadFileFunc func(path string) ([]byte, error)
+
+// ReadFile is the reader used when none is given: it reads the regular file at
+// path, and refuses a link, a directory or a special file there, or one swapped
+// in while it is read. A ReadFileFunc that wraps it keeps that refusal.
+func ReadFile(path string) ([]byte, error) { return realmfs.ReadFile(path) }
+
+// orDefault returns read, or ReadFile when read is nil.
+func (read ReadFileFunc) orDefault() ReadFileFunc {
+	if read == nil {
+		return ReadFile
+	}
+	return read
+}
+
 // Parse decodes raw JSON into a File. Use this when the data is already in
 // memory (e.g. received over HTTP in strspc-cloud). Entity content beside a
 // top-level "realm" key is an error.
@@ -136,7 +156,13 @@ func isPublishedIndex(data []byte) bool {
 
 // LoadRealm reads and parses a realm.json file from the given path.
 func LoadRealm(path string) (*RealmFile, error) {
-	data, err := realmfs.ReadFile(path)
+	return LoadRealmUsing(path, nil)
+}
+
+// LoadRealmUsing is LoadRealm with the bytes read by read; nil reads with
+// ReadFile.
+func LoadRealmUsing(path string, read ReadFileFunc) (*RealmFile, error) {
+	data, err := read.orDefault()(path)
 	if err != nil {
 		return nil, fmt.Errorf("reading realm file %q: %w", path, err)
 	}

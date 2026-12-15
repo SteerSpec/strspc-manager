@@ -96,6 +96,14 @@ type Config struct {
 	// CacheDir, CacheTTL, ForceSync and the GITHUB_TOKEN/GH_TOKEN
 	// environment variables.
 	Fetcher *remote.Fetcher
+
+	// ReadFile reads each file the resolver parses: the entity files of each
+	// source and the manifests read for the kind of the Realm holding them.
+	// Files of a github:// source are read with it too, from the directory
+	// the fetcher extracted them to; the fetcher's own download and cache
+	// bookkeeping is not. Directories are still listed and checked on disk.
+	// Nil reads with entity.ReadFile.
+	ReadFile entity.ReadFileFunc
 }
 
 // Option configures the Resolver.
@@ -120,6 +128,20 @@ func WithCacheDir(dir string) Option {
 // Defaults to the current working directory.
 func WithBaseDir(dir string) Option {
 	return func(c *Config) { c.BaseDir = dir }
+}
+
+// WithReadFile makes the resolver parse, and verify the hash of, the bytes read
+// returns for each file it would read (Config.ReadFile), so a caller that
+// validates each file in read and returns the bytes it validated knows nothing
+// else is resolved. read gets the path the resolver opens, which
+// ResolvedFile.Path reports, and may be asked for one manifest more than once:
+// return the same bytes each time for one view of the file. Its error is a read
+// error: RSV002 for an entity file; for a manifest read for a Realm's kind it
+// is silent, and the Realm counts as a code Realm's. A caller that must fail
+// on every refusal records them in read. Wrap entity.ReadFile to keep its
+// refusal of links.
+func WithReadFile(read entity.ReadFileFunc) Option {
+	return func(c *Config) { c.ReadFile = read }
 }
 
 // WithRemoteFetcher supplies the fetcher used for github:// sources,
@@ -249,7 +271,7 @@ func parseSource(e SourceEntry, cfg *Config) (Source, error) {
 				Force:       cfg.ForceSync,
 			}
 		}
-		return &GitHubSource{Fetcher: cfg.Fetcher}, nil
+		return &GitHubSource{Fetcher: cfg.Fetcher, ReadFile: cfg.ReadFile}, nil
 	case strings.Contains(s, "://"):
 		return nil, fmt.Errorf("unsupported source scheme: %s", s)
 	default:
@@ -257,6 +279,6 @@ func parseSource(e SourceEntry, cfg *Config) (Source, error) {
 		if !isLocalPath(s) {
 			return nil, fmt.Errorf("local source %s must be a local directory, not a network or device path", s)
 		}
-		return &LocalSource{}, nil
+		return &LocalSource{ReadFile: cfg.ReadFile}, nil
 	}
 }

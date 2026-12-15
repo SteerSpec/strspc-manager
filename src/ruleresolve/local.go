@@ -13,7 +13,11 @@ import (
 )
 
 // LocalSource implements Source for local filesystem paths.
-type LocalSource struct{}
+type LocalSource struct {
+	// ReadFile reads each entity file and each manifest read for a Realm's
+	// kind; nil reads with entity.ReadFile. Directories are listed on disk.
+	ReadFile entity.ReadFileFunc
+}
 
 // Fetch walks a local directory recursively and returns all entity files
 // found, each with the kind of the Realm holding it.
@@ -49,7 +53,7 @@ func (s *LocalSource) Fetch(ctx context.Context, ref string) ([]SourceFile, *res
 	}
 
 	var files []SourceFile
-	kinds := realmkind.New(abs)
+	kinds := realmkind.NewReading(abs, s.ReadFile)
 
 	walkErr := entity.WalkEntityFiles(abs, func(path string, data []byte, ef *entity.File, parseErr error) error {
 		if ctx.Err() != nil {
@@ -118,7 +122,7 @@ func (s *LocalSource) Fetch(ctx context.Context, ref string) ([]SourceFile, *res
 
 		files = append(files, SourceFile{File: ef, Path: path, RealmKind: kinds.KindOf(path)})
 		return nil
-	})
+	}, entity.WithReadFile(s.ReadFile))
 
 	if walkErr != nil {
 		code := "RSV002"

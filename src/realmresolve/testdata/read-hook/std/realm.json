@@ -1,0 +1,11 @@
+{
+  "realm": {
+    "id": "dev.std",
+    "title": "dev.std",
+    "version": "0.1.0",
+    "kind": "standard"
+  },
+  "dependencies": [],
+  "rule_identifier_format": null,
+  "sub_realms": ["part"]
+}
