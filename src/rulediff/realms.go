@@ -471,8 +471,8 @@ func (c *realmComparison) baseFileContributors(rel string) []entity.Contributor 
 // parent's (CTRB-006): the manifest in base in the directory above, when it
 // lists the directory as a sub-realm and its ID makes rf's that sub-realm's
 // (RLM-011), as entity.RealmContributors climbs. A Realm that declares none
-// uses the WithContributors list; with none either, entity.SameContributor
-// passes only a change of case.
+// gives an empty list, so entity.SameContributor passes only a change of
+// case: the WithContributors list doesn't stand in for it.
 func (c *realmComparison) baseRealmContributors(at string, rf *entity.RealmFile) []entity.Contributor {
 	for dir := path.Dir(at); dir != "."; dir = path.Dir(at) {
 		above := path.Join(path.Dir(dir), manifestName)
@@ -482,10 +482,7 @@ func (c *realmComparison) baseRealmContributors(at string, rf *entity.RealmFile)
 		}
 		at, rf = above, parent
 	}
-	if len(rf.Realm.Contributors) > 0 {
-		return rf.Realm.Contributors
-	}
-	return c.contributors
+	return rf.Realm.Contributors
 }
 
 // nearestManifest returns the slash path of the manifest nearest the file rel

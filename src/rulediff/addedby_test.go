@@ -126,22 +126,52 @@ func TestRD037_ContainedEntity(t *testing.T) {
 }
 
 // A Realm Note's added_by is held to it as well, against the contributors
-// base declares.
+// its Realm declares in base. Where that Realm declares none, the
+// WithContributors list doesn't stand in for them: only a change of case
+// passes.
 func TestRD037_RealmNote(t *testing.T) {
 	note := func(by string) entity.RealmNote {
 		return entity.RealmNote{ID: "REALM/001", Type: "rationale", Content: "Because.", AddedBy: by}
 	}
 	for _, tc := range []struct {
 		name, to string
+		declared []entity.Contributor
 		want     bool
 	}{
-		{"renamed", "github:alice-b", false},
-		{"another person", "github:bob", true},
+		{"renamed", "github:alice-b", renamedContributors, false},
+		{"another person", "github:bob", renamedContributors, true},
+		{"case only, Realm declares none", "github:Alice", nil, false},
+		{"renamed, Realm declares none", "github:alice-b", nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			base := tree{"realm.json": manifestWith(t, note("github:alice"))}
-			head := tree{"realm.json": manifestWith(t, note(tc.to))}
+			base := tree{"realm.json": rd037Manifest(t, "a.b", tc.declared, nil, note("github:alice"))}
+			head := tree{"realm.json": rd037Manifest(t, "a.b", tc.declared, nil, note(tc.to))}
 			res := compareTrees(t, base, head, WithContributors(renamedContributors))
+			if got := hasDiag(res, "RD037"); got != tc.want {
+				t.Errorf("RD037 = %v, want %v: %v", got, tc.want, res.Diagnostics)
+			}
+		})
+	}
+}
+
+// An entity file whose Realm declares no contributors in base is held to a
+// change of case too, whatever the WithContributors list holds; one that no
+// Realm holds in base is checked against that list.
+func TestRD037_CallerListOnlyWhereNoBaseRealm(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		base tree
+		want bool
+	}{
+		{"Realm declares none", tree{"realm.json": rd037Manifest(t, "a.b", nil, nil), "TSTENT.json": rd037File(t, "github:alice")}, true},
+		{"no Realm holds the file", tree{"TSTENT.json": rd037File(t, "github:alice")}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			head := tree{"TSTENT.json": rd037File(t, "github:alice-b")}
+			if _, ok := tc.base["realm.json"]; ok {
+				head["realm.json"] = tc.base["realm.json"]
+			}
+			res := CompareDir(tc.base.write(t), head.write(t), WithContributors(renamedContributors))
 			if got := hasDiag(res, "RD037"); got != tc.want {
 				t.Errorf("RD037 = %v, want %v: %v", got, tc.want, res.Diagnostics)
 			}

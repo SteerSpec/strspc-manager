@@ -12,8 +12,8 @@ import (
 // returns it for the base tree: a list read from head lets a change list its
 // own author, or drop the list, and pass. CompareDir chooses the lists itself,
 // from base by realm ID, and falls back to this one where no Realm holds a
-// file or its Realm declares none; for RD037 it reads the Realm that holds the
-// file in base alone. An empty list means the Realm declares
+// file or its Realm declares none. For RD037 it reads the Realm that holds
+// the file in base alone, and this list only where no Realm holds it there. An empty list means the Realm declares
 // none: RD023 does not run, and RD037 refuses any change of an added_by from
 // one contributor identifier to another but one of case.
 func WithContributors(list []entity.Contributor) Option {
