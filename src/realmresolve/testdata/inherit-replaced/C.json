@@ -1,0 +1,65 @@
+{
+  "$schema": "./_schema/entity.v1.schema.json",
+  "entity": {
+    "id": "C",
+    "title": "C",
+    "inherits": "B"
+  },
+  "rule_set": {
+    "version": "0.1.0",
+    "timestamp": "2026-12-15T00:00:00Z",
+    "hash": null
+  },
+  "rules": [
+    {
+      "id": "C-001",
+      "revision": 0,
+      "state": "P",
+      "body": "Published, overriding a rule B already overrides.",
+      "added_by": "t",
+      "added_at": "2026-12-15",
+      "supersedes": null,
+      "overrides": "A-001"
+    },
+    {
+      "id": "C-002",
+      "revision": 0,
+      "state": "D",
+      "body": "Draft, overriding a rule B already overrides.",
+      "added_by": "t",
+      "added_at": "2026-12-15",
+      "supersedes": null,
+      "overrides": "A-001"
+    },
+    {
+      "id": "C-003",
+      "revision": 0,
+      "state": "I",
+      "body": "Superseded, overriding a rule B already overrides.",
+      "added_by": "t",
+      "added_at": "2026-12-15",
+      "supersedes": null,
+      "overrides": "A-001"
+    },
+    {
+      "id": "C-004",
+      "revision": 0,
+      "state": "P",
+      "body": "Supersedes C-003.",
+      "added_by": "t",
+      "added_at": "2026-12-15",
+      "supersedes": "C-003"
+    },
+    {
+      "id": "C-005",
+      "revision": 0,
+      "state": "I",
+      "body": "Overrides a rule two rules of B override.",
+      "added_by": "t",
+      "added_at": "2026-12-15",
+      "supersedes": null,
+      "overrides": "A-002"
+    }
+  ],
+  "notes": []
+}

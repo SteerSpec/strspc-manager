@@ -189,12 +189,14 @@ func TestPromptVersions_FollowTheSplit(t *testing.T) {
 		t.Errorf("PromptVersion = %q, want the default split", base.PromptVersion())
 	}
 	// A verdict cached by the planner that left the verdict schema out of a
-	// diff's budget (plan 1, no suffix, strspc-manager-z7d) or the detail
-	// request (plan 2, strspc-manager-lggd) must not be reused: the same
-	// configuration may now split the diff.
+	// diff's budget (plan 1, no suffix, strspc-manager-z7d), the detail
+	// request (plan 2, strspc-manager-lggd) or that grouped rules on their
+	// detail request (plan 3, strspc-manager-i9wo) must not be reused: the
+	// same configuration may now split the diff or group the rules
+	// differently.
 	for _, v := range []string{base.PromptVersion(), base.AuditPromptVersion()} {
-		if !strings.HasSuffix(v, ",plan=3") {
-			t.Errorf("version %q does not name planner 3", v)
+		if !strings.HasSuffix(v, ",plan=4") {
+			t.Errorf("version %q does not name planner 4", v)
 		}
 	}
 }

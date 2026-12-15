@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/SteerSpec/strspc-manager/src/entity"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/claude"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/prompt"
@@ -268,10 +270,9 @@ func TestEvaluateBatch_ClassifiesA400ByItsMessage(t *testing.T) {
 
 // The verdict schema of a diff counts against its budget
 // (strspc-manager-z7d): next to forty rules in one group, a diff that fits
-// with their text but not with their schema as well is split. A rule's
-// detail request costs more than its share of the verdict schema, so the
-// schema no longer decides how rules are grouped, but the schema of a whole
-// group still outweighs any one rule's detail request.
+// with their text but not with their schema as well is split. The schema of
+// the whole group outweighs any one rule's detail request, so it is what
+// sets the diff's budget here.
 func TestEvaluateBatch_CountsTheVerdictSchemaInTheBudget(t *testing.T) {
 	g := &grammarServer{limit: 1000}
 	inputs := manyRules(40)
@@ -383,5 +384,204 @@ func TestAudit_BudgetCountsTheDetailRequest(t *testing.T) {
 	checkAllCompliant(t, resp, err, []ruleeval.RuleInput{in})
 	if len(g.bodies) == 0 || !isExtractRequest(g.bodies[0]) {
 		t.Errorf("the file set was sent whole, though its detail request would not fit")
+	}
+}
+
+// requestTokens estimates a recorded request body as the planner counts
+// it: the system prompt, every text block and the output schema.
+func requestTokens(t *testing.T, body string) int {
+	t.Helper()
+	var req struct {
+		System   []struct{ Text string } `json:"system"`
+		Messages []struct {
+			Content []struct{ Text string } `json:"content"`
+		} `json:"messages"`
+		OutputConfig struct {
+			Format struct {
+				Schema json.RawMessage `json:"schema"`
+			} `json:"format"`
+		} `json:"output_config"`
+	}
+	if err := json.Unmarshal([]byte(body), &req); err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, s := range req.System {
+		n += claude.EstimateTokens(s.Text)
+	}
+	for _, m := range req.Messages {
+		for _, c := range m.Content {
+			n += claude.EstimateTokens(c.Text)
+		}
+	}
+	var schema any
+	if err := json.Unmarshal(req.OutputConfig.Format.Schema, &schema); err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(schema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n + claude.EstimateTokens(string(b))
+}
+
+// checkFits fails unless every request the server answered or refused
+// fits maxInput.
+func checkFits(t *testing.T, g *grammarServer, maxInput int) {
+	t.Helper()
+	for i, body := range g.bodies {
+		if n := requestTokens(t, body); n > maxInput {
+			t.Errorf("request %d: ~%d tokens, over MaxInputTokens %d", i+1, n, maxInput)
+		}
+	}
+}
+
+// lineDiff returns a one-file diff adding n short lines.
+func lineDiff(path string, n int) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1,1 +1,%d @@\n", path, path, path, path, n)
+	for range n {
+		b.WriteString("+x := someFunctionCall(argument)\n")
+	}
+	return b.String()
+}
+
+// noteRule returns CMD-001 with the longest rationale note that keeps the
+// rule and its one-rule verdict schema within limit tokens.
+func noteRule(t *testing.T, limit int) ruleeval.RuleInput {
+	t.Helper()
+	verdictCost := func(in ruleeval.RuleInput) int {
+		b, err := json.Marshal(prompt.VerdictSchema([]string{in.Rule.ID}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return claude.EstimateTokens(prompt.RulesBlock([]ruleeval.RuleInput{in})) + claude.EstimateTokens(string(b))
+	}
+	var fit ruleeval.RuleInput
+	for n := 1; ; n++ {
+		in := rule("CMD-001", "every command must have a test", entity.Note{ID: "CMD-001/01", RuleRef: "CMD-001", Type: "rationale", Content: strings.Repeat("why ", n)})
+		if verdictCost(in) > limit {
+			if n == 1 {
+				t.Fatalf("no rule fits %d tokens", limit)
+			}
+			return fit
+		}
+		fit = in
+	}
+}
+
+// Rules are grouped on what they cost in the verdict request: a rule's
+// detail request goes out alone, so its cost does not crowd the other rules
+// out of the group (strspc-manager-i9wo). Forty short rules next to a
+// ~5k-token diff or file set are one verdict request at 20k and at 50k
+// input tokens, as in v1.73.0, and every request still fits.
+func TestEvaluateBatch_GroupsRulesOnTheirVerdictCost(t *testing.T) {
+	inputs := manyRules(40)
+	for _, maxInput := range []int{20000, 50000} {
+		for _, files := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%d/files=%v", maxInput, files), func(t *testing.T) {
+				req := ruleeval.BatchRequest{EntityID: "CMD", Inputs: inputs, Detail: ruleeval.DetailCompliant}
+				if files {
+					req.Files = []ruleeval.File{{Path: "src/a.go", Content: strings.Repeat("x := someFunctionCall(argument)\n", 300)}}
+				} else {
+					req.Diff = lineDiff("src/a.go", 300)
+				}
+				g := &grammarServer{limit: 1000}
+				p := g.provider(t, func(c *claude.Config) { c.MaxInputTokens = maxInput; c.MaxRulesPerRequest = len(inputs) })
+				resp, err := p.EvaluateBatch(context.Background(), req)
+				checkAllCompliant(t, resp, err, inputs)
+				if len(g.answered) != 1 || len(g.answered[0]) != len(inputs) {
+					t.Errorf("verdict requests asked for %d groups, want all %d rules in one", len(g.answered), len(inputs))
+				}
+				checkFits(t, g, maxInput)
+			})
+		}
+	}
+}
+
+// A rule whose verdict request fits its half of a request is judged, even
+// when its detail request costs more than that half: the detail request
+// goes out alone, and the diff keeps what it leaves (strspc-manager-i9wo).
+func TestEvaluateBatch_JudgesARuleWhoseDetailRequestFits(t *testing.T) {
+	const maxInput = 8000
+	available := maxInput - claude.EstimateTokens(prompt.System()) - 256
+	in := noteRule(t, available/2)
+	_, detailFit := detailBudgets(t, maxInput, prompt.System(), in, prompt.DetailSchema, prompt.DetailInstructionFor)
+	if detail := available - detailFit; detail <= available/2 || detail > available*3/4 {
+		t.Fatalf("the detail request (~%d tokens) does not fall between %d and %d", detail, available/2, available*3/4)
+	}
+	g := &grammarServer{limit: 1000}
+	p := g.provider(t, func(c *claude.Config) { c.MaxInputTokens = maxInput })
+	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{EntityID: "CMD", Inputs: []ruleeval.RuleInput{in}, Diff: lineDiff("src/a.go", 2), Detail: ruleeval.DetailCompliant})
+	checkAllCompliant(t, resp, err, []ruleeval.RuleInput{in})
+	checkFits(t, g, maxInput)
+}
+
+// A rule whose verdict request fits but whose detail request would leave
+// the diff less than a quarter of a request is reported, with what its
+// detail request costs, and no request is made.
+func TestEvaluateBatch_RuleWhoseDetailRequestIsTooLarge(t *testing.T) {
+	maxInput := claude.EstimateTokens(prompt.System()) + 256 + 1600
+	available := 1600
+	in := noteRule(t, available/2)
+	_, detailFit := detailBudgets(t, maxInput, prompt.System(), in, prompt.DetailSchema, prompt.DetailInstructionFor)
+	detail := available - detailFit
+	if detail <= available*3/4 {
+		t.Fatalf("the detail request (~%d tokens) fits %d", detail, available*3/4)
+	}
+	p, err := claude.New(claude.Config{APIKey: "k", MaxInputTokens: maxInput, HTTPClient: &http.Client{Transport: failingTransport{}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{EntityID: "CMD", Inputs: []ruleeval.RuleInput{in}, Diff: diffWithLong, Detail: ruleeval.DetailCompliant})
+	if err != nil {
+		t.Fatalf("an oversize rule must not fail the batch: %v", err)
+	}
+	if len(resp.Verdicts) != 0 {
+		t.Errorf("no verdict expected, got %v", resp.Verdicts)
+	}
+	want := fmt.Sprintf("rule CMD-001 (~%d tokens in its detail request) exceeds the rules budget of ~%d tokens for a detail request", detail, available*3/4)
+	if len(resp.Errors) != 1 || !strings.Contains(resp.Errors[0].Error(), want) {
+		t.Fatalf("errors = %v, want one containing %q", resp.Errors, want)
+	}
+}
+
+// Whatever the rules, notes, diff or files, no request exceeds
+// MaxInputTokens: verdicts, details, extractions and judgements alike.
+// Notes reach past the rules budget at the smaller limits, so rules near
+// both refusal thresholds are planned too.
+func TestEvaluateBatch_RequestsFitMaxInput(t *testing.T) {
+	for seed := range int64(8) {
+		rng := rand.New(rand.NewSource(seed))
+		for range 12 {
+			maxInput := []int{6000, 8000, 15000, 30000}[rng.Intn(4)]
+			n := 1 + rng.Intn(3)
+			if rng.Intn(2) == 0 {
+				n = 1 + rng.Intn(45)
+			}
+			inputs := make([]ruleeval.RuleInput, n)
+			for i := range inputs {
+				inputs[i] = rule(fmt.Sprintf("CMD-%03d", i+1), "every command must have a test")
+				if rng.Intn(2) == 0 {
+					inputs[i].Notes = []entity.Note{{ID: inputs[i].Rule.ID + "/01", RuleRef: inputs[i].Rule.ID, Type: "rationale", Content: strings.Repeat("why ", rng.Intn(1500))}}
+				}
+			}
+			req := ruleeval.BatchRequest{EntityID: "CMD", Inputs: inputs, Detail: ruleeval.DetailCompliant}
+			if rng.Intn(2) == 0 {
+				for f := range 1 + rng.Intn(4) {
+					req.Diff += lineDiff(fmt.Sprintf("src/f%d.go", f), rng.Intn(400))
+				}
+			} else {
+				for f := range 1 + rng.Intn(4) {
+					req.Files = append(req.Files, ruleeval.File{Path: fmt.Sprintf("src/f%d.go", f), Content: strings.Repeat("x := someFunctionCall(argument)\n", rng.Intn(1200))})
+				}
+			}
+			g := &grammarServer{limit: 1000}
+			p := g.provider(t, func(c *claude.Config) { c.MaxInputTokens = maxInput; c.MaxRulesPerRequest = 40 })
+			if _, err := p.EvaluateBatch(context.Background(), req); err != nil {
+				t.Fatalf("seed %d: %v", seed, err)
+			}
+			checkFits(t, g, maxInput)
+		}
 	}
 }

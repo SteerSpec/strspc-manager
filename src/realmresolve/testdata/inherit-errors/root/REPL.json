@@ -20,6 +20,16 @@
       "added_at": "2026-10-29",
       "supersedes": null,
       "overrides": "dev.lib:LIBENT-001"
+    },
+    {
+      "id": "REPL-002",
+      "revision": 0,
+      "state": "P",
+      "body": "Rule 2 of REPL.",
+      "added_by": "t",
+      "added_at": "2026-10-29",
+      "supersedes": null,
+      "overrides": "dev.lib:LIBENT-001"
     }
   ],
   "notes": []

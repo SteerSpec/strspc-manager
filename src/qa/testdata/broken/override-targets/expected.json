@@ -21,12 +21,6 @@
     "module": "realm-resolve",
     "code": "RR015",
     "severity": "error",
-    "path": "realm/GRAND.json"
-  },
-  {
-    "module": "realm-resolve",
-    "code": "RR015",
-    "severity": "error",
     "path": "realm/PLAIN.json"
   },
   {
@@ -34,6 +28,12 @@
     "code": "RR016",
     "severity": "warning",
     "path": "realm/CHILD.json"
+  },
+  {
+    "module": "realm-resolve",
+    "code": "RR027",
+    "severity": "warning",
+    "path": "realm/GRAND.json"
   },
   {
     "module": "rule-lint",

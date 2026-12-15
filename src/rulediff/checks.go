@@ -70,7 +70,7 @@ func checkRules(base, head *entity.File, standard bool, res *result.Result, path
 // checkOverrideAcks runs RD032: a rule that declares `overrides` and moves from
 // Draft to Published holds an `override_ack` note whose content is its current
 // revision (RUL-022). An override can name only a Published or Implemented
-// inherited rule (RUL-009; realm-resolve reports any other as RR015 or RR016),
+// inherited rule (RUL-009; realm-resolve reports any other as RR015, RR016 or RR027),
 // so every override needs one.
 func checkOverrideAcks(baseMap map[string]entity.Rule, head *entity.File, res *result.Result, path string) {
 	for _, h := range head.Rules {

@@ -70,6 +70,48 @@ func GroupRules(inputs []ruleeval.RuleInput, maxCount, tokenBudget int, cost fun
 	return groups, tooLarge
 }
 
+// DetailShare is the fraction of a request's tokens, as a divisor, that a
+// rule's detail request always leaves to the diff or files: it reserves at
+// least a quarter of the request for the code. A rule whose detail request
+// would take more is not sent.
+const DetailShare = 4
+
+// GroupRulesWithDetail plans the rules of an evaluation whose requests have
+// available tokens left once the system prompt and framing are paid for.
+// Rules are grouped by GroupRules on verdict, what each costs in its
+// group's request, within half of available, so that a token-heavy group
+// can never starve the code of its budget. detail, when set, is what a
+// rule's detail request costs beside the diff or files. That request
+// carries the rule alone, so it does not count against the group, but a
+// rule whose detail request would leave the code less than
+// available/DetailShare is not sent. errs reports every rule not sent,
+// with the cost that kept it out.
+func GroupRulesWithDetail(inputs []ruleeval.RuleInput, maxCount, available int, verdict, detail func(ruleeval.RuleInput) int) (groups [][]ruleeval.RuleInput, errs []error) {
+	rulesBudget := available / 2
+	detailBudget := available * (DetailShare - 1) / DetailShare
+	fit := make([]ruleeval.RuleInput, 0, len(inputs))
+	for _, in := range inputs {
+		if n := verdict(in); n > rulesBudget {
+			errs = append(errs, fmt.Errorf(
+				"rule %s (~%d tokens with notes) exceeds the rules budget of ~%d tokens and was not evaluated",
+				in.Rule.ID, n, rulesBudget))
+			continue
+		}
+		if detail != nil {
+			if n := detail(in); n > detailBudget {
+				errs = append(errs, fmt.Errorf(
+					"rule %s (~%d tokens in its detail request) exceeds the rules budget of ~%d tokens for a detail request and was not evaluated",
+					in.Rule.ID, n, detailBudget))
+				continue
+			}
+		}
+		fit = append(fit, in)
+	}
+	// Every rule left fits rulesBudget on its own, so none is too large.
+	groups, _ = GroupRules(fit, maxCount, rulesBudget, verdict)
+	return groups, errs
+}
+
 // FirstError picks the error to report for a batch: ErrUnavailable first
 // so the caller can stop early, then the first real failure, and only as a
 // last resort a cancellation (siblings of a failed request are cancelled

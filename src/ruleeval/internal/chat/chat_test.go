@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/rand"
 	"strings"
 	"sync"
 	"testing"
@@ -12,6 +13,8 @@ import (
 	"github.com/SteerSpec/strspc-manager/src/entity"
 	"github.com/SteerSpec/strspc-manager/src/inherit"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/internal/plan"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/prompt"
 )
 
 // script is a Transport that answers from a function of the request and
@@ -212,6 +215,97 @@ func TestReask_MissingRuleReportedAfterSecondReply(t *testing.T) {
 	}
 }
 
+// A re-ask carries the first reply. One that would go over MaxInputTokens
+// is not sent: the first reply is taken as the last, so a reply that
+// leaves a rule out keeps the verdicts it gives and one that is not JSON
+// fails as it would after a second try.
+func TestReask_NotSentOverTheInputBudget(t *testing.T) {
+	const maxInput = 6000
+	pad := strings.Repeat(" ", 4*maxInput)
+	for _, tc := range []struct {
+		name  string
+		first string
+	}{
+		{"missing rule", `{"CMD-001": "compliant"` + pad + `}`},
+		{"prose", "Sure!" + pad + "Here you go."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &script{reply: func(Request, int) (*Reply, error) { return text(tc.first), nil }}
+			p := New(Config{Name: "test", Model: "m", Identity: "/effort=low", MaxInputTokens: maxInput, MaxRulesPerRequest: 40, Concurrency: 1}, s)
+			resp, err := batch(t, p, ruleeval.DetailViolated, rule("CMD-001"), rule("CMD-002"))
+			if len(s.reqs) != 1 {
+				t.Fatalf("%d requests, want no re-ask", len(s.reqs))
+			}
+			if tc.name == "prose" {
+				if !errors.Is(err, ErrMalformed) || !strings.Contains(err.Error(), "not asked again") {
+					t.Fatalf("err = %v, want ErrMalformed, not asked again", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if v := resp.Verdicts["CMD-001"]; v == nil || v.Verdict != ruleeval.Compliant {
+				t.Errorf("CMD-001 = %+v, want compliant", v)
+			}
+			if joined := fmt.Sprint(resp.Errors); !strings.Contains(joined, "no verdict for rule CMD-002") {
+				t.Errorf("errors = %v, want CMD-002 reported", resp.Errors)
+			}
+		})
+	}
+}
+
+// The re-ask guard counts a request's framing as the planner does: a
+// re-ask whose messages and schema fit MaxInputTokens but not with the
+// framing is not sent, and one that fits with it is.
+func TestReask_GuardCountsTheFraming(t *testing.T) {
+	const user = "Judge CMD-001."
+	schema := prompt.VerdictSchema([]string{"CMD-001"})
+	first := `{"CMD-001": "maybe"}`
+	cerr := fmt.Errorf("%w: rule CMD-001 has unknown verdict %q", ErrMalformed, "maybe")
+	again := Request{Messages: []Message{
+		{Role: "system", Content: prompt.System()},
+		{Role: "user", Content: user + "\n" + jsonInstruction(schema)},
+		{Role: "assistant", Content: first},
+		{Role: "user", Content: reask(cerr)},
+	}, Schema: schema}
+	sent, framed := sentTokens(again), requestTokens(again)
+	if framed <= sent {
+		t.Fatalf("the framing adds nothing: %d <= %d", framed, sent)
+	}
+	for _, tc := range []struct {
+		maxInput int
+		reasked  bool
+	}{{sent, false}, {framed - 1, false}, {framed, true}} {
+		s := &script{reply: func(_ Request, call int) (*Reply, error) {
+			if call == 1 {
+				return text(first), nil
+			}
+			return text(verdicts("CMD-001", "compliant")), nil
+		}}
+		p := New(Config{Name: "test", Model: "m", MaxInputTokens: tc.maxInput}, s)
+		err := p.ask(context.Background(), prompt.System(), user, "verdicts", schema, func(text string, _ bool) error {
+			var v map[string]string
+			if err := decode(text, &v); err != nil {
+				return err
+			}
+			if !valid(v["CMD-001"]) {
+				return cerr
+			}
+			return nil
+		})
+		if got := len(s.reqs) == 2; got != tc.reasked {
+			t.Errorf("MaxInputTokens %d: asked again = %v, want %v (err %v)", tc.maxInput, got, tc.reasked, err)
+		}
+		if tc.reasked && err != nil {
+			t.Errorf("MaxInputTokens %d: err = %v", tc.maxInput, err)
+		}
+		if !tc.reasked && !errors.Is(err, ErrMalformed) {
+			t.Errorf("MaxInputTokens %d: err = %v, want ErrMalformed", tc.maxInput, err)
+		}
+	}
+}
+
 func TestDetail_FailureKeepsVerdict(t *testing.T) {
 	s := &script{reply: func(req Request, _ int) (*Reply, error) {
 		if isDetail(req) {
@@ -406,9 +500,11 @@ func TestDescribe(t *testing.T) {
 		t.Errorf("PromptVersion = %q", got)
 	}
 	// A verdict planned before the judge plan counted the schema twice
-	// (plan 2, strspc-manager-8iyk) must not be reused.
-	if got := p.PromptVersion(); !strings.HasSuffix(got, ",plan=3") {
-		t.Errorf("PromptVersion = %q, want planner 3", got)
+	// (plan 2, strspc-manager-8iyk) or before rules were grouped on their
+	// verdict request alone (plan 3, strspc-manager-i9wo) must not be
+	// reused.
+	if got := p.PromptVersion(); !strings.HasSuffix(got, ",plan=4") {
+		t.Errorf("PromptVersion = %q, want planner 4", got)
 	}
 	if got := p.ConflictPromptVersion(); !strings.HasPrefix(got, "conflict-") || !strings.HasSuffix(got, "/effort=low") {
 		t.Errorf("ConflictPromptVersion = %q", got)
@@ -426,4 +522,290 @@ func TestDecode(t *testing.T) {
 	if err := decode("{", &m); !errors.Is(err, ErrMalformed) {
 		t.Errorf("err = %v", err)
 	}
+}
+
+// budgetScript answers every rule violated, so that each is detailed, and
+// gives each rule of an extraction findings findings. With missFirst, the
+// first verdict reply leaves a rule out, so that it is asked again.
+func budgetScript(findings int, missFirst bool) *script {
+	var once sync.Once
+	return &script{reply: func(req Request, _ int) (*Reply, error) {
+		ids := requiredIDs(req)
+		switch {
+		case req.Messages[0].Content == prompt.AuditExtractSystem():
+			m := map[string][]prompt.Finding{}
+			for _, id := range ids {
+				fs := []prompt.Finding{}
+				for k := range findings {
+					fs = append(fs, prompt.Finding{Kind: prompt.FindingFact, File: "src/f0.go", Line: k + 1, Excerpt: "x := someFunctionCall(argument)", Note: "a fact about the code"})
+				}
+				m[id] = fs
+			}
+			b, _ := json.Marshal(m)
+			return text(string(b)), nil
+		case req.Messages[0].Content == prompt.AuditJudgeSystem():
+			return text(judgement(ids, "violated")), nil
+		case isDetail(req):
+			return text(detail("violated", "Broken.", 0.9)), nil
+		}
+		m := map[string]string{}
+		for i, id := range ids {
+			skip := false
+			if missFirst && i == 0 {
+				once.Do(func() { skip = true })
+			}
+			if !skip {
+				m[id] = "violated"
+			}
+		}
+		b, _ := json.Marshal(m)
+		return text(string(b)), nil
+	}}
+}
+
+// sentTokens estimates what a request sends: every message and the
+// schema, which ask also quotes in the JSON instruction.
+func sentTokens(req Request) int {
+	n := schemaTokens(req.Schema)
+	for _, m := range req.Messages {
+		n += plan.EstimateTokens(m.Content)
+	}
+	return n
+}
+
+// checkFits fails unless every request the script received sends no more
+// than maxInput tokens.
+func checkFits(t *testing.T, s *script, maxInput int) {
+	t.Helper()
+	for i, req := range s.reqs {
+		if n := sentTokens(req); n > maxInput {
+			t.Errorf("request %d (%s): ~%d tokens, over MaxInputTokens %d", i+1, req.SchemaName, n, maxInput)
+		}
+	}
+}
+
+// lineDiff returns a one-file diff adding n short lines.
+func lineDiff(path string, n int) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1,1 +1,%d @@\n", path, path, path, path, n)
+	for range n {
+		b.WriteString("+x := someFunctionCall(argument)\n")
+	}
+	return b.String()
+}
+
+// verdictCost is what in costs in a verdict request: its rules block and
+// its schema, twice.
+func verdictCost(in ruleeval.RuleInput) int {
+	return plan.EstimateTokens(prompt.RulesBlock([]ruleeval.RuleInput{in})) + 2*schemaTokens(prompt.VerdictSchema([]string{in.Rule.ID}))
+}
+
+// noteRule returns CMD-001 with the longest rationale note that keeps its
+// verdict cost within limit tokens.
+func noteRule(t *testing.T, limit int) ruleeval.RuleInput {
+	t.Helper()
+	var fit ruleeval.RuleInput
+	for n := 1; ; n++ {
+		in := rule("CMD-001")
+		in.Notes = []entity.Note{{ID: "CMD-001/01", RuleRef: "CMD-001", Type: "rationale", Content: strings.Repeat("why ", n)}}
+		if verdictCost(in) > limit {
+			if n == 1 {
+				t.Fatalf("no rule fits %d tokens", limit)
+			}
+			return fit
+		}
+		fit = in
+	}
+}
+
+// Rules are grouped on what they cost in the verdict request: a rule's
+// detail request goes out alone, so its cost does not crowd the other rules
+// out of the group (strspc-manager-i9wo). Forty rules next to a ~5k-token
+// diff or file set are grouped as if no rule were detailed: one verdict
+// request at 50k input tokens, two at 20k, where their schema, counted
+// twice, outgrows half a request. Every request, each rule's detail
+// included, still fits.
+func TestEvaluateBatch_GroupsRulesOnTheirVerdictCost(t *testing.T) {
+	inputs := make([]ruleeval.RuleInput, 40)
+	for i := range inputs {
+		inputs[i] = rule(fmt.Sprintf("CMD-%03d", i+1))
+	}
+	for _, maxInput := range []int{20000, 50000} {
+		for _, files := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%d/files=%v", maxInput, files), func(t *testing.T) {
+				req := ruleeval.BatchRequest{EntityID: "CMD", Inputs: inputs, Detail: ruleeval.DetailViolated}
+				if files {
+					req.Files = []ruleeval.File{{Path: "src/a.go", Content: strings.Repeat("x := someFunctionCall(argument)\n", 300)}}
+				} else {
+					req.Diff = lineDiff("src/a.go", 300)
+				}
+				s := budgetScript(0, false)
+				p := New(Config{Name: "test", Model: "m", Identity: "/effort=low", MaxInputTokens: maxInput, MaxRulesPerRequest: len(inputs), Concurrency: 1}, s)
+				resp, err := p.EvaluateBatch(context.Background(), req)
+				if err != nil || len(resp.Errors) != 0 {
+					t.Fatalf("err = %v, errors = %v", err, resp.Errors)
+				}
+				var groups [][]string
+				for _, r := range s.reqs {
+					if r.SchemaName == "verdicts" {
+						groups = append(groups, requiredIDs(r))
+					}
+				}
+				want, _, _, _ := p.planRules(modeFor(req).system, prompt.VerdictSchema, nil, nil, inputs)
+				if len(groups) != len(want) {
+					t.Errorf("verdict requests asked for %d groups, want %d, as without detail requests", len(groups), len(want))
+				}
+				if maxInput == 50000 && len(groups) != 1 {
+					t.Errorf("verdict requests asked for %d groups, want all %d rules in one", len(groups), len(inputs))
+				}
+				for _, in := range inputs {
+					if v := resp.Verdicts[in.Rule.ID]; v == nil || v.Verdict != ruleeval.Violated || v.Explanation == "" {
+						t.Errorf("%s = %+v, want a detailed violation", in.Rule.ID, v)
+					}
+				}
+				checkFits(t, s, maxInput)
+			})
+		}
+	}
+}
+
+// A rule whose verdict request fits its half of a request is judged, even
+// when its detail request costs more than that half: the detail request
+// goes out alone, and the diff keeps what it leaves (strspc-manager-i9wo).
+func TestEvaluateBatch_JudgesARuleWhoseDetailRequestFits(t *testing.T) {
+	const maxInput = 8000
+	available := maxInput - plan.EstimateTokens(prompt.System()) - requestOverheadTokens
+	in := noteRule(t, available/2)
+	if d := modeFor(ruleeval.BatchRequest{}).detailTokens(in); d <= available/2 || d > available*3/4 {
+		t.Fatalf("the detail request (~%d tokens) does not fall between %d and %d", d, available/2, available*3/4)
+	}
+	s := budgetScript(0, false)
+	p := New(Config{Name: "test", Model: "m", Identity: "/effort=low", MaxInputTokens: maxInput, MaxRulesPerRequest: 40, Concurrency: 1}, s)
+	resp, err := batch(t, p, ruleeval.DetailViolated, in)
+	if err != nil || len(resp.Errors) != 0 {
+		t.Fatalf("err = %v, errors = %v", err, resp.Errors)
+	}
+	if v := resp.Verdicts["CMD-001"]; v == nil || v.Verdict != ruleeval.Violated || v.Explanation == "" {
+		t.Errorf("CMD-001 = %+v, want a detailed violation", v)
+	}
+	checkFits(t, s, maxInput)
+}
+
+// A rule too large to send is reported with the cost that kept it out: its
+// verdict request when that exceeds half of a request, its detail request
+// when that would leave the diff less than a quarter.
+func TestEvaluateBatch_ReportsTheCostOfARuleTooLarge(t *testing.T) {
+	const available = 1600
+	maxInput := plan.EstimateTokens(prompt.System()) + requestOverheadTokens + available
+	big := rule("BIG-001")
+	big.Rule.Body = strings.Repeat("x", 4*available)
+	heavy := noteRule(t, available/2)
+	detailCost := modeFor(ruleeval.BatchRequest{}).detailTokens(heavy)
+	if detailCost <= available*3/4 {
+		t.Fatalf("the detail request (~%d tokens) fits %d", detailCost, available*3/4)
+	}
+	for _, tc := range []struct {
+		name string
+		in   ruleeval.RuleInput
+		want string
+	}{
+		{"verdict", big, fmt.Sprintf("rule BIG-001 (~%d tokens with notes) exceeds the rules budget of ~%d tokens", verdictCost(big), available/2)},
+		{"detail", heavy, fmt.Sprintf("rule CMD-001 (~%d tokens in its detail request) exceeds the rules budget of ~%d tokens for a detail request", detailCost, available*3/4)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := budgetScript(0, false)
+			p := New(Config{Name: "test", Model: "m", Identity: "/effort=low", MaxInputTokens: maxInput, MaxRulesPerRequest: 40, Concurrency: 1}, s)
+			resp, err := batch(t, p, ruleeval.DetailViolated, tc.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(resp.Errors) != 1 || !strings.Contains(resp.Errors[0].Error(), tc.want) {
+				t.Errorf("errors = %v, want one containing %q", resp.Errors, tc.want)
+			}
+			if len(s.reqs) != 0 || len(resp.Verdicts) != 0 {
+				t.Errorf("%d requests, verdicts %v, want none", len(s.reqs), resp.Verdicts)
+			}
+		})
+	}
+}
+
+// Whatever the rules, notes, diff or files, no request exceeds
+// MaxInputTokens: verdicts, re-asks, details, extractions and judgements
+// alike. Notes reach past the rules budget at the smaller limits, so rules
+// near both refusal thresholds are planned too.
+func TestEvaluateBatch_RequestsFitMaxInput(t *testing.T) {
+	for seed := range int64(8) {
+		rng := rand.New(rand.NewSource(seed))
+		for range 25 {
+			maxInput := []int{6000, 8000, 12000, 30000}[rng.Intn(4)]
+			inputs := make([]ruleeval.RuleInput, 1+rng.Intn(50))
+			for i := range inputs {
+				inputs[i] = rule(fmt.Sprintf("CMD-%03d", i+1))
+				if rng.Intn(2) == 0 {
+					inputs[i].Notes = []entity.Note{{ID: inputs[i].Rule.ID + "/01", RuleRef: inputs[i].Rule.ID, Type: "rationale", Content: strings.Repeat("why ", rng.Intn(1500))}}
+				}
+			}
+			level := ruleeval.DetailViolated
+			if rng.Intn(2) == 0 {
+				level = ruleeval.DetailCompliant
+			}
+			req := ruleeval.BatchRequest{EntityID: "CMD", Inputs: inputs, Detail: level}
+			if rng.Intn(2) == 0 {
+				for f := range 1 + rng.Intn(4) {
+					req.Diff += lineDiff(fmt.Sprintf("src/f%d.go", f), rng.Intn(400))
+				}
+			} else {
+				for f := range 1 + rng.Intn(4) {
+					req.Files = append(req.Files, ruleeval.File{Path: fmt.Sprintf("src/f%d.go", f), Content: strings.Repeat("x := someFunctionCall(argument)\n", rng.Intn(1200))})
+				}
+			}
+			s := budgetScript(rng.Intn(6), rng.Intn(3) == 0)
+			p := New(Config{Name: "test", Model: "m", Identity: "/effort=low", MaxInputTokens: maxInput, MaxRulesPerRequest: 40, Concurrency: 1}, s)
+			if _, err := p.EvaluateBatch(context.Background(), req); err != nil {
+				t.Fatalf("seed %d: %v", seed, err)
+			}
+			checkFits(t, s, maxInput)
+		}
+	}
+}
+
+// The budget leaves room to ask a verdict request again: its re-ask carries
+// the reply, a verdict for each rule, and names every rule it left out. A
+// diff that would fill the budget without that room is split, so that a
+// reply that leaves a rule out is asked again, and the re-ask fits.
+func TestEvaluateBatch_BudgetLeavesRoomForAReask(t *testing.T) {
+	const maxInput = 30000
+	inputs := make([]ruleeval.RuleInput, 40)
+	for i := range inputs {
+		inputs[i] = rule(fmt.Sprintf("CMD-%03d", i+1))
+	}
+	s := budgetScript(0, true)
+	p := New(Config{Name: "test", Model: "m", Identity: "/effort=low", MaxInputTokens: maxInput, MaxRulesPerRequest: len(inputs), Concurrency: 1}, s)
+	m := modeFor(ruleeval.BatchRequest{})
+	groups, _, budget, _ := p.planRules(m.system, prompt.VerdictSchema, m.detailTokens, nil, inputs)
+	if len(groups) != 1 {
+		t.Fatalf("%d groups, want one", len(groups))
+	}
+	// Two files that fill the budget left without the room for a re-ask:
+	// the reply and the re-ask then split them.
+	var diff string
+	for n := 1; ; n++ {
+		d := lineDiff("src/a.go", n) + lineDiff("src/b.go", n)
+		if plan.EstimateTokens(prompt.DiffBlock(d)) > budget {
+			break
+		}
+		diff = d
+	}
+	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{EntityID: "CMD", Inputs: inputs, Diff: diff, Detail: ruleeval.DetailViolated})
+	if err != nil || len(resp.Errors) != 0 {
+		t.Fatalf("err = %v, errors = %v", err, resp.Errors)
+	}
+	reasked := false
+	for _, r := range s.reqs {
+		reasked = reasked || (r.SchemaName == "verdicts" && len(r.Messages) == 4)
+	}
+	if !reasked {
+		t.Error("the verdict request was not asked again")
+	}
+	checkFits(t, s, maxInput)
 }
