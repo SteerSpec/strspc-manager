@@ -195,3 +195,45 @@ func TestWithReadFile_Error(t *testing.T) {
 		t.Errorf("want RR008 with the reader's error, got %v", res.Diagnostics)
 	}
 }
+
+// The files of a github:// dependency are read through the reader, from the
+// directory the fetcher extracted them to, and its bytes are what resolve.
+func TestWithReadFile_RemoteDependency(t *testing.T) {
+	fetcher := remoteFetcher(t, tarballFromDir(t, "o-r-abc", "rules/dep", absTestdata(t, "dep-a")))
+	var read []string
+	reader := WithReadFile(func(path string) ([]byte, error) {
+		read = append(read, path)
+		data, err := entity.ReadFile(path)
+		if filepath.Base(path) == "realm.json" {
+			data = []byte(strings.Replace(string(data), `"0.1.0"`, `"0.3.0"`, 1))
+		}
+		return data, err
+	})
+	rf := remoteParent("dev.dep.a", "0.1.0", "github://o/r@v0.1.0/rules/dep")
+	got, res := New(WithRemoteFetcher(fetcher), reader).Resolve(context.Background(), rf, absTestdata(t, "parent"))
+	if len(diagsFor(res, "RR004", `found "0.3.0"`)) != 1 || len(got.Dependencies) != 0 {
+		t.Errorf("want RR004 for the reader's version, got %v", res.Diagnostics)
+	}
+	var cached []string
+	for _, p := range read {
+		if strings.HasPrefix(p, fetcher.CacheDir) {
+			cached = append(cached, filepath.Base(p))
+		}
+	}
+	if !slices.Contains(cached, "realm.json") {
+		t.Errorf("read %v, want the cached realm.json read through the reader", read)
+	}
+
+	// With the bytes as they are, the cached entity file is read through it too.
+	read = nil
+	got, res = New(WithRemoteFetcher(fetcher), WithReadFile(func(path string) ([]byte, error) {
+		read = append(read, path)
+		return entity.ReadFile(path)
+	})).Resolve(context.Background(), rf, absTestdata(t, "parent"))
+	if !res.OK() || len(got.Dependencies) != 1 {
+		t.Fatalf("want the dependency resolved, got %v", res.Diagnostics)
+	}
+	if p := got.Dependencies[0].EUIDs["DEP"]; !strings.HasPrefix(p, fetcher.CacheDir) || !slices.Contains(read, p) {
+		t.Errorf("DEP at %q, read %v; want it read through the reader from the cache", p, read)
+	}
+}

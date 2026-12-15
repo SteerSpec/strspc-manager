@@ -136,7 +136,10 @@ func WithBaseDir(dir string) Option {
 // else is resolved. read gets the path the resolver opens, which
 // ResolvedFile.Path reports, and may be asked for one manifest more than once:
 // return the same bytes each time for one view of the file. Its error is a read
-// error (RSV002). Wrap entity.ReadFile to keep its refusal of links.
+// error: RSV002 for an entity file; for a manifest read for a Realm's kind it
+// is silent, and the Realm counts as a code Realm's. A caller that must fail
+// on every refusal records them in read. Wrap entity.ReadFile to keep its
+// refusal of links.
 func WithReadFile(read entity.ReadFileFunc) Option {
 	return func(c *Config) { c.ReadFile = read }
 }
