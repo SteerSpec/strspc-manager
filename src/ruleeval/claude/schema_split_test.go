@@ -37,10 +37,15 @@ type grammarServer struct {
 	// per-rule values: string (verdicts), array (extraction), object
 	// (judgement).
 	refusedKinds map[string]int
+	// bodies holds the body of every request, in order.
+	bodies []string
 }
 
 func (g *grammarServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
+	g.mu.Lock()
+	g.bodies = append(g.bodies, string(body))
+	g.mu.Unlock()
 	var req struct {
 		OutputConfig struct {
 			Format struct {
@@ -278,5 +283,81 @@ func TestEvaluateBatch_CountsTheVerdictSchemaInTheBudget(t *testing.T) {
 	checkAllCompliant(t, resp, err, inputs)
 	if len(g.answered) < 2 {
 		t.Errorf("answered %d verdict requests, want the rules split by their schema", len(g.answered))
+	}
+}
+
+// detailBudgets returns, for one rule under system, the tokens left for the
+// diff or files by its verdict request and by its detail request, the
+// larger as claude sends them: the schema once, as the output format.
+func detailBudgets(t *testing.T, maxInput int, system string, in ruleeval.RuleInput, detailSchema func() map[string]any, instruction func(string, ruleeval.Verdict) string) (verdictFit, detailFit int) {
+	t.Helper()
+	schema := func(s map[string]any) int {
+		b, err := json.Marshal(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return claude.EstimateTokens(string(b))
+	}
+	available := maxInput - claude.EstimateTokens(system) - 256
+	rules := claude.EstimateTokens(prompt.RulesBlock([]ruleeval.RuleInput{in}))
+	verdictFit = available - rules - schema(prompt.VerdictSchema([]string{in.Rule.ID}))
+	detailFit = available - rules - schema(detailSchema()) -
+		max(claude.EstimateTokens(instruction(in.Rule.ID, ruleeval.Violated)), claude.EstimateTokens(instruction(in.Rule.ID, ruleeval.Compliant)))
+	if detailFit >= verdictFit {
+		t.Fatalf("the detail request is not the larger: %d >= %d", detailFit, verdictFit)
+	}
+	return verdictFit, detailFit
+}
+
+// A diff that fits the verdict request but not the detail request, whose
+// schema and instruction are larger, is split rather than sent whole and
+// overflowing at the detail step (strspc-manager-lggd).
+func TestEvaluateBatch_BudgetCountsTheDetailRequest(t *testing.T) {
+	const maxInput = 20000
+	in := manyRules(1)[0]
+	verdictFit, detailFit := detailBudgets(t, maxInput, prompt.System(), in, prompt.DetailSchema, prompt.DetailInstructionFor)
+	// Two files whose diff falls between the two budgets.
+	var diff string
+	for n := 1; ; n++ {
+		diff = bigHunkDiff("src/a.go", n) + bigHunkDiff("src/b.go", n)
+		if claude.EstimateTokens(prompt.DiffBlock(diff)) >= (detailFit+verdictFit)/2 {
+			break
+		}
+	}
+	if claude.EstimateTokens(prompt.DiffBlock(diff)) > verdictFit {
+		t.Fatalf("the diff does not fit the verdict request")
+	}
+	g := &grammarServer{limit: 1000}
+	p := g.provider(t, func(c *claude.Config) { c.MaxInputTokens = maxInput })
+	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{EntityID: "CMD", Inputs: []ruleeval.RuleInput{in}, Diff: diff, Detail: ruleeval.DetailCompliant})
+	checkAllCompliant(t, resp, err, []ruleeval.RuleInput{in})
+	if len(g.answered) < 2 {
+		t.Errorf("%d verdict requests, want the diff split so that its detail requests fit", len(g.answered))
+	}
+}
+
+// A file set that fits the verdict request but not the detail request is
+// audited in parts rather than sent whole (strspc-manager-lggd).
+func TestAudit_BudgetCountsTheDetailRequest(t *testing.T) {
+	const maxInput = 20000
+	in := manyRules(1)[0]
+	verdictFit, detailFit := detailBudgets(t, maxInput, prompt.AuditSystem(), in, prompt.AuditDetailSchema, prompt.AuditDetailInstruction)
+	// A file whose rendering falls between the two budgets.
+	f := ruleeval.File{Path: "src/a.go"}
+	var b strings.Builder
+	for {
+		b.WriteString("x := 1\n")
+		lines := strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n")
+		if claude.EstimateTokens(prompt.FilesBlock(prompt.FileSlice(f.Path, 1, len(lines), lines))) >= (detailFit+verdictFit)/2 {
+			break
+		}
+	}
+	f.Content = b.String()
+	g := &grammarServer{limit: 1000}
+	p := g.provider(t, func(c *claude.Config) { c.MaxInputTokens = maxInput })
+	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{EntityID: "CMD", Inputs: []ruleeval.RuleInput{in}, Files: []ruleeval.File{f}, Detail: ruleeval.DetailCompliant})
+	checkAllCompliant(t, resp, err, []ruleeval.RuleInput{in})
+	if len(g.bodies) == 0 || !isExtractRequest(g.bodies[0]) {
+		t.Errorf("the file set was sent whole, though its detail request would not fit")
 	}
 }

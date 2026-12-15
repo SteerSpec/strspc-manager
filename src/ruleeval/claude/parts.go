@@ -37,7 +37,8 @@ func (p *Provider) auditConfig() audit.Config {
 			return parse(text)
 		},
 		PlanRules: func(system string, schema func(ids []string) map[string]any, inputs []ruleeval.RuleInput) audit.RulePlan {
-			rp := p.planRules(system, schema, inputs)
+			// An audit in parts sends no detail request.
+			rp := p.planRules(system, schema, nil, inputs)
 			return audit.RulePlan{Groups: rp.groups, Budget: rp.budget, Errs: rp.errs}
 		},
 		RunAll:            p.runAll,
