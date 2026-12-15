@@ -133,8 +133,12 @@ func WithOrigin(ref remote.Ref) Option {
 // WithReadFile makes the resolver parse the bytes read returns for each file it
 // would read (Config.ReadFile), so a caller that validates each file in read
 // and returns the bytes it validated knows nothing else is resolved.
-// read gets the path the resolver opens, which is relative when baseDir is,
-// and may be asked for one path more than once: return the same bytes each
+// read gets the path the resolver opens. The entity files below baseDir,
+// outside its sub-realms, come joined to baseDir as given, so relative when
+// baseDir is; every other file (sub-realm files and manifests, dependencies,
+// parent manifests, manifests read for a Realm's kind) comes as an absolute
+// path. A caller that keys on paths normalises them with filepath.Abs. read
+// may be asked for one path more than once: return the same bytes each
 // time for one view of the file. Nil bytes with no error are an empty file,
 // which doesn't parse. Its error is treated as a read error from
 // disk would be: reported, mostly as RR002 or RR008, except where such an
