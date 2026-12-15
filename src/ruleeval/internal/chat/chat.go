@@ -178,7 +178,8 @@ func (p *Provider) promptVersion(auditPlan int) string {
 // on their verdict request alone and checks each rule's detail request on
 // its own; 5 counts the tags of the diff or files block against its budget,
 // which changes how an audit is planned too, and the newlines that join a
-// request's blocks (joinTokens).
+// request's blocks (joinTokens), and leaves room to ask a rule's detail
+// request again when its reply comes back empty.
 const planVersion = 5
 
 // auditPlanVersion counts changes to how an audit alone is planned, such as
@@ -318,7 +319,7 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 		return out, nil
 	}
 	m := modeFor(req)
-	groups, blocks, budget, errs := p.planRules(m.system, prompt.VerdictSchema, m.detailTokens, verdictReaskTokens, req.Inputs)
+	groups, blocks, budget, errs := p.planRules(m.system, prompt.VerdictSchema, m.detailTokens, reasks{verdict: verdictReaskTokens, detail: detailReaskTokens}, req.Inputs)
 	var (
 		chunks   []string
 		block    func(string) string
@@ -397,11 +398,11 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 // detail request costs beside the diff or files. A detail request carries
 // one rule, so it does not count against its group; a rule whose detail
 // request would leave the code less than one part in plan.DetailShare of
-// the tokens is not sent. reask, when set, is what asking a group's request
-// again adds to it. The budget leaves room for the larger of a group's
-// request, asked again, and its rules' detail requests, so that a diff or
-// file set that fits the one fits the others too.
-func (p *Provider) planRules(system string, schema func(ids []string) map[string]any, detail func(ruleeval.RuleInput) int, reask func(ids []string) int, inputs []ruleeval.RuleInput) (groups [][]ruleeval.RuleInput, blocks []string, budget int, errs []error) {
+// the tokens is not sent. again is what asking a request again adds to it.
+// The budget leaves room for the larger of a group's request and its rules'
+// detail requests, each asked again, so that a diff or file set that fits
+// the one fits the others too.
+func (p *Provider) planRules(system string, schema func(ids []string) map[string]any, detail func(ruleeval.RuleInput) int, again reasks, inputs []ruleeval.RuleInput) (groups [][]ruleeval.RuleInput, blocks []string, budget int, errs []error) {
 	available := p.cfg.MaxInputTokens - plan.EstimateTokens(system) - requestOverheadTokens - joinTokens
 	verdictCost := func(in ruleeval.RuleInput) int {
 		return plan.EstimateTokens(prompt.RulesBlock([]ruleeval.RuleInput{in})) + 2*schemaTokens(schema([]string{in.Rule.ID}))
@@ -413,17 +414,33 @@ func (p *Provider) planRules(system string, schema func(ids []string) map[string
 		blocks[i] = prompt.RulesBlock(g)
 		ids := ruleIDs(g)
 		n := plan.EstimateTokens(blocks[i]) + 2*schemaTokens(schema(ids))
-		if reask != nil {
-			n += reask(ids)
+		if again.verdict != nil {
+			n += again.verdict(ids)
 		}
 		maxRulesTokens = max(maxRulesTokens, n)
 		for _, in := range g {
-			if detail != nil {
-				maxRulesTokens = max(maxRulesTokens, detail(in))
+			if detail == nil {
+				continue
 			}
+			n := detail(in)
+			if again.detail != nil {
+				n += again.detail(in.Rule.ID)
+			}
+			maxRulesTokens = max(maxRulesTokens, n)
 		}
 	}
 	return groups, blocks, available - maxRulesTokens, errs
+}
+
+// reasks is what asking a request again adds to it, for the replies whose
+// size is bounded and so can be budgeted: verdict for the verdict request
+// of a group, detail for the detail request of a rule. A nil one reserves
+// nothing. A reply that carries text, such as an explanation, evidence or
+// findings, is bounded only by MaxTokens; ask does not send its re-ask
+// when that would exceed MaxInputTokens.
+type reasks struct {
+	verdict func(ids []string) int
+	detail  func(ruleID string) int
 }
 
 // missingVerdicts is the check failure of a verdict reply that leaves out
@@ -446,6 +463,25 @@ func verdictReaskTokens(ids []string) int {
 		return 0
 	}
 	return plan.EstimateTokens(string(b)) + plan.EstimateTokens(reask(missingVerdicts(ids)))
+}
+
+// emptyDetail is the check failure of a detail reply for ruleID that says
+// neither why nor how surely (strspc-manager#338).
+func emptyDetail(ruleID string) error {
+	return fmt.Errorf("%w: detail for rule %s has no explanation or no confidence", ErrMalformed, ruleID)
+}
+
+// detailReaskTokens estimates what asking the detail request of ruleID
+// again adds to it when its reply came back empty: the reply, with the
+// longest verdict and no explanation, confidence or evidence, and the
+// re-ask.
+func detailReaskTokens(ruleID string) int {
+	b, err := json.Marshal(map[string]any{"verdict": ruleeval.NotApplicable, "explanation": "", "confidence": 0, "evidence": []any{}})
+	if err != nil {
+		// A map of strings, a number and an empty slice always marshals.
+		return 0
+	}
+	return plan.EstimateTokens(string(b)) + plan.EstimateTokens(reask(emptyDetail(ruleID)))
 }
 
 func ruleIDs(group []ruleeval.RuleInput) []string {
@@ -603,7 +639,7 @@ func (p *Provider) detail(ctx context.Context, m mode, diffBlock string, in rule
 		// An empty detail must not confirm a verdict, nor withdraw one
 		// (strspc-manager#338).
 		if strings.TrimSpace(d.Explanation) == "" || d.Confidence <= 0 {
-			return fmt.Errorf("%w: detail for rule %s has no explanation or no confidence", ErrMalformed, in.Rule.ID)
+			return emptyDetail(in.Rule.ID)
 		}
 		return nil
 	})
@@ -636,7 +672,7 @@ func (p *Provider) auditConfig() audit.Config {
 			return p.ask(ctx, system, shared+"\n"+rules, name, schema, func(text string, _ bool) error { return parse(unfence(text)) })
 		},
 		PlanRules: func(system string, schema func(ids []string) map[string]any, inputs []ruleeval.RuleInput) audit.RulePlan {
-			groups, _, budget, errs := p.planRules(system, schema, nil, nil, inputs)
+			groups, _, budget, errs := p.planRules(system, schema, nil, reasks{}, inputs)
 			return audit.RulePlan{Groups: groups, Budget: budget, Errs: errs}
 		},
 		RunAll: func(ctx context.Context, n int, fn func(ctx context.Context, i int) error) error {

@@ -665,7 +665,7 @@ func TestEvaluateBatch_GroupsRulesOnTheirVerdictCost(t *testing.T) {
 						groups = append(groups, requiredIDs(r))
 					}
 				}
-				want, _, _, _ := p.planRules(modeFor(req).system, prompt.VerdictSchema, nil, nil, inputs)
+				want, _, _, _ := p.planRules(modeFor(req).system, prompt.VerdictSchema, nil, reasks{}, inputs)
 				if len(groups) != len(want) {
 					t.Errorf("verdict requests asked for %d groups, want %d, as without detail requests", len(groups), len(want))
 				}
@@ -794,9 +794,12 @@ func requestsFit(t *testing.T, seed int64) {
 // A diff or file set that fills a request to the last byte its budget
 // leaves still fits every request it is sent in, the framing counted: the
 // tags of its block and the newlines that join the blocks of a request are
-// counted with the rest (strspc-manager-vho8). One rule makes its detail
-// request the largest, forty rules their verdict request, asked again.
-// Rule bodies of both parities have the estimates round both ways.
+// counted with the rest (strspc-manager-vho8). Each verdict request is
+// asked again, and with emptyDetail the first detail request too, as its
+// reply comes back empty (strspc-manager#338): the budget leaves room for
+// both re-asks, which are sent. One rule makes its detail request the
+// largest, forty rules their verdict request. Rule bodies of both
+// parities have the estimates round both ways.
 func TestEvaluateBatch_FilledBudgetFits(t *testing.T) {
 	for _, n := range []int{1, 40} {
 		// Forty rules take one request at 30000 tokens.
@@ -809,39 +812,121 @@ func TestEvaluateBatch_FilledBudgetFits(t *testing.T) {
 				inputs[i].Rule.Body += strings.Repeat("!", pad)
 			}
 			for _, files := range []bool{false, true} {
-				t.Run(fmt.Sprintf("rules=%d/pad=%d/%s/files=%v", n, pad, v, files), func(t *testing.T) {
-					run := func(size int) (*script, bool) {
-						req := ruleeval.BatchRequest{EntityID: "CMD", Inputs: inputs, Detail: ruleeval.DetailCompliant}
-						if files {
-							req.Files = []ruleeval.File{{Path: "src/a.go", Content: filler(size)}}
-						} else {
-							req.Diff = fillerDiff("src/a.go", size)
-						}
-						s := verdictScript(v, 0, true)
-						p := New(Config{Name: "test", Model: "m", Identity: "/effort=low", MaxInputTokens: maxInput, MaxRulesPerRequest: n, Concurrency: 1}, s)
-						resp, err := p.EvaluateBatch(context.Background(), req)
-						if err != nil {
-							t.Fatal(err)
-						}
-						verdicts := 0
-						for _, r := range s.reqs {
-							if r.SchemaName == "verdicts" && len(r.Messages) == 2 {
-								verdicts++
+				for _, emptyDetail := range []bool{false, true} {
+					t.Run(fmt.Sprintf("rules=%d/pad=%d/%s/files=%v/emptyDetail=%v", n, pad, v, files, emptyDetail), func(t *testing.T) {
+						run := func(size int) (*script, *ruleeval.BatchResponse) {
+							req := ruleeval.BatchRequest{EntityID: "CMD", Inputs: inputs, Detail: ruleeval.DetailCompliant}
+							if files {
+								req.Files = []ruleeval.File{{Path: "src/a.go", Content: filler(size)}}
+							} else {
+								req.Diff = fillerDiff("src/a.go", size)
 							}
+							s := verdictScript(v, 0, true)
+							if emptyDetail {
+								s = emptyFirstDetail(s)
+							}
+							p := New(Config{Name: "test", Model: "m", Identity: "/effort=low", MaxInputTokens: maxInput, MaxRulesPerRequest: n, Concurrency: 1}, s)
+							resp, err := p.EvaluateBatch(context.Background(), req)
+							if err != nil {
+								t.Fatal(err)
+							}
+							return s, resp
 						}
-						return s, len(resp.Errors) == 0 && verdicts == 1
-					}
-					size := largest(func(size int) bool { _, ok := run(size); return ok })
-					// Both the largest fill and the one before it, which rounds
-					// the other way.
-					for _, size := range []int{size, size - 1} {
-						s, _ := run(size)
-						checkFits(t, s, maxInput)
-					}
-				})
+						// The largest fill sent in one verdict request, whole.
+						size := largest(func(size int) bool {
+							s, _ := run(size)
+							return len(asked(s, "verdicts", 2)) == 1
+						})
+						// Both the largest fill and the one before it, which
+						// rounds the other way.
+						for _, size := range []int{size, size - 1} {
+							s, resp := run(size)
+							if len(resp.Errors) != 0 {
+								t.Errorf("size %d: errors %v", size, resp.Errors)
+							}
+							if len(asked(s, "verdicts", 4)) != 1 {
+								t.Errorf("size %d: the verdict request was not asked again", size)
+							}
+							if emptyDetail && len(asked(s, "detail", 4)) != 1 {
+								t.Errorf("size %d: the empty detail was not asked again", size)
+							}
+							checkFits(t, s, maxInput)
+						}
+					})
+				}
 			}
 		}
 	}
+}
+
+// A part of an audit in parts that fills its extraction request to the
+// last byte its budget leaves still fits, the framing counted: the tags of
+// its files block and the newlines that join the blocks of a request are
+// counted with the rest (strspc-manager-vho8). The first part shows
+// src/a.go alone, whole, and the larger src/b.go follows in parts of its
+// own. Rule bodies of both parities have the estimates round both ways.
+func TestEvaluateBatch_FilledPartFits(t *testing.T) {
+	const maxInput = 8000
+	big := filler(4 * maxInput)
+	for pad := range 2 {
+		in := rule("CMD-001")
+		in.Rule.Body += strings.Repeat("!", pad)
+		t.Run(fmt.Sprintf("pad=%d", pad), func(t *testing.T) {
+			run := func(size int) *script {
+				s := budgetScript(0, false)
+				p := New(Config{Name: "test", Model: "m", Identity: "/effort=low", MaxInputTokens: maxInput, MaxRulesPerRequest: 40, Concurrency: 1}, s)
+				files := []ruleeval.File{{Path: "src/a.go", Content: filler(size)}, {Path: "src/b.go", Content: big}}
+				if _, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{EntityID: "CMD", Inputs: []ruleeval.RuleInput{in}, Files: files, Detail: ruleeval.DetailViolated}); err != nil {
+					t.Fatal(err)
+				}
+				return s
+			}
+			// The largest src/a.go one part shows.
+			size := largest(func(size int) bool {
+				n := 0
+				for _, r := range asked(run(size), "findings", 2) {
+					if strings.Contains(r.Messages[1].Content, `path="src/a.go"`) {
+						n++
+					}
+				}
+				return n == 1
+			})
+			for _, size := range []int{size, size - 1} {
+				checkFits(t, run(size), maxInput)
+			}
+		})
+	}
+}
+
+// asked returns the requests s received under schema with the given
+// number of messages: 2 for a first ask, 4 for a re-ask.
+func asked(s *script, schema string, messages int) []Request {
+	var out []Request
+	for _, r := range s.reqs {
+		if r.SchemaName == schema && len(r.Messages) == messages {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// emptyFirstDetail has s answer its first detail request with a detail
+// that says neither why nor how surely, nor where (strspc-manager#338),
+// under the longest verdict, as long a reply as the budget leaves room for.
+func emptyFirstDetail(s *script) *script {
+	var once sync.Once
+	reply := s.reply
+	s.reply = func(req Request, call int) (*Reply, error) {
+		empty := false
+		if isDetail(req) {
+			once.Do(func() { empty = true })
+		}
+		if empty {
+			return text(`{"verdict":"not_applicable","explanation":"","confidence":0,"evidence":[]}`), nil
+		}
+		return reply(req, call)
+	}
+	return s
 }
 
 // largest returns the largest size, from 1, for which fits holds; fits
@@ -894,7 +979,7 @@ func TestEvaluateBatch_BudgetLeavesRoomForAReask(t *testing.T) {
 	s := budgetScript(0, true)
 	p := New(Config{Name: "test", Model: "m", Identity: "/effort=low", MaxInputTokens: maxInput, MaxRulesPerRequest: len(inputs), Concurrency: 1}, s)
 	m := modeFor(ruleeval.BatchRequest{})
-	groups, _, budget, _ := p.planRules(m.system, prompt.VerdictSchema, m.detailTokens, nil, inputs)
+	groups, _, budget, _ := p.planRules(m.system, prompt.VerdictSchema, m.detailTokens, reasks{}, inputs)
 	if len(groups) != 1 {
 		t.Fatalf("%d groups, want one", len(groups))
 	}
