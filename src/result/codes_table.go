@@ -1157,7 +1157,7 @@ var codeTable = []CodeInfo{
 		Module:   "realm-resolve",
 		Severity: "Warning",
 		Title:    "Override has no effect",
-		Summary:  "The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, exists in the chain but is not Published or Implemented, so it is not inherited and the override has no effect.",
+		Summary:  "The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, exists in the chain but is not Published or Implemented, so it is not inherited and the override has no effect. For a Published or Implemented override of a Retired, Terminated or Abandoned target, this is the report RUL-040 asks for.",
 		Fix:      "Promote the target to Published, or override a rule that is Published or Implemented.",
 	},
 	{

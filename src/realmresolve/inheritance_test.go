@@ -71,6 +71,8 @@ func TestResolveInheritance_Errors(t *testing.T) {
 		{"RR016", `rule OVR-001 overrides "dev.lib:LIBENT-002"`, result.Warning},
 		{"RR015", `rule OVR-002 overrides "dev.lib:LIBENT-009": dev.lib:LIBENT-009 is not a rule of any inherited entity`, result.Error},
 		{"RR015", "rule NOINH-001", result.Error},
+		// LIBKID, in the dependency, already overrides the target (RUL-040).
+		{"RR027", `rule REPL-002 overrides "dev.lib:LIBENT-001": dev.lib:LIBENT-001 is already replaced by dev.lib:LIBKID-001 in LIBKID`, result.Warning},
 		{"RR013", "entity GONEA (through dev.lib:GONEKID)", result.Error},
 		{"RR013", "entity GONEB (through dev.lib:GONEKID)", result.Error},
 		// A sub-realm qualifier under the declared but missing dev.gone
@@ -101,12 +103,12 @@ func TestResolveInheritance_Errors(t *testing.T) {
 			}
 		}
 	}
-	// Exactly the expected set: 3 RR014, 6 RR013, 2 RR015, 1 RR016, 1 RR002.
+	// Exactly the expected set: 3 RR014, 6 RR013, 2 RR015, 1 RR016, 1 RR027, 1 RR002.
 	counts := map[string]int{}
 	for _, d := range res.Diagnostics {
 		counts[d.Code]++
 	}
-	if counts["RR013"] != 6 || counts["RR014"] != 3 || counts["RR015"] != 2 || counts["RR016"] != 1 || counts["RR002"] != 1 || len(res.Diagnostics) != 13 {
+	if counts["RR013"] != 6 || counts["RR014"] != 3 || counts["RR015"] != 2 || counts["RR016"] != 1 || counts["RR027"] != 1 || counts["RR002"] != 1 || len(res.Diagnostics) != 14 {
 		t.Errorf("diagnostic counts = %v", counts)
 	}
 }
