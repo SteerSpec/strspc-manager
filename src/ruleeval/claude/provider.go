@@ -266,7 +266,7 @@ func (p *Provider) Model() string { return p.cfg.Model }
 func (p *Provider) MaxRulesPerRequest() int { return p.cfg.MaxRulesPerRequest }
 
 // PromptVersion returns the prompt revision qualified by the effort level
-// and the split configuration, e.g. "v9/effort=medium/split=100000,40,2/1,plan=4".
+// and the split configuration, e.g. "v9/effort=medium/split=100000,40,2/1,plan=5".
 // Effort changes how carefully the model judges the same prompt, so it is
 // part of the cache identity: raising effort must not reuse a verdict
 // produced at a lower one. The split configuration (MaxInputTokens,
@@ -279,7 +279,7 @@ func (p *Provider) PromptVersion() string {
 
 // AuditPromptVersion returns the audit prompt revision with the prompt
 // revision it shares the rules block and verdict schema with, qualified as
-// PromptVersion is, e.g. "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=4".
+// PromptVersion is, e.g. "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=5".
 // The split configuration matters even more to an audit, where something
 // missing from a set that fits one request is a violation that a part may
 // not report. The provider audits every request whose Files are set
@@ -323,8 +323,10 @@ func (p *Provider) CheckConflict(ctx context.Context, req ruleeval.ConflictReque
 // reused. Audits use planRules too, so both PromptVersion and
 // AuditPromptVersion name it. 2 counts the verdict schema against a diff's
 // budget; 3 budgets each rule's detail request too; 4 groups rules on their
-// verdict request alone and checks each rule's detail request on its own.
-const planVersion = 4
+// verdict request alone and checks each rule's detail request on its own;
+// 5 counts the tags of the diff or files block against its budget, which
+// changes how an audit is planned too.
+const planVersion = 5
 
 // auditPlanVersion counts changes to how an audit alone is planned, such as
 // the plan of an audit in parts, which only AuditPromptVersion names, so

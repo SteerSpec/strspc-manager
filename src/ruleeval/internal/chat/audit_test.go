@@ -238,7 +238,7 @@ func TestAuditPromptVersion(t *testing.T) {
 func TestAudit_BudgetCountsDetailRequest(t *testing.T) {
 	in := rule("CMD-001")
 	p := New(Config{Name: "test", Model: "m", Identity: "/effort=low", MaxInputTokens: 20000, MaxRulesPerRequest: 40, Concurrency: 1}, &script{})
-	available := p.cfg.MaxInputTokens - plan.EstimateTokens(prompt.AuditSystem()) - requestOverheadTokens
+	available := p.cfg.MaxInputTokens - plan.EstimateTokens(prompt.AuditSystem()) - requestOverheadTokens - joinTokens
 	rules := plan.EstimateTokens(prompt.RulesBlock([]ruleeval.RuleInput{in}))
 	verdictFit := available - rules - 2*schemaTokens(prompt.VerdictSchema([]string{in.Rule.ID}))
 	detailFit := available - rules - plan.EstimateTokens(prompt.AuditDetailInstruction(in.Rule.ID, ruleeval.Violated)) - 2*schemaTokens(prompt.AuditDetailSchema())
@@ -290,7 +290,7 @@ func TestAudit_JudgePlanCountsTheSchemaTwice(t *testing.T) {
 	schema := schemaTokens(prompt.JudgeSchema([]string{inputs[0].Rule.ID}))
 	// Room for every rule with its schema once and half again: one
 	// judgement if the schema counted once, more if it counts twice.
-	maxInput := plan.EstimateTokens(prompt.AuditJudgeSystem()) + requestOverheadTokens + plan.EstimateTokens(scope) + once + n*schema/2
+	maxInput := plan.EstimateTokens(prompt.AuditJudgeSystem()) + requestOverheadTokens + joinTokens + plan.EstimateTokens(scope) + once + n*schema/2
 
 	s := partsScript("compliant")
 	p := New(Config{Name: "test", Model: "m", Identity: "/effort=low", MaxInputTokens: maxInput, MaxRulesPerRequest: 40, Concurrency: 1}, s)

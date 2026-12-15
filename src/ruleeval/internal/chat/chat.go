@@ -44,6 +44,12 @@ const Version = "1"
 // instruction when computing the diff budget.
 const requestOverheadTokens = 256
 
+// joinTokens is what the newlines that join the blocks of a user turn cost:
+// three at most, in a detail request (the diff, the rule, its instruction
+// and the JSON instruction). The planner counts them with the framing; ask
+// sends them as text.
+const joinTokens = 2
+
 // Sentinel errors, wrapped with context; test with errors.Is.
 var (
 	// ErrRefused is returned when the model declines to answer.
@@ -151,7 +157,7 @@ func (p *Provider) MaxRulesPerRequest() int { return p.cfg.MaxRulesPerRequest }
 
 // PromptVersion returns the prompt revision qualified by the engine version,
 // the identity and the split configuration, e.g.
-// "v9/chat=1/effort=medium/split=100000,40,2/1,plan=4". As for claude, a
+// "v9/chat=1/effort=medium/split=100000,40,2/1,plan=5". As for claude, a
 // verdict judged in parts must not be reused where the diff fits one
 // request.
 func (p *Provider) PromptVersion() string {
@@ -170,8 +176,10 @@ func (p *Provider) promptVersion(auditPlan int) string {
 // parts. 2 budgets each rule's detail request too; 3 counts the judgement
 // schema of an audit in parts twice, as a request carries it; 4 groups rules
 // on their verdict request alone and checks each rule's detail request on
-// its own.
-const planVersion = 4
+// its own; 5 counts the tags of the diff or files block against its budget,
+// which changes how an audit is planned too, and the newlines that join a
+// request's blocks (joinTokens).
+const planVersion = 5
 
 // auditPlanVersion counts changes to how an audit alone is planned, such as
 // the judge plan of an audit in parts, which only AuditPromptVersion names,
@@ -181,7 +189,7 @@ const planVersion = 4
 const auditPlanVersion = 0
 
 // AuditPromptVersion returns the audit prompt revision with the prompt
-// version, e.g. "audit-a3+v9/chat=1/effort=medium/split=100000,40,2/1,plan=4"
+// version, e.g. "audit-a3+v9/chat=1/effort=medium/split=100000,40,2/1,plan=5"
 // (ruleeval.Auditor). The split configuration matters even more to an
 // audit, where a file set too large for one request is audited in parts.
 func (p *Provider) AuditPromptVersion() string {
@@ -394,7 +402,7 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 // request, asked again, and its rules' detail requests, so that a diff or
 // file set that fits the one fits the others too.
 func (p *Provider) planRules(system string, schema func(ids []string) map[string]any, detail func(ruleeval.RuleInput) int, reask func(ids []string) int, inputs []ruleeval.RuleInput) (groups [][]ruleeval.RuleInput, blocks []string, budget int, errs []error) {
-	available := p.cfg.MaxInputTokens - plan.EstimateTokens(system) - requestOverheadTokens
+	available := p.cfg.MaxInputTokens - plan.EstimateTokens(system) - requestOverheadTokens - joinTokens
 	verdictCost := func(in ruleeval.RuleInput) int {
 		return plan.EstimateTokens(prompt.RulesBlock([]ruleeval.RuleInput{in})) + 2*schemaTokens(schema([]string{in.Rule.ID}))
 	}
@@ -616,7 +624,7 @@ func (p *Provider) auditConfig() audit.Config {
 		MaxTokens:             p.cfg.MaxTokens,
 		MaxInputTokens:        p.cfg.MaxInputTokens,
 		MaxRulesPerRequest:    p.cfg.MaxRulesPerRequest,
-		RequestOverheadTokens: requestOverheadTokens,
+		RequestOverheadTokens: requestOverheadTokens + joinTokens,
 		// ask sends the schema as the request's and quotes it in the JSON
 		// instruction.
 		SchemaCopies: 2,

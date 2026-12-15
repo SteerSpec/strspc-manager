@@ -500,11 +500,12 @@ func TestDescribe(t *testing.T) {
 		t.Errorf("PromptVersion = %q", got)
 	}
 	// A verdict planned before the judge plan counted the schema twice
-	// (plan 2, strspc-manager-8iyk) or before rules were grouped on their
-	// verdict request alone (plan 3, strspc-manager-i9wo) must not be
-	// reused.
-	if got := p.PromptVersion(); !strings.HasSuffix(got, ",plan=4") {
-		t.Errorf("PromptVersion = %q, want planner 4", got)
+	// (plan 2, strspc-manager-8iyk), before rules were grouped on their
+	// verdict request alone (plan 3, strspc-manager-i9wo) or before the
+	// tags of the diff or files block and the newlines joining a request's
+	// blocks were budgeted (plan 4, strspc-manager-vho8) must not be reused.
+	if got := p.PromptVersion(); !strings.HasSuffix(got, ",plan=5") {
+		t.Errorf("PromptVersion = %q, want planner 5", got)
 	}
 	// The audit planner has its own version, so a change to it alone leaves
 	// diff verdicts cached. Until it changes, the audit version is the one
@@ -534,6 +535,11 @@ func TestDecode(t *testing.T) {
 // gives each rule of an extraction findings findings. With missFirst, the
 // first verdict reply leaves a rule out, so that it is asked again.
 func budgetScript(findings int, missFirst bool) *script {
+	return verdictScript("violated", findings, missFirst)
+}
+
+// verdictScript is budgetScript answering every rule v.
+func verdictScript(v string, findings int, missFirst bool) *script {
 	var once sync.Once
 	return &script{reply: func(req Request, _ int) (*Reply, error) {
 		ids := requiredIDs(req)
@@ -550,9 +556,9 @@ func budgetScript(findings int, missFirst bool) *script {
 			b, _ := json.Marshal(m)
 			return text(string(b)), nil
 		case req.Messages[0].Content == prompt.AuditJudgeSystem():
-			return text(judgement(ids, "violated")), nil
+			return text(judgement(ids, v)), nil
 		case isDetail(req):
-			return text(detail("violated", "Broken.", 0.9)), nil
+			return text(detail(v, "Broken.", 0.9)), nil
 		}
 		m := map[string]string{}
 		for i, id := range ids {
@@ -561,7 +567,7 @@ func budgetScript(findings int, missFirst bool) *script {
 				once.Do(func() { skip = true })
 			}
 			if !skip {
-				m[id] = "violated"
+				m[id] = v
 			}
 		}
 		b, _ := json.Marshal(m)
@@ -569,8 +575,9 @@ func budgetScript(findings int, missFirst bool) *script {
 	}}
 }
 
-// sentTokens estimates what a request sends: every message and the
-// schema, which ask also quotes in the JSON instruction.
+// sentTokens estimates the text a request sends: every message and the
+// schema, which ask also quotes in the JSON instruction. It leaves out the
+// framing, which requestTokens counts.
 func sentTokens(req Request) int {
 	n := schemaTokens(req.Schema)
 	for _, m := range req.Messages {
@@ -579,12 +586,13 @@ func sentTokens(req Request) int {
 	return n
 }
 
-// checkFits fails unless every request the script received sends no more
-// than maxInput tokens.
+// checkFits fails unless every request the script received fits maxInput,
+// counted as the planner counts it (requestTokens): its text, its schema
+// and the framing.
 func checkFits(t *testing.T, s *script, maxInput int) {
 	t.Helper()
 	for i, req := range s.reqs {
-		if n := sentTokens(req); n > maxInput {
+		if n := requestTokens(req); n > maxInput {
 			t.Errorf("request %d (%s): ~%d tokens, over MaxInputTokens %d", i+1, req.SchemaName, n, maxInput)
 		}
 	}
@@ -680,7 +688,7 @@ func TestEvaluateBatch_GroupsRulesOnTheirVerdictCost(t *testing.T) {
 // goes out alone, and the diff keeps what it leaves (strspc-manager-i9wo).
 func TestEvaluateBatch_JudgesARuleWhoseDetailRequestFits(t *testing.T) {
 	const maxInput = 8000
-	available := maxInput - plan.EstimateTokens(prompt.System()) - requestOverheadTokens
+	available := maxInput - plan.EstimateTokens(prompt.System()) - requestOverheadTokens - joinTokens
 	in := noteRule(t, available/2)
 	if d := modeFor(ruleeval.BatchRequest{}).detailTokens(in); d <= available/2 || d > available*3/4 {
 		t.Fatalf("the detail request (~%d tokens) does not fall between %d and %d", d, available/2, available*3/4)
@@ -702,7 +710,7 @@ func TestEvaluateBatch_JudgesARuleWhoseDetailRequestFits(t *testing.T) {
 // when that would leave the diff less than a quarter.
 func TestEvaluateBatch_ReportsTheCostOfARuleTooLarge(t *testing.T) {
 	const available = 1600
-	maxInput := plan.EstimateTokens(prompt.System()) + requestOverheadTokens + available
+	maxInput := plan.EstimateTokens(prompt.System()) + requestOverheadTokens + joinTokens + available
 	big := rule("BIG-001")
 	big.Rule.Body = strings.Repeat("x", 4*available)
 	heavy := noteRule(t, available/2)
@@ -736,43 +744,141 @@ func TestEvaluateBatch_ReportsTheCostOfARuleTooLarge(t *testing.T) {
 }
 
 // Whatever the rules, notes, diff or files, no request exceeds
-// MaxInputTokens: verdicts, re-asks, details, extractions and judgements
-// alike. Notes reach past the rules budget at the smaller limits, so rules
-// near both refusal thresholds are planned too.
+// MaxInputTokens, its framing counted: verdicts, re-asks, details,
+// extractions and judgements alike. Notes reach past the rules budget at
+// the smaller limits, so rules near both refusal thresholds are planned
+// too.
 func TestEvaluateBatch_RequestsFitMaxInput(t *testing.T) {
 	for seed := range int64(8) {
-		rng := rand.New(rand.NewSource(seed))
-		for range 25 {
-			maxInput := []int{6000, 8000, 12000, 30000}[rng.Intn(4)]
-			inputs := make([]ruleeval.RuleInput, 1+rng.Intn(50))
+		requestsFit(t, seed)
+	}
+}
+
+// requestsFit plans and runs the random batches of seed and checks that
+// every request fits.
+func requestsFit(t *testing.T, seed int64) {
+	t.Helper()
+	rng := rand.New(rand.NewSource(seed))
+	for range 25 {
+		maxInput := []int{6000, 8000, 12000, 30000}[rng.Intn(4)]
+		inputs := make([]ruleeval.RuleInput, 1+rng.Intn(50))
+		for i := range inputs {
+			inputs[i] = rule(fmt.Sprintf("CMD-%03d", i+1))
+			if rng.Intn(2) == 0 {
+				inputs[i].Notes = []entity.Note{{ID: inputs[i].Rule.ID + "/01", RuleRef: inputs[i].Rule.ID, Type: "rationale", Content: strings.Repeat("why ", rng.Intn(1500))}}
+			}
+		}
+		level := ruleeval.DetailViolated
+		if rng.Intn(2) == 0 {
+			level = ruleeval.DetailCompliant
+		}
+		req := ruleeval.BatchRequest{EntityID: "CMD", Inputs: inputs, Detail: level}
+		if rng.Intn(2) == 0 {
+			for f := range 1 + rng.Intn(4) {
+				req.Diff += lineDiff(fmt.Sprintf("src/f%d.go", f), rng.Intn(400))
+			}
+		} else {
+			for f := range 1 + rng.Intn(4) {
+				req.Files = append(req.Files, ruleeval.File{Path: fmt.Sprintf("src/f%d.go", f), Content: strings.Repeat("x := someFunctionCall(argument)\n", rng.Intn(1200))})
+			}
+		}
+		s := budgetScript(rng.Intn(6), rng.Intn(3) == 0)
+		p := New(Config{Name: "test", Model: "m", Identity: "/effort=low", MaxInputTokens: maxInput, MaxRulesPerRequest: 40, Concurrency: 1}, s)
+		if _, err := p.EvaluateBatch(context.Background(), req); err != nil {
+			t.Fatalf("seed %d: %v", seed, err)
+		}
+		checkFits(t, s, maxInput)
+	}
+}
+
+// A diff or file set that fills a request to the last byte its budget
+// leaves still fits every request it is sent in, the framing counted: the
+// tags of its block and the newlines that join the blocks of a request are
+// counted with the rest (strspc-manager-vho8). One rule makes its detail
+// request the largest, forty rules their verdict request, asked again.
+// Rule bodies of both parities have the estimates round both ways.
+func TestEvaluateBatch_FilledBudgetFits(t *testing.T) {
+	for _, n := range []int{1, 40} {
+		// Forty rules take one request at 30000 tokens.
+		maxInput := map[int]int{1: 8000, 40: 30000}[n]
+		for i, v := range []string{"violated", "compliant", "violated", "compliant"} {
+			pad := i / 2
+			inputs := make([]ruleeval.RuleInput, n)
 			for i := range inputs {
 				inputs[i] = rule(fmt.Sprintf("CMD-%03d", i+1))
-				if rng.Intn(2) == 0 {
-					inputs[i].Notes = []entity.Note{{ID: inputs[i].Rule.ID + "/01", RuleRef: inputs[i].Rule.ID, Type: "rationale", Content: strings.Repeat("why ", rng.Intn(1500))}}
-				}
+				inputs[i].Rule.Body += strings.Repeat("!", pad)
 			}
-			level := ruleeval.DetailViolated
-			if rng.Intn(2) == 0 {
-				level = ruleeval.DetailCompliant
+			for _, files := range []bool{false, true} {
+				t.Run(fmt.Sprintf("rules=%d/pad=%d/%s/files=%v", n, pad, v, files), func(t *testing.T) {
+					run := func(size int) (*script, bool) {
+						req := ruleeval.BatchRequest{EntityID: "CMD", Inputs: inputs, Detail: ruleeval.DetailCompliant}
+						if files {
+							req.Files = []ruleeval.File{{Path: "src/a.go", Content: filler(size)}}
+						} else {
+							req.Diff = fillerDiff("src/a.go", size)
+						}
+						s := verdictScript(v, 0, true)
+						p := New(Config{Name: "test", Model: "m", Identity: "/effort=low", MaxInputTokens: maxInput, MaxRulesPerRequest: n, Concurrency: 1}, s)
+						resp, err := p.EvaluateBatch(context.Background(), req)
+						if err != nil {
+							t.Fatal(err)
+						}
+						verdicts := 0
+						for _, r := range s.reqs {
+							if r.SchemaName == "verdicts" && len(r.Messages) == 2 {
+								verdicts++
+							}
+						}
+						return s, len(resp.Errors) == 0 && verdicts == 1
+					}
+					size := largest(func(size int) bool { _, ok := run(size); return ok })
+					// Both the largest fill and the one before it, which rounds
+					// the other way.
+					for _, size := range []int{size, size - 1} {
+						s, _ := run(size)
+						checkFits(t, s, maxInput)
+					}
+				})
 			}
-			req := ruleeval.BatchRequest{EntityID: "CMD", Inputs: inputs, Detail: level}
-			if rng.Intn(2) == 0 {
-				for f := range 1 + rng.Intn(4) {
-					req.Diff += lineDiff(fmt.Sprintf("src/f%d.go", f), rng.Intn(400))
-				}
-			} else {
-				for f := range 1 + rng.Intn(4) {
-					req.Files = append(req.Files, ruleeval.File{Path: fmt.Sprintf("src/f%d.go", f), Content: strings.Repeat("x := someFunctionCall(argument)\n", rng.Intn(1200))})
-				}
-			}
-			s := budgetScript(rng.Intn(6), rng.Intn(3) == 0)
-			p := New(Config{Name: "test", Model: "m", Identity: "/effort=low", MaxInputTokens: maxInput, MaxRulesPerRequest: 40, Concurrency: 1}, s)
-			if _, err := p.EvaluateBatch(context.Background(), req); err != nil {
-				t.Fatalf("seed %d: %v", seed, err)
-			}
-			checkFits(t, s, maxInput)
 		}
 	}
+}
+
+// largest returns the largest size, from 1, for which fits holds; fits
+// holds for every size below one it holds for.
+func largest(fits func(size int) bool) int {
+	lo, hi := 1, 2
+	for fits(hi) {
+		lo, hi = hi, 2*hi
+	}
+	for hi-lo > 1 {
+		if mid := (lo + hi) / 2; fits(mid) {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	return lo
+}
+
+// filler returns about size bytes of code, in lines of up to 60 bytes.
+func filler(size int) string {
+	var b strings.Builder
+	for b.Len() < size {
+		b.WriteString(strings.Repeat("x", min(59, max(size-b.Len()-1, 0))) + "\n")
+	}
+	return b.String()
+}
+
+// fillerDiff returns a one-file diff that adds filler(size).
+func fillerDiff(path string, size int) string {
+	lines := strings.Split(strings.TrimSuffix(filler(size), "\n"), "\n")
+	var b strings.Builder
+	fmt.Fprintf(&b, "diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1,1 +1,%d @@\n", path, path, path, path, len(lines))
+	for _, l := range lines {
+		b.WriteString("+" + l + "\n")
+	}
+	return b.String()
 }
 
 // The budget leaves room to ask a verdict request again: its re-ask carries

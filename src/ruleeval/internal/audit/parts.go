@@ -59,7 +59,7 @@ func InParts(ctx context.Context, cfg Config, req ruleeval.BatchRequest, out *ru
 		files := cache.toExtract(group)
 		gp := groupParts{files: files}
 		// Lines too large to send were reported with the whole set.
-		gp.parts, gp.shown, _ = chunkFileParts(files, plan.BytesForTokens(rp.Budget))
+		gp.parts, gp.shown, _ = chunkFileParts(files, plan.BytesForTokens(slicesBudget(rp.Budget)))
 		plans[g] = gp
 		for c := range gp.parts {
 			byGroup[g] = append(byGroup[g], len(items))
