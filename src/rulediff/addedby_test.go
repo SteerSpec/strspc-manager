@@ -148,3 +148,50 @@ func TestRD037_RealmNote(t *testing.T) {
 		})
 	}
 }
+
+// CompareDir reads the contributors from the base manifest, as RD023 does:
+// a rename passes when base lists both logins with one github_id, and an entry
+// added or a github_id changed in the same change doesn't count.
+func TestRD037_CompareDirReadsBaseContributors(t *testing.T) {
+	manifest := func(entries ...entity.Contributor) string {
+		data, err := json.Marshal(map[string]any{"realm": map[string]any{"id": "a.b", "contributors": entries}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	file := func(by string) string {
+		f := makeBase()
+		f.Rules[1].AddedBy = by
+		if by != "github:alice" {
+			f.RuleSet.Version, f.RuleSet.Timestamp = "0.2.0", "2026-02-01T00:00:00Z"
+		}
+		data, err := json.Marshal(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	old := entity.Contributor{ID: "github:alice", GitHubID: 1}
+	renamed := entity.Contributor{ID: "github:alice-b", GitHubID: 1}
+	other := entity.Contributor{ID: "github:alice-b", GitHubID: 2}
+	otherWithOldID := entity.Contributor{ID: "github:alice-b", GitHubID: 1}
+	for _, tc := range []struct {
+		name       string
+		base, head string
+		want       bool
+	}{
+		{"base lists both logins", manifest(old, renamed), manifest(old, renamed), false},
+		{"second login added with the rewrite", manifest(old), manifest(old, renamed), true},
+		{"github_id of the second entry changed with the rewrite", manifest(old, other), manifest(old, otherWithOldID), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := tree{"realm.json": tc.base, "TSTENT.json": file("github:alice")}
+			head := tree{"realm.json": tc.head, "TSTENT.json": file("github:alice-b")}
+			res := CompareDir(base.write(t), head.write(t))
+			if got := hasDiag(res, "RD037"); got != tc.want {
+				t.Errorf("RD037 = %v, want %v: %v", got, tc.want, res.Diagnostics)
+			}
+		})
+	}
+}

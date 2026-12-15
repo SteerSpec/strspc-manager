@@ -58,7 +58,8 @@ func RewriteAddedBy(f *entity.File, m map[string]string) (int, error) {
 // RewriteAddedByOptions holds the optional inputs of RewriteAddedByReportWith.
 type RewriteAddedByOptions struct {
 	// Contributors are the contributors the Realm declares (CTRB-004), as
-	// entity.RealmContributors returns them. A change of `added_by` from one
+	// entity.RealmContributors returns them for the tree as it is before the
+	// rewrite, which is the base rule-diff reads them from. A change of `added_by` from one
 	// contributor identifier to another must stay with one contributor
 	// (CTRB-011), as entity.SameContributor decides against this list. Empty
 	// means the Realm declares none, and only a change of case passes.
