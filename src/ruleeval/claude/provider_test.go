@@ -149,15 +149,14 @@ const (
 // hunkHeader matches the header of a unified diff hunk.
 var hunkHeader = regexp.MustCompile(`(?m)^@@ -(\d+),(\d+) \+(\d+),(\d+) @@`)
 
-// fill pads a one-hunk fixture diff with added comment lines, opening its
+// fill pads a one-hunk fixture diff with added comment lines, closing its
 // hunk, until it is fillBytes long, so that one file fits a twoChunks chunk
-// and two do not.
+// and two do not. The lines the scenarios cite keep their numbers.
 func fill(diff string) string {
 	m := hunkHeader.FindStringSubmatchIndex(diff)
 	if m == nil {
 		panic("fill: no hunk in the diff")
 	}
-	end := strings.IndexByte(diff[m[1]:], '\n') + m[1] + 1
 	const pad = "+// This comment fills the fixture so that the file takes most of a chunk.\n"
 	n := 0
 	for len(diff)+n*len(pad) < fillBytes {
@@ -165,7 +164,7 @@ func fill(diff string) string {
 	}
 	added, _ := strconv.Atoi(diff[m[8]:m[9]])
 	header := fmt.Sprintf("@@ -%s,%s +%s,%d @@", diff[m[2]:m[3]], diff[m[4]:m[5]], diff[m[6]:m[7]], added+n)
-	return diff[:m[0]] + header + diff[m[1]:end] + strings.Repeat(pad, n) + diff[end:]
+	return diff[:m[0]] + header + diff[m[1]:] + strings.Repeat(pad, n)
 }
 
 // twoChunks leaves chunkRoom bytes for the diff past the system prompt, the
@@ -1532,5 +1531,52 @@ func TestEvaluateBatch_RefusesAnInsecureRedirect(t *testing.T) {
 	}
 	if !errors.Is(got, httpsonly.ErrInsecureURL) {
 		t.Fatalf("err = %v, errors = %v; want ErrInsecureURL", err, resp.Errors)
+	}
+}
+
+// newFileLine returns line n of the new file of a one-hunk diff, as the
+// hunk shows it.
+func newFileLine(t *testing.T, diff string, n int) string {
+	t.Helper()
+	m := hunkHeader.FindStringSubmatchIndex(diff)
+	line, _ := strconv.Atoi(diff[m[6]:m[7]])
+	for _, l := range strings.Split(diff[strings.IndexByte(diff[m[1]:], '\n')+m[1]+1:], "\n") {
+		if strings.HasPrefix(l, "-") {
+			continue
+		}
+		if line == n {
+			return l[1:]
+		}
+		line++
+	}
+	t.Fatalf("the diff shows no line %d", n)
+	return ""
+}
+
+// fill keeps the numbers of the lines the scenarios cite (Long on 15,
+// the command on 12), and counts in the hunk header the lines it adds.
+func TestFill_KeepsLineNumbers(t *testing.T) {
+	sync := strings.ReplaceAll(diffMissingLong, "src/cmd/lint.go", "src/cmd/sync.go")
+	for _, tt := range []struct {
+		orig, diff string
+		line       int
+		want       string
+	}{
+		{diffWithLong, lintFilled, 15, "\t\tLong:  \"Validate entity files against the SteerSpec schema and business rules.\","},
+		{sync, syncFilled, 12, "\treturn &cobra.Command{"},
+	} {
+		if got := newFileLine(t, tt.diff, tt.line); got != tt.want {
+			t.Errorf("line %d = %q, want %q", tt.line, got, tt.want)
+		}
+		if len(tt.diff) < fillBytes {
+			t.Errorf("filled diff is %d bytes, want %d or more", len(tt.diff), fillBytes)
+		}
+		count := func(d string) int {
+			n, _ := strconv.Atoi(hunkHeader.FindStringSubmatch(d)[4])
+			return n
+		}
+		if got, want := count(tt.diff)-count(tt.orig), strings.Count(tt.diff, "\n")-strings.Count(tt.orig, "\n"); got != want {
+			t.Errorf("the hunk header counts %d more new lines, fill added %d", got, want)
+		}
 	}
 }
