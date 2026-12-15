@@ -1149,15 +1149,15 @@ var codeTable = []CodeInfo{
 		Module:   "realm-resolve",
 		Severity: "Error",
 		Title:    "Invalid overrides target",
-		Summary:  "The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included (RUL-037), is not in the entity's inherited rule set: the entity inherits nothing, the target is unknown, or an ancestor already overrides it.",
-		Fix:      "Point `overrides` at a rule this entity inherits, and check that `inherits` is set and that no ancestor already overrides the target.",
+		Summary:  "The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, is not a rule of an entity that the entity inherits: the entity inherits nothing, or no inherited entity holds the target (RUL-037).",
+		Fix:      "Point `overrides` at a rule of an entity this entity inherits, and check that `inherits` is set.",
 	},
 	{
 		Code:     "RR016",
 		Module:   "realm-resolve",
 		Severity: "Warning",
 		Title:    "Override has no effect",
-		Summary:  "The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, exists in the chain but is not Published or Implemented, so it is not inherited and the override has no effect.",
+		Summary:  "The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, exists in the chain but is not Published or Implemented, so it is not inherited and the override has no effect. For a Published or Implemented override of a Retired, Terminated or Abandoned target, this is the report RUL-040 asks for.",
 		Fix:      "Promote the target to Published, or override a rule that is Published or Implemented.",
 	},
 	{
@@ -1239,6 +1239,14 @@ var codeTable = []CodeInfo{
 		Title:    "Wider than the containing entity, through inheritance",
 		Summary:  "A sub-entity declares a `visibility` wider than the effective visibility of the entity containing it, which that entity, or one containing it, takes from the entity it inherits (ENT-011, ENT-018). Without inheritance rule-lint reports it (RL024).",
 		Fix:      "Declare a `visibility` no wider than the containing entity's.",
+	},
+	{
+		Code:     "RR027",
+		Module:   "realm-resolve",
+		Severity: "Warning",
+		Title:    "Override target already overridden",
+		Summary:  "A Published or Implemented rule, a superseded one included, overrides a rule that is Published or Implemented in an inherited entity but that an override of an entity in between already replaces, so it is not in the rule set the entity inherits and the override replaces nothing (RUL-040). A Draft override is not reported.",
+		Fix:      "Supersede the override with a rule that declares no `overrides` and holds what the entity still needs: the rule that replaced the target cannot be overridden (RUL-026).",
 	},
 	{
 		Code:     "RSV000",
