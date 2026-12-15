@@ -38,7 +38,7 @@ const manifestName = "realm.json"
 //     that was not Published before it (STDRLM-017).
 //   - RD035: the version of a Realm went down (RLMMNFST-019), at a manifest's
 //     path or, for a manifest moved or added, from the base manifests of its
-//     ID.
+//     ID, or the highest version its manifests declare went down.
 //   - RD034, as Info: the unchanged notes, Realm Notes and rule bodies of a
 //     Realm tree that cite a rule the change moved (gh #434).
 //
@@ -614,8 +614,11 @@ func recordVersion(versions map[string]map[string]string, rf *entity.RealmFile, 
 // that ID there. Otherwise it is a manifest moved, renamed or added: it is
 // compared with the highest version of the base manifests of the ID that head
 // no longer holds at their path, as it may come from any of them, or of all
-// of them when there are none, so that a lower copy can't be added. A version
-// that isn't semver is left to RM007 and the schema.
+// of them when there are none, so that a lower copy can't be added. The
+// highest version head declares for the ID must not be lower than the highest
+// base declares either, as when the manifest declaring it is deleted: that is
+// reported on the head manifest declaring the highest, unless it is reported
+// already. A version that isn't semver is left to RM007 and the schema.
 func (c *realmComparison) compareVersionsByID() {
 	for _, id := range slices.Sorted(maps.Keys(c.headVersions)) {
 		was, now := c.baseVersions[id], c.headVersions[id]
@@ -628,6 +631,7 @@ func (c *realmComparison) compareVersionsByID() {
 		if len(gone) == 0 {
 			gone = was
 		}
+		reported := map[string]bool{}
 		for _, rel := range slices.Sorted(maps.Keys(now)) {
 			from := gone
 			if v, ok := was[rel]; ok {
@@ -648,7 +652,20 @@ func (c *realmComparison) compareVersionsByID() {
 				Message:  fmt.Sprintf("realm.version of %s went down from %s (%s in base) to %s; a change must not lower a Realm's version (RLMMNFST-019)", id, top.Original(), topRel, v.Original()),
 				Path:     rel,
 			})
+			reported[rel] = true
 		}
+		baseTop, baseRel := highestVersion(was)
+		headTop, headRel := highestVersion(now)
+		if baseTop == nil || headTop == nil || !headTop.LessThan(baseTop) || reported[headRel] {
+			continue
+		}
+		c.res.Add(result.Diagnostic{
+			Module:   module,
+			Code:     "RD035",
+			Severity: result.Error,
+			Message:  fmt.Sprintf("the highest realm.version of %s went down from %s (%s in base) to %s (%s); a change must not lower a Realm's version (RLMMNFST-019)", id, baseTop.Original(), baseRel, headTop.Original(), headRel),
+			Path:     headRel,
+		})
 	}
 }
 

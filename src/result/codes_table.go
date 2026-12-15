@@ -725,7 +725,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-diff",
 		Severity: "Error",
 		Title:    "Realm version lowered",
-		Summary:  "A `realm.json` declares a `realm.version` lower, by semver precedence, than it had: the version base declares at its path for that realm ID or, for a manifest moved or added, the highest version of the base manifests of that ID that head no longer holds at their path, or of all of them when there are none (RLMMNFST-019). A version that isn't semver is left to RM007 and RM002.",
+		Summary:  "A `realm.json` declares a `realm.version` lower, by semver precedence, than it had: the version base declares at its path for that realm ID or, for a manifest moved or added, the highest version of the base manifests of that ID that head no longer holds at their path, or of all of them when there are none. The highest version head declares for a realm ID must also be no lower than the highest base declares, reported on the head manifest declaring it unless that manifest is reported already (RLMMNFST-019). A version that isn't semver is left to RM007 and RM002.",
 		Fix:      "Set `realm.version` to the base version or higher. A release that withdraws changes still takes a higher version.",
 	},
 	{

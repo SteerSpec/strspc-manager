@@ -142,3 +142,38 @@ func TestCompareRealms_VersionSameRealmIDSelf(t *testing.T) {
 		t.Fatalf("unexpected RD035: %v", got)
 	}
 }
+
+// The highest version a Realm's manifests declare must not go down either,
+// whatever each manifest does: it is reported on the head manifest that
+// declares the highest, unless that manifest is reported already.
+func TestCompareRealms_VersionHighestOfID(t *testing.T) {
+	pair := tree{"realm.json": versioned("a.b", "1.2.0"), "sub/realm.json": versioned("a.b", "1.0.0")}
+	type want struct{ path, from string }
+	for _, tc := range []struct {
+		name       string
+		base, head tree
+		want       []want
+	}{
+		{"unchanged", pair, pair, nil},
+		{"root deleted", pair, tree{"sub/realm.json": versioned("a.b", "1.0.0")}, []want{{"sub/realm.json", "1.2.0"}}},
+		{"root lowered below the copy's", pair, pair.with(tree{"realm.json": versioned("a.b", "0.9.0")}), []want{{"realm.json", "1.2.0"}, {"sub/realm.json", "1.2.0"}}},
+		{"root deleted, copy lowered", pair, tree{"sub/realm.json": versioned("a.b", "0.9.0")}, []want{{"sub/realm.json", "1.0.0"}}},
+		{"copy moved and lowered", pair, tree{"realm.json": versioned("a.b", "1.2.0"), "new/realm.json": versioned("a.b", "0.9.0")}, []want{{"new/realm.json", "1.0.0"}}},
+		{"root deleted, copy raised to it", pair, tree{"sub/realm.json": versioned("a.b", "1.2.0")}, nil},
+		// RM007 and the schema report a version that isn't semver.
+		{"highest not semver", pair, pair.with(tree{"realm.json": versioned("a.b", "v2")}), []want{{"sub/realm.json", "1.2.0"}}},
+		{"none semver", pair, tree{"realm.json": versioned("a.b", "v2")}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := rd035(compareTrees(t, tc.base, tc.head))
+			if len(got) != len(tc.want) {
+				t.Fatalf("RD035 = %v, want %v", got, tc.want)
+			}
+			for i, w := range tc.want {
+				if got[i].Path != w.path || !strings.Contains(got[i].Message, "from "+w.from+" ") {
+					t.Errorf("RD035 %d = %+v, want one at %s from %s", i, got[i], w.path, w.from)
+				}
+			}
+		})
+	}
+}
