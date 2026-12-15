@@ -506,6 +506,12 @@ func TestDescribe(t *testing.T) {
 	if got := p.PromptVersion(); !strings.HasSuffix(got, ",plan=4") {
 		t.Errorf("PromptVersion = %q, want planner 4", got)
 	}
+	// The audit planner has its own version, so a change to it alone leaves
+	// diff verdicts cached. Until it changes, the audit version is the one
+	// made before it was counted, so no cached audit is invalidated.
+	if got, want := p.AuditPromptVersion(), "audit-"+prompt.AuditVersion+"+"+p.PromptVersion(); got != want {
+		t.Errorf("AuditPromptVersion = %q, want %q", got, want)
+	}
 	if got := p.ConflictPromptVersion(); !strings.HasPrefix(got, "conflict-") || !strings.HasSuffix(got, "/effort=low") {
 		t.Errorf("ConflictPromptVersion = %q", got)
 	}

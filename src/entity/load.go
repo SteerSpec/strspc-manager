@@ -33,7 +33,8 @@ func IsPublishedIndex(data []byte) bool { return isPublishedIndex(data) }
 // as ReadFile does. A resolver given one parses exactly the bytes it returns,
 // so a caller that validates each file in it, then returns what it validated,
 // knows the resolver used nothing else. Which files and directories
-// exist is still read from disk: a reader supplies content, not layout.
+// exist is still read from disk: a reader supplies content, not layout. Nil
+// bytes with a nil error are read as an empty file.
 type ReadFileFunc func(path string) ([]byte, error)
 
 // ReadFile is the reader used when none is given: it reads the regular file at
@@ -41,12 +42,20 @@ type ReadFileFunc func(path string) ([]byte, error)
 // in while it is read. A ReadFileFunc that wraps it keeps that refusal.
 func ReadFile(path string) ([]byte, error) { return realmfs.ReadFile(path) }
 
-// orDefault returns read, or ReadFile when read is nil.
+// orDefault returns read, or ReadFile when read is nil. Nil data that read
+// returns with no error is an empty file, so that it takes the path of an
+// empty file on disk: a parse error with data, not a read error without.
 func (read ReadFileFunc) orDefault() ReadFileFunc {
 	if read == nil {
 		return ReadFile
 	}
-	return read
+	return func(path string) ([]byte, error) {
+		data, err := read(path)
+		if data == nil && err == nil {
+			data = []byte{}
+		}
+		return data, err
+	}
 }
 
 // Parse decodes raw JSON into a File. Use this when the data is already in

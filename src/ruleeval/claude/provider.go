@@ -274,7 +274,7 @@ func (p *Provider) MaxRulesPerRequest() int { return p.cfg.MaxRulesPerRequest }
 // is split, and a part cannot report what may sit in another, so a verdict
 // judged in parts must not be reused where the diff would fit one request.
 func (p *Provider) PromptVersion() string {
-	return prompt.Version + "/effort=" + p.cfg.Effort + p.splitIdentity()
+	return prompt.Version + "/effort=" + p.cfg.Effort + p.splitIdentity(0)
 }
 
 // AuditPromptVersion returns the audit prompt revision with the prompt
@@ -285,7 +285,7 @@ func (p *Provider) PromptVersion() string {
 // not report. The provider audits every request whose Files are set
 // (ruleeval.Auditor).
 func (p *Provider) AuditPromptVersion() string {
-	return "audit-" + prompt.AuditVersion + "+" + prompt.Version + "/effort=" + p.cfg.Effort + p.splitIdentity()
+	return "audit-" + prompt.AuditVersion + "+" + prompt.Version + "/effort=" + p.cfg.Effort + p.splitIdentity(auditPlanVersion)
 }
 
 // ConflictPromptVersion returns the conflict prompt revision qualified by the
@@ -320,15 +320,24 @@ func (p *Provider) CheckConflict(ctx context.Context, req ruleeval.ConflictReque
 
 // planVersion counts changes to how planRules and the planners after it
 // split the same configuration, so that a verdict planned the old way is not
-// reused. 2 counts the verdict schema against a diff's budget; 3 budgets
-// each rule's detail request too; 4 groups rules on their verdict request
-// alone and checks each rule's detail request on its own.
+// reused. Audits use planRules too, so both PromptVersion and
+// AuditPromptVersion name it. 2 counts the verdict schema against a diff's
+// budget; 3 budgets each rule's detail request too; 4 groups rules on their
+// verdict request alone and checks each rule's detail request on its own.
 const planVersion = 4
 
+// auditPlanVersion counts changes to how an audit alone is planned, such as
+// the plan of an audit in parts, which only AuditPromptVersion names, so
+// that such a change leaves diff verdicts cached. A change to planRules
+// bumps planVersion instead. At 0 it is not rendered, so the audit version
+// is the one made before it was counted.
+const auditPlanVersion = 0
+
 // splitIdentity renders the configuration that decides how a request is
-// split into parts, and the version of the planner applying it.
-func (p *Provider) splitIdentity() string {
-	return fmt.Sprintf("/split=%d,%d,%d/%d,plan=%d", p.cfg.MaxInputTokens, p.cfg.MaxRulesPerRequest, plan.BytesPerTokenNum, plan.BytesPerTokenDen, planVersion)
+// split into parts, and the versions of the planners applying it: auditPlan
+// is auditPlanVersion for an audit, 0 otherwise.
+func (p *Provider) splitIdentity(auditPlan int) string {
+	return plan.Identity(p.cfg.MaxInputTokens, p.cfg.MaxRulesPerRequest, planVersion, auditPlan)
 }
 
 // Usage returns the tokens and completed requests accumulated so far.
