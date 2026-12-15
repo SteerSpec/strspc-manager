@@ -52,7 +52,7 @@ type overrideCase struct {
 }
 
 // overrideTargetCases are the RL017 cases for a rule ID written bare and
-// qualified with a Realm of the tree (RLM-025).
+// qualified with a Realm of the tree.
 var overrideTargetCases = []overrideCase{
 	{"own realm qualified then bare", nil, overrideKid("dev.app:BASE-001", "BASE-001"), 1, []string{`"dev.app:BASE-001"`, `"BASE-001"`}},
 	{"bare then own realm qualified", nil, overrideKid("BASE-001", "dev.app:BASE-001"), 1, []string{`"BASE-001"`, `"dev.app:BASE-001"`}},

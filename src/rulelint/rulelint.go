@@ -123,8 +123,8 @@ func WithRealmKind(kind string) Option {
 // WithRealmIDs sets the IDs of the Realm tree whose files are linted: the
 // Realm's own and, to read them as one, those of its top-level Realm and the
 // other sub-realms of the tree. An `overrides` target qualified with one of
-// them names the same rule as the bare ID (RLM-025), as realm-resolve reads
-// it.
+// them names the same rule as the bare ID, as realm-resolve reads it (see
+// overrideKey).
 func WithRealmIDs(ids ...string) Option {
 	return func(c *Config) { c.RealmIDs = ids }
 }
@@ -1172,8 +1172,11 @@ func checkOverrideConflicts(ef *entity.File, supersedes map[string]string, realm
 
 // overrideKey returns the `overrides` target written as target in the form
 // that names it once: the bare rule ID when target is qualified with a Realm
-// of realms, which a bare ID names too (RLM-025), and target otherwise. Like
-// realm-resolve, it reads the Realms of one tree as one namespace.
+// of realms, and target otherwise. Like realm-resolve (inherit.Target), it
+// reads the Realms of one tree as one namespace. No core rule states the form
+// of an `overrides` target: this follows RLM-025, which lets an Entity
+// reference within a Realm use the short form, and ENT-007 and NTE-007, which
+// require the qualified form only outside the Realm tree.
 func overrideKey(target string, realms map[string]bool) string {
 	if realm, id, ok := strings.Cut(target, ":"); ok && realms[realm] {
 		return id

@@ -148,7 +148,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-lint",
 		Severity: "Error",
 		Title:    "Duplicate override",
-		Summary:  "Two rules of one entity that are not `A`, `R` or `T` override the same target, and neither supersedes the other, directly or through other rules (RUL-035). A superseded rule still counts. A target qualified with a Realm of the tree is the bare ID (RLM-025).",
+		Summary:  "Two rules of one entity that are not `A`, `R` or `T` override the same target, and neither supersedes the other, directly or through other rules (RUL-035). A superseded rule still counts. A target qualified with a Realm of the tree is read as the bare ID, as realm-resolve reads it.",
 		Fix:      "Abandon a Draft duplicate with `strspc rule abandon`, or replace one of the two with a rule that supersedes the other, directly or through other rules (`strspc rule supersede`). An Implemented override stops counting once it is Retired.",
 	},
 	{
