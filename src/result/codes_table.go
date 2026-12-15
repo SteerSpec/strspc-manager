@@ -941,8 +941,8 @@ var codeTable = []CodeInfo{
 		Module:   "realm-lint",
 		Severity: "Error",
 		Title:    "Manifest hash mismatch",
-		Summary:  "`realm.json` declares a `hash` other than the Blake3 hash of the manifest without its `hash` field (RLMMNFST-013). A manifest without a `hash` is not reported.",
-		Fix:      "Recompute the `hash` after every change to the manifest (RLMMNFST-014), as `entity.ComputeRealmHash` does, or leave it out: it stays optional until the CLI recomputes it on every write.",
+		Summary:  "`realm.json` declares a `hash` other than the Blake3 hash of the manifest without its `hash` field (RLMMNFST-013). A manifest without a `hash` is RM037.",
+		Fix:      "Recompute the `hash` after every change to the manifest (RLMMNFST-014), as `entity.ComputeRealmHash` does, or write the manifest with `entityops.MarshalRealmManifest`, which computes it.",
 	},
 	{
 		Code:     "RM026",
@@ -1023,6 +1023,14 @@ var codeTable = []CodeInfo{
 		Title:    "Excluded clause not in the linked realm",
 		Summary:  "With a dependency fetcher: the `<clause>` of the `ref` of an `exclusion` Realm Note is not in the clause list of the Standard Realm its Standard Reference names, the distinct `clause` values of its live rules, matched exactly and whatever the reference's `profile` (STDREF-031), so it excludes nothing. A note retyped to `reference` is a withdrawn exclusion and is not checked (NTE-035).",
 		Fix:      "Correct the clause to one the linked Standard Realm transcribes. An exclusion of a clause a later release dropped is withdrawn by retyping it to `reference`.",
+	},
+	{
+		Code:     "RM037",
+		Module:   "realm-lint",
+		Severity: "Info",
+		Title:    "Manifest has no hash",
+		Summary:  "A `realm.json`, the Realm's or a sub-realm's, declares no `hash` (RLMMNFST-013). Info, also under `--strict`, until the Realms of the org carry a hash: none does yet, and strict mode would fail every one of them on a Warning.",
+		Fix:      "Write the manifest with `entityops.MarshalRealmManifest`, which sets `hash` to the Blake3 hash of the manifest without it, or add the hash `entity.ComputeRealmHash` gives for the manifest.",
 	},
 	{
 		Code:     "RR000",

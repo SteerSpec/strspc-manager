@@ -41,8 +41,8 @@ var realmNoteIDRe = regexp.MustCompile(`^REALM/(\d{3})$`)
 // own, else that of another Realm of the tree. A pin whose clause list couldn't be read is given as a StandardRealm
 // with that ID and nil Clauses, so that a later pin isn't read in its place.
 //
-// The Realm's version is left as is, and so is its hash: the caller recomputes
-// the hash when it writes the manifest (RLMMNFST-014).
+// The Realm's version is left as is, and so is its hash: the caller writes the
+// manifest with MarshalRealmManifest, which recomputes it (RLMMNFST-014).
 func AddRealmNote(rf *entity.RealmFile, noteType, content, ref, addedBy string, contributors []entity.Contributor, linked ...*entity.StandardRealm) (string, error) {
 	if rf == nil {
 		return "", errors.New("realm file is nil")

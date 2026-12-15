@@ -16,8 +16,8 @@ var realmNoteIDRe = regexp.MustCompile(`^REALM/(\d{3})$`)
 
 // checkManifestNotesAndHash runs the manifest checks core 1.21.0 adds that the
 // schema can't express: RM021 (STDRLM-002, STDRLM-003, STDRLM-015), RM022
-// (NTE-030), RM023 (NTE-034), RM024 (NTE-035), RM025 (RLMMNFST-013), RM030
-// (CTRB-003) and RM031 (RLMMNFST-016). data is the manifest as read, which RM025 hashes. The schema (RM002) already
+// (NTE-030), RM023 (NTE-034), RM024 (NTE-035), RM025 and RM037 (RLMMNFST-013),
+// RM030 (CTRB-003) and RM031 (RLMMNFST-016). data is the manifest as read, which RM025 hashes. The schema (RM002) already
 // checks the kind, the shape of attribution and profiles, the form of a note
 // id, the note types and the form of a hash. It checks the form of a ref too,
 // and RM023 checks it again on an exclusion, through the same
@@ -193,12 +193,20 @@ func checkRealmNoteRefs(rf *entity.RealmFile, realmPath string, res *result.Resu
 	}
 }
 
-// checkManifestHash runs RM025: a manifest that declares a hash declares the
-// one ComputeRealmHash gives for it (RLMMNFST-013). A manifest without a hash
-// isn't reported: until the CLI recomputes the hash on every write
-// (RLMMNFST-014), the schema keeps it optional.
+// checkManifestHash runs RM025 and RM037: a manifest has a hash (RLMMNFST-013),
+// the one ComputeRealmHash gives for it. A manifest without one is RM037, Info
+// so that strict mode doesn't fail the Realms written before their writers
+// hashed (entityops.MarshalRealmManifest does); it becomes an Error once they
+// carry one.
 func checkManifestHash(rf *entity.RealmFile, data []byte, realmPath string, res *result.Result) {
 	if rf.Hash == "" {
+		res.Add(result.Diagnostic{
+			Module:   module,
+			Code:     "RM037",
+			Severity: result.Info,
+			Message:  "manifest has no hash (RLMMNFST-013)",
+			Path:     realmPath,
+		})
 		return
 	}
 	got, err := entity.ComputeRealmHash(data)

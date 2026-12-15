@@ -2,9 +2,12 @@ package realmlint
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/SteerSpec/strspc-manager/src/entity"
@@ -12,7 +15,8 @@ import (
 	"github.com/SteerSpec/strspc-manager/src/rulelint"
 )
 
-// manifestCodes are the codes checkManifestNotesAndHash emits.
+// manifestCodes are the codes checkManifestNotesAndHash emits, but RM037,
+// which TestManifest_NoHash counts: most manifests here have no hash.
 var manifestCodes = []string{"RM021", "RM022", "RM023", "RM024", "RM025", "RM030", "RM031"}
 
 // countCodes counts the diagnostics of res with one of the given codes.
@@ -176,8 +180,8 @@ func TestManifest_EachCode(t *testing.T) {
 	}
 }
 
-// A hash that doesn't match the manifest's content is an error, and a missing
-// one isn't reported until the CLI recomputes it (RLMMNFST-014).
+// A hash that doesn't match the manifest's content is an error (RM025); a
+// missing one is RM037's.
 func TestManifest_Hash(t *testing.T) {
 	dir := t.TempDir()
 	data := writeManifest(t, dir, stdManifest(), true)
@@ -195,6 +199,58 @@ func TestManifest_Hash(t *testing.T) {
 	}
 	if got, want := countCodes(New().Lint(t.Context(), dir), manifestCodes...), map[string]int{"RM025": 1}; !maps.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+// A manifest with no hash is reported as Info (RLMMNFST-013), in the Realm
+// and in each sub-realm, and stays Info under strict: no Realm of the org has
+// a hash yet. A manifest with its hash, right or wrong, is not RM037's.
+func TestManifest_NoHash(t *testing.T) {
+	tests := []struct {
+		name                string
+		parentHash, subHash bool
+		want                []string
+	}{
+		{"both hashed", true, true, nil},
+		{"parent without", false, true, []string{"realm.json"}},
+		{"sub-realm without", true, false, []string{filepath.Join("lib", "realm.json")}},
+		{"neither", false, false, []string{"realm.json", filepath.Join("lib", "realm.json")}},
+	}
+	for _, tt := range tests {
+		for _, strict := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/strict=%v", tt.name, strict), func(t *testing.T) {
+				dir := t.TempDir()
+				writeManifest(t, dir, &entity.RealmFile{
+					Schema:    "./_schema/realm.v1.schema.json",
+					Realm:     entity.RealmMeta{ID: "dev.test.code", Title: "C", Version: "1.0.0"},
+					SubRealms: []string{"lib"},
+				}, tt.parentHash)
+				writeManifest(t, filepath.Join(dir, "lib"), &entity.RealmFile{
+					Schema: "./_schema/realm.v1.schema.json",
+					Realm:  entity.RealmMeta{ID: "dev.test.code.lib", Title: "L", Version: "1.0.0"},
+				}, tt.subHash)
+				var got []string
+				for _, d := range New(WithStrict(strict)).Lint(t.Context(), dir).Diagnostics {
+					if d.Code != "RM037" {
+						continue
+					}
+					if d.Severity != result.Info {
+						t.Errorf("RM037 severity = %s, want info", d.Severity)
+					}
+					if !strings.Contains(d.Message, "RLMMNFST-013") {
+						t.Errorf("RM037 message %q cites no RLMMNFST-013", d.Message)
+					}
+					rel, err := filepath.Rel(dir, d.Path)
+					if err != nil {
+						t.Fatal(err)
+					}
+					got = append(got, rel)
+				}
+				if !slices.Equal(got, tt.want) {
+					t.Errorf("RM037 at %v, want %v", got, tt.want)
+				}
+			})
+		}
 	}
 }
 

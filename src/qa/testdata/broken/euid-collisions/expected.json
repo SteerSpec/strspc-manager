@@ -54,6 +54,24 @@
     "path": "realm/realm.json"
   },
   {
+    "module": "realm-lint",
+    "code": "RM037",
+    "severity": "info",
+    "path": "realm/alpha/realm.json"
+  },
+  {
+    "module": "realm-lint",
+    "code": "RM037",
+    "severity": "info",
+    "path": "realm/beta/realm.json"
+  },
+  {
+    "module": "realm-lint",
+    "code": "RM037",
+    "severity": "info",
+    "path": "realm/realm.json"
+  },
+  {
     "module": "realm-resolve",
     "code": "RR005",
     "severity": "error",
