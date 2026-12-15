@@ -1254,7 +1254,7 @@ var codeTable = []CodeInfo{
 		Severity: "Error",
 		Title:    "Override of a Draft rule",
 		Summary:  "A Published or Implemented rule, a superseded one included, overrides a rule that is Draft in an inherited entity (RUL-028). A Draft rule is not inherited and its text may still change. A Draft override of a Draft rule is RR016.",
-		Fix:      "Keep the override in Draft until its target is Published; inside one Realm tree both may be Published in the same change. An override already past Draft is retired if Implemented, or superseded and then terminated if Published.",
+		Fix:      "Keep the override in Draft until its target is Published; inside one Realm tree both may be Published in the same change. Once the override is past Draft, publish the target or pin a dependency version where it is Published; failing that, retire an Implemented override, or supersede a Published one and terminate it once the successor is Published, which takes two changes.",
 	},
 	{
 		Code:     "RSV000",
