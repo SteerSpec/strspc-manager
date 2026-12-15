@@ -199,4 +199,10 @@ func TestPromptVersions_FollowTheSplit(t *testing.T) {
 			t.Errorf("version %q does not name planner 4", v)
 		}
 	}
+	// The audit planner has its own version, so a change to it alone leaves
+	// diff verdicts cached. Until it changes, the audit version is the one
+	// made before it was counted, so no cached audit is invalidated.
+	if got, want := base.AuditPromptVersion(), "audit-"+prompt.AuditVersion+"+"+base.PromptVersion(); got != want {
+		t.Errorf("AuditPromptVersion = %q, want %q", got, want)
+	}
 }

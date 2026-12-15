@@ -110,20 +110,33 @@ func checkAddedByChanges(base, head *entity.File, list []entity.Contributor, res
 
 // checkAddedByChange runs RD037 for one rule, note or Realm Note whose
 // `added_by` was from in base and is to in head. A from that is not a
-// contributor identifier, left to rule-lint's RL032, may be repaired to one.
+// contributor identifier, left to rule-lint's RL032, changes only to a
+// contributor identifier, as a repair does.
 func checkAddedByChange(kind, from, to string, list []entity.Contributor, res *result.Result, path string) {
-	if from == to || !entity.IsContributorID(from) || entity.SameContributor(list, from, to) {
+	if from == to {
 		return
 	}
-	why := "the Realm declares no contributors to show it"
-	if len(list) > 0 {
-		why = "no two entries of the Realm's contributors with one github_id name both"
+	var msg string
+	switch {
+	case !entity.IsContributorID(from):
+		if entity.IsContributorID(to) {
+			return
+		}
+		msg = fmt.Sprintf("%s added_by changed from %q to %q: a value that is not a contributor identifier changes only to one (CTRB-003, CTRB-011)", kind, from, to)
+	case entity.SameContributor(list, from, to):
+		return
+	default:
+		why := "the Realm declares no contributors to show it"
+		if len(list) > 0 {
+			why = "no two entries of the Realm's contributors with one github_id name both"
+		}
+		msg = fmt.Sprintf("%s added_by changed from %q to %q: it changes only to another identifier of the same contributor, and %s (CTRB-011)", kind, from, to, why)
 	}
 	res.Add(result.Diagnostic{
 		Module:   module,
 		Code:     "RD037",
 		Severity: result.Error,
-		Message:  fmt.Sprintf("%s added_by changed from %q to %q: it changes only to another identifier of the same contributor, and %s (CTRB-011)", kind, from, to, why),
+		Message:  msg,
 		Path:     path,
 	})
 }

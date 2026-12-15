@@ -49,6 +49,8 @@ func TestRD037_AddedByChanged(t *testing.T) {
 		{"new identifier not listed", "github:alice", "github:mallory", renamedContributors, true},
 		{"emptied", "github:alice", "", renamedContributors, true},
 		{"made invalid", "github:alice", "@alice", renamedContributors, true},
+		{"legacy value emptied", "@alice", "", renamedContributors, true},
+		{"legacy value to another legacy value", "@alice", "@bob", nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base := makeBase()

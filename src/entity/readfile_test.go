@@ -98,6 +98,31 @@ func TestWalkEntityFiles_WithReadFileError(t *testing.T) {
 	}
 }
 
+// A reader that returns no bytes and no error served an empty file: the walk
+// hands over empty, non-nil data with the parse error, as for an empty file on
+// disk, so the caller doesn't take it for a read error.
+func TestWalkEntityFiles_WithReadFileNilData(t *testing.T) {
+	var data []byte
+	var parseErr error
+	err := entity.WalkEntityFiles(walkTestDir, func(path string, d []byte, _ *entity.File, pe error) error {
+		if filepath.Base(path) == "ENT.json" {
+			data, parseErr = d, pe
+		}
+		return nil
+	}, entity.WithReadFile(func(path string) ([]byte, error) {
+		if filepath.Base(path) == "ENT.json" {
+			return nil, nil
+		}
+		return entity.ReadFile(path)
+	}))
+	if err != nil {
+		t.Fatalf("WalkEntityFiles: %v", err)
+	}
+	if data == nil || len(data) != 0 || parseErr == nil {
+		t.Errorf("data = %#v, parseErr = %v: want empty non-nil data and a parse error", data, parseErr)
+	}
+}
+
 // TestWalkEntityFiles_WithReadFileNil keeps the default reader.
 func TestWalkEntityFiles_WithReadFileNil(t *testing.T) {
 	var ids []string

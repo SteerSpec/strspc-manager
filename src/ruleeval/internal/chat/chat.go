@@ -155,23 +155,37 @@ func (p *Provider) MaxRulesPerRequest() int { return p.cfg.MaxRulesPerRequest }
 // verdict judged in parts must not be reused where the diff fits one
 // request.
 func (p *Provider) PromptVersion() string {
-	return fmt.Sprintf("%s/chat=%s%s/split=%d,%d,%d/%d,plan=%d", prompt.Version, Version, p.cfg.Identity,
-		p.cfg.MaxInputTokens, p.cfg.MaxRulesPerRequest, plan.BytesPerTokenNum, plan.BytesPerTokenDen, planVersion)
+	return p.promptVersion(0)
 }
 
-// planVersion counts changes to how planRules, and the judge plan of an
-// audit in parts, split the same configuration. 2 budgets each rule's
-// detail request too; 3 counts the judgement schema of an audit in parts
-// twice, as a request carries it; 4 groups rules on their verdict request
-// alone and checks each rule's detail request on its own.
+// promptVersion is PromptVersion with auditPlan, auditPlanVersion for an
+// audit and 0 otherwise, as the version of the audit planner.
+func (p *Provider) promptVersion(auditPlan int) string {
+	return prompt.Version + "/chat=" + Version + p.cfg.Identity +
+		plan.Identity(p.cfg.MaxInputTokens, p.cfg.MaxRulesPerRequest, planVersion, auditPlan)
+}
+
+// planVersion counts changes to how planRules, which audits use too, split
+// the same configuration, and, up to 4, to the judge plan of an audit in
+// parts. 2 budgets each rule's detail request too; 3 counts the judgement
+// schema of an audit in parts twice, as a request carries it; 4 groups rules
+// on their verdict request alone and checks each rule's detail request on
+// its own.
 const planVersion = 4
+
+// auditPlanVersion counts changes to how an audit alone is planned, such as
+// the judge plan of an audit in parts, which only AuditPromptVersion names,
+// so that such a change leaves diff verdicts cached. A change to planRules
+// bumps planVersion instead. At 0 it is not rendered, so the audit version
+// is the one made before it was counted.
+const auditPlanVersion = 0
 
 // AuditPromptVersion returns the audit prompt revision with the prompt
 // version, e.g. "audit-a3+v9/chat=1/effort=medium/split=100000,40,2/1,plan=4"
 // (ruleeval.Auditor). The split configuration matters even more to an
 // audit, where a file set too large for one request is audited in parts.
 func (p *Provider) AuditPromptVersion() string {
-	return "audit-" + prompt.AuditVersion + "+" + p.PromptVersion()
+	return "audit-" + prompt.AuditVersion + "+" + p.promptVersion(auditPlanVersion)
 }
 
 // ConflictPromptVersion returns the conflict prompt revision qualified by
