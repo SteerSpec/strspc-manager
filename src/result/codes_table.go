@@ -869,7 +869,7 @@ var codeTable = []CodeInfo{
 		Module:   "realm-lint",
 		Severity: "Warning",
 		Title:    "Dependency unavailable",
-		Summary:  "A pinned dependency or its manifest cannot be fetched or read, so the manifest half of RM014 and any RM015 comparison with it could not run; or an entity file of a linked Standard Realm cannot be read, so RM029 does not check notes against its clause list.",
+		Summary:  "A pinned dependency or its manifest cannot be fetched or read, so the manifest half of RM014 and any RM015 comparison with it could not run; or an entity file of a linked Standard Realm cannot be read, so neither RM029 nor RM035 checks notes against its clause list.",
 		Fix:      "Check the dependency's `source`, your network connection and your GitHub token, then run the check again.",
 	},
 	{
@@ -1015,6 +1015,14 @@ var codeTable = []CodeInfo{
 		Title:    "No core dependency",
 		Summary:  "A Realm that is neither `dev.steerspec.core` nor a sub-realm declares no dependency on `dev.steerspec.core` in its `realm.json` (RLM-031). A sub-realm inherits its parent's dependencies (RLM-014), so it is not reported, whether linted from its parent or on its own with its parent's manifest listing it.",
 		Fix:      "Add a `dependencies` entry for `dev.steerspec.core`, with the core release the Realm's files are validated against as `version` and a `source` naming the same release, such as `github://SteerSpec/strspc-rules@v<version>/rules/core`.",
+	},
+	{
+		Code:     "RM035",
+		Module:   "realm-lint",
+		Severity: "Error",
+		Title:    "Excluded clause not in the linked realm",
+		Summary:  "With a dependency fetcher: the `<clause>` of the `ref` of an `exclusion` Realm Note is not in the clause list of the Standard Realm its Standard Reference names, the distinct `clause` values of its live rules, matched exactly and whatever the reference's `profile` (STDREF-031), so it excludes nothing. A note retyped to `reference` is a withdrawn exclusion and is not checked (NTE-035).",
+		Fix:      "Correct the clause to one the linked Standard Realm transcribes. An exclusion of a clause a later release dropped is withdrawn by retyping it to `reference`.",
 	},
 	{
 		Code:     "RR000",
@@ -1343,6 +1351,14 @@ var codeTable = []CodeInfo{
 		Title:    "Draft override conflicts with the rule it overrides",
 		Summary:  "A Draft rule that overrides an inherited rule conflicts with it: code that follows the Draft would violate the inherited rule, which stays in force until the Draft is Published (RUL-023). The provider judges the two rules, and the answer is cached under them, not the diff. Never an Error, whatever `fail_on` says.",
 		Fix:      "Keep code following the inherited rule until the override is Published, with an `override_ack` note (RUL-022), or change the Draft so that it no longer conflicts.",
+	},
+	{
+		Code:     "RE008",
+		Module:   "rule-eval",
+		Severity: "Warning / Error",
+		Title:    "Evaluation stopped before a rule was judged",
+		Summary:  "The run's context was cancelled or its deadline passed before a rule to be sent to the provider was judged; Error when the rule's enforced state (SPCFG-010) is in `fail_on` (SPCFGFAIL-003), Warning otherwise. A rule cut off in flight gets `RE002` from its provider error instead.",
+		Fix:      "Run the check again to completion, with a longer timeout if one stopped it. The affected rules were not judged: one whose enforced state is in `fail_on` blocks as if violated, and the others only warn.",
 	},
 	{
 		Code:     "RF001",

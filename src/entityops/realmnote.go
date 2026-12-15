@@ -25,9 +25,18 @@ var realmNoteIDRe = regexp.MustCompile(`^REALM/(\d{3})$`)
 // manifest's directory, which for a sub-realm is its parent's (CTRB-006), not
 // rf.Realm.Contributors.
 //
+// linked are the Standard Realms the caller could read, as
+// entity.LoadStandardRealm returns them for the dependencies that the
+// references of rf name. When the Realm an exclusion's Standard Reference
+// names is among them, the <clause> of its ref must be in that Realm's whole
+// clause list, whatever the reference's profile, matched exactly
+// (STDREF-031). An exclusion whose Realm isn't among them, or whose clause
+// list wasn't read, is not checked here; realm-lint checks it (RM035) once
+// the list can be read.
+//
 // The Realm's version is left as is, and so is its hash: the caller recomputes
 // the hash when it writes the manifest (RLMMNFST-014).
-func AddRealmNote(rf *entity.RealmFile, noteType, content, ref, addedBy string, contributors []entity.Contributor) (string, error) {
+func AddRealmNote(rf *entity.RealmFile, noteType, content, ref, addedBy string, contributors []entity.Contributor, linked ...*entity.StandardRealm) (string, error) {
 	if rf == nil {
 		return "", errors.New("realm file is nil")
 	}
@@ -40,6 +49,17 @@ func AddRealmNote(rf *entity.RealmFile, noteType, content, ref, addedBy string, 
 	if noteType == entity.NoteTypeExclusion {
 		if err := entity.CheckExclusionRef(ref, rf.Realm.Standards); err != nil {
 			return "", fmt.Errorf("exclusion %w (NTE-034)", err)
+		}
+		id, clause, _ := strings.Cut(ref, ":")
+		realmID := entity.FindStandard(rf.Realm.Standards, id).Realm
+		for _, sr := range linked {
+			if sr == nil || sr.ID != realmID || sr.Clauses == nil {
+				continue
+			}
+			if !sr.HasClause(clause) {
+				return "", fmt.Errorf("exclusion names clause %q, which is not in the clause list of %s, the clauses of its live rules, so it would exclude nothing (STDREF-031)", clause, realmID)
+			}
+			break
 		}
 	} else if ref != "" {
 		return "", fmt.Errorf("a ref is not allowed on a Realm Note of type %q: only an exclusion takes one (NTE-034, NTE-035)", noteType)

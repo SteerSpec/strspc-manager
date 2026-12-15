@@ -853,6 +853,22 @@ var goCases = []goCase{
 		},
 	},
 	{
+		name: "rule-eval reports a fail_on rule left unjudged by a cancelled run",
+		want: []string{"RE008 error"},
+		run: func(t *testing.T) *result.Result {
+			e, err := ruleeval.New(providerFunc(func() (*ruleeval.EvalResponse, error) {
+				return nil, errors.New("the cancelled run must send nothing")
+			}), ruleeval.WithFailOn([]string{entity.StateImplemented}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			inputs := []ruleeval.RuleInput{{Rule: entity.Rule{ID: "QA-001", State: entity.StateImplemented}, EntityID: "QA"}}
+			return e.Evaluate(ctx, inputs, defaultDiff)
+		},
+	},
+	{
 		name: "eval-cache recreates a corrupt file",
 		want: []string{"EC001 info"},
 		run: func(t *testing.T) *result.Result {

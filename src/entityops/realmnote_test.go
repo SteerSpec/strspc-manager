@@ -221,3 +221,48 @@ func findNoteForTest(t *testing.T, rf *entity.RealmFile, id string) *entity.Real
 	}
 	return n
 }
+
+// An exclusion names a clause of the whole clause list of the Realm its
+// Standard Reference links (STDREF-031), when the caller could read that list.
+func TestAddRealmNote_ExclusionClause(t *testing.T) {
+	asvs := &entity.StandardRealm{
+		ID:      "dev.steerspec.std.owasp.asvs.v5",
+		Clauses: map[string][]string{"V1.1.1": {"L1"}, "V2.1.1": {"L2"}},
+	}
+	other := &entity.StandardRealm{ID: "dev.other", Clauses: map[string][]string{"V9.9.9": nil}}
+	unread := &entity.StandardRealm{ID: asvs.ID}
+	tests := []struct {
+		name    string
+		ref     string
+		linked  []*entity.StandardRealm
+		wantErr bool
+	}{
+		{"clause in the list", "owasp.asvs:V1.1.1", []*entity.StandardRealm{asvs}, false},
+		{"clause of another profile", "owasp.asvs:V2.1.1", []*entity.StandardRealm{asvs}, false},
+		{"unknown clause", "owasp.asvs:V9.9.9", []*entity.StandardRealm{other, asvs}, true},
+		{"clause matched exactly", "owasp.asvs:v1.1.1", []*entity.StandardRealm{asvs}, true},
+		{"no linked realm given", "owasp.asvs:V9.9.9", nil, false},
+		{"linked realm is not the one named", "owasp.asvs:V1.2.3", []*entity.StandardRealm{other, nil}, false},
+		{"clause list not read", "owasp.asvs:V9.9.9", []*entity.StandardRealm{unread}, false},
+		{"first list read wins", "owasp.asvs:V1.1.1", []*entity.StandardRealm{unread, asvs, {ID: asvs.ID, Clauses: map[string][]string{}}}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rf := noteRealm()
+			_, err := AddRealmNote(rf, "exclusion", "No UI.", tt.ref, "github:alice", nil, tt.linked...)
+			if tt.wantErr {
+				if err == nil || !strings.Contains(err.Error(), "STDREF-031") || len(rf.Notes) != 0 {
+					t.Errorf("err = %v, notes %v: want STDREF-031 and nothing added", err, rf.Notes)
+				}
+				return
+			}
+			if err != nil || len(rf.Notes) != 1 {
+				t.Errorf("err = %v, notes %v: want the exclusion added", err, rf.Notes)
+			}
+		})
+	}
+	// A note of another type is never checked against a clause list.
+	if _, err := AddRealmNote(noteRealm(), "rationale", "Why.", "", "github:alice", nil, asvs); err != nil {
+		t.Errorf("rationale: %v", err)
+	}
+}
