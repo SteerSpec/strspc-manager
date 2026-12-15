@@ -474,7 +474,9 @@ func emptyDetail(ruleID string) error {
 // detailReaskTokens estimates what asking the detail request of ruleID
 // again adds to it when its reply came back empty: the reply, with the
 // longest verdict and no explanation, confidence or evidence, and the
-// re-ask.
+// re-ask. An empty reply that still cites evidence is as unbounded as any
+// reply that carries text: it is not reserved for, and ask does not send
+// its re-ask when that would exceed MaxInputTokens.
 func detailReaskTokens(ruleID string) int {
 	b, err := json.Marshal(map[string]any{"verdict": ruleeval.NotApplicable, "explanation": "", "confidence": 0, "evidence": []any{}})
 	if err != nil {
