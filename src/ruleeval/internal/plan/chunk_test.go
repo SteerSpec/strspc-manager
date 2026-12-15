@@ -297,3 +297,56 @@ func TestGroupRules_ByCountAndTokens(t *testing.T) {
 		t.Fatal("empty input → no groups")
 	}
 }
+
+// Rules are grouped on their verdict cost alone; a detail request, which
+// carries one rule, only keeps out a rule that would leave the code less
+// than a quarter of the request, and each refusal names the cost that
+// caused it.
+func TestGroupRulesWithDetail(t *testing.T) {
+	const available = 400
+	costs := map[string][2]int{ // verdict, detail
+		"A-001": {50, 290},  // detail over half, within three quarters
+		"A-002": {50, 300},  // detail at three quarters
+		"A-003": {50, 301},  // detail over three quarters
+		"A-004": {201, 250}, // verdict over half
+		"A-005": {100, 100},
+		"A-006": {100, 100},
+	}
+	var inputs []ruleeval.RuleInput
+	for _, id := range []string{"A-001", "A-002", "A-003", "A-004", "A-005", "A-006"} {
+		inputs = append(inputs, ruleWithBody(id, 1))
+	}
+	verdict := func(in ruleeval.RuleInput) int { return costs[in.Rule.ID][0] }
+	detail := func(in ruleeval.RuleInput) int { return costs[in.Rule.ID][1] }
+
+	groups, errs := GroupRulesWithDetail(inputs, 10, available, verdict, detail)
+	var got [][]string
+	for _, g := range groups {
+		var ids []string
+		for _, in := range g {
+			ids = append(ids, in.Rule.ID)
+		}
+		got = append(got, ids)
+	}
+	if fmt.Sprint(got) != "[[A-001 A-002 A-005] [A-006]]" {
+		t.Errorf("groups = %v, want [[A-001 A-002 A-005] [A-006]]", got)
+	}
+	want := []string{
+		"rule A-003 (~301 tokens in its detail request) exceeds the rules budget of ~300 tokens for a detail request",
+		"rule A-004 (~201 tokens with notes) exceeds the rules budget of ~200 tokens",
+	}
+	if len(errs) != len(want) {
+		t.Fatalf("errs = %v, want %d", errs, len(want))
+	}
+	for i, w := range want {
+		if !strings.Contains(errs[i].Error(), w) {
+			t.Errorf("errs[%d] = %v, want %q", i, errs[i], w)
+		}
+	}
+
+	// Without detail requests only the verdict cost counts.
+	groups, errs = GroupRulesWithDetail(inputs, 10, available, verdict, nil)
+	if len(groups) != 2 || len(groups[0]) != 3 || len(errs) != 1 {
+		t.Errorf("without detail: %d groups (first %d rules), errs %v; want 2 (first 3), one error", len(groups), len(groups[0]), errs)
+	}
+}
