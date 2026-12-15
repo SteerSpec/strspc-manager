@@ -3,6 +3,7 @@ package realmresolve
 import (
 	"context"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -64,6 +65,10 @@ type node struct {
 	kindRoot string
 	// read is the resolver's reader, which kinds reads the manifests with.
 	read entity.ReadFileFunc
+	// known holds, by directory, the manifests of the tree the resolver
+	// already has, which kinds takes instead of reading them again: the root
+	// one is the manifest passed to Resolve.
+	known map[string]*entity.RealmFile
 }
 
 // hop returns e as a hop of this node.
@@ -73,6 +78,9 @@ func (n *node) hop(e *entity.File) inherit.Hop {
 	if path, ok := n.realm.EUIDs[e.Entity.ID]; ok {
 		if n.kinds == nil {
 			n.kinds = realmkind.NewReading(n.kindRoot, n.read)
+			for dir, rf := range n.known {
+				n.kinds.Know(dir, rf)
+			}
 		}
 		kind = n.kinds.KindOf(path)
 		for dir, sub := range n.subManifests {
@@ -151,9 +159,10 @@ func treeChains(root *ResolvedRealm, subs []*ResolvedRealm, chains []*Inheritanc
 		byID[c.Entity.Entity.Entity.ID] = c
 	}
 	rootSubs := subRealmIDs(root.Realm)
+	known := treeManifests(root, subs)
 	nodes := make(map[string]*node, len(entities))
 	for _, rr := range append([]*ResolvedRealm{root}, subs...) {
-		n := &node{realm: rr, ns: root.Realm.Realm.ID, subRealmIDs: rootSubs, entities: entities, parent: parentOf(rr, root, read), kindRoot: root.Dir, read: read}
+		n := &node{realm: rr, ns: root.Realm.Realm.ID, subRealmIDs: rootSubs, entities: entities, parent: parentOf(rr, root, read), kindRoot: root.Dir, read: read, known: known}
 		for id := range rr.Entities {
 			nodes[id] = n
 		}
@@ -242,6 +251,16 @@ func (r *RealmResolver) resolveInheritance(ctx context.Context, root *ResolvedRe
 	return out
 }
 
+// treeManifests returns the manifests of the root Realm and its sub-realms by
+// directory.
+func treeManifests(root *ResolvedRealm, subs []*ResolvedRealm) map[string]*entity.RealmFile {
+	out := make(map[string]*entity.RealmFile, len(subs)+1)
+	for _, rr := range append([]*ResolvedRealm{root}, subs...) {
+		out[rr.Dir] = rr.Realm
+	}
+	return out
+}
+
 // treeEntities indexes the entities of the root Realm and its sub-realms by
 // EUID, with the file holding each.
 func treeEntities(root *ResolvedRealm, subs []*ResolvedRealm) (entities map[string]*entity.File, paths map[string]string) {
@@ -280,8 +299,9 @@ func (r *RealmResolver) newChainState(ctx context.Context, root *ResolvedRealm, 
 		holder:     make(map[*entity.File]*node),
 	}
 	rootSubs := subRealmIDs(root.Realm)
+	known := treeManifests(root, subs)
 	for _, rr := range append([]*ResolvedRealm{root}, subs...) {
-		n := &node{realm: rr, ns: root.Realm.Realm.ID, subRealmIDs: rootSubs, entities: entities, deps: make(map[string]*ResolvedRealm), kindRoot: root.Dir, read: r.cfg.ReadFile}
+		n := &node{realm: rr, ns: root.Realm.Realm.ID, subRealmIDs: rootSubs, entities: entities, deps: make(map[string]*ResolvedRealm), kindRoot: root.Dir, read: r.cfg.ReadFile, known: known}
 		n.parent = parentOf(rr, root, r.cfg.ReadFile)
 		for _, d := range rr.Dependencies {
 			n.deps[d.Realm.Realm.ID] = d
@@ -588,6 +608,8 @@ func (s *chainState) depNode(dep *ResolvedRealm) *node {
 		parent: entity.ParentRealmUsing(dep.Dir, dep.Realm.Realm.ID, s.r.cfg.ReadFile), subManifests: dependencySubManifests(dep, s.r.cfg.ReadFile),
 		kindRoot: dep.Dir, read: s.r.cfg.ReadFile,
 	}
+	n.known = map[string]*entity.RealmFile{dep.Dir: dep.Realm}
+	maps.Copy(n.known, n.subManifests)
 	s.nodes[dep] = n
 	return n
 }

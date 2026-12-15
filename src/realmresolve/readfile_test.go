@@ -237,3 +237,72 @@ func TestWithReadFile_RemoteDependency(t *testing.T) {
 		t.Errorf("DEP at %q, read %v; want it read through the reader from the cache", p, read)
 	}
 }
+
+// The kinds of the tree's entities follow the manifests Resolve holds, the
+// root one passed in included, whatever the reader serves for them again.
+func TestWithReadFile_KindsFollowTheSuppliedManifest(t *testing.T) {
+	dir := t.TempDir()
+	write := func(rel, content string) {
+		t.Helper()
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entityJSON := func(id, inherits string) string {
+		return `{"entity": {"id": "` + id + `", "title": "` + id + `"` + inherits + `},
+  "rule_set": {"version": "0.1.0", "timestamp": "2026-10-29T00:00:00Z", "hash": null},
+  "rules": [{"id": "` + id + `-001", "revision": 0, "state": "P", "body": "Rule of ` + id + `.",
+    "added_by": "t", "added_at": "2026-10-29", "supersedes": null}],
+  "notes": []}`
+	}
+	write("realm.json", `{"realm": {"id": "dev.std", "title": "S", "version": "0.1.0", "kind": "standard"}, "sub_realms": ["part"]}`)
+	write("part/realm.json", `{"realm": {"id": "dev.std.part", "title": "P", "version": "0.1.0", "kind": "standard"}}`)
+	write("STD.json", entityJSON("STD", ""))
+	write("part/PART.json", entityJSON("PART", `, "inherits": "STD"`))
+	rf, err := entity.LoadRealm(filepath.Join(dir, "realm.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	served := map[string]string{
+		"failing": "",
+		"altered": `{"realm": {"id": "dev.other", "title": "O", "version": "0.1.0"}, "sub_realms": []}`,
+	}
+	for name, root := range served {
+		t.Run(name, func(t *testing.T) {
+			reread := 0
+			reader := WithReadFile(func(path string) ([]byte, error) {
+				if path != filepath.Join(dir, "realm.json") {
+					return entity.ReadFile(path)
+				}
+				reread++
+				if root == "" {
+					return nil, errors.New("not what was validated")
+				}
+				return []byte(root), nil
+			})
+			out, res := New(reader).Resolve(context.Background(), rf, dir)
+			if len(res.Errors()) != 0 {
+				t.Errorf("unexpected errors: %v", res.Errors())
+			}
+			kinds := map[string]string{}
+			for _, e := range out.Entities {
+				kinds[e.Entity.Entity.Entity.ID] = e.Entity.RealmKind
+				for _, a := range e.Ancestors {
+					kinds["ancestor "+a.Entity.Entity.ID] = a.RealmKind
+				}
+			}
+			want := map[string]string{"STD": entity.KindStandard, "PART": entity.KindStandard, "ancestor STD": entity.KindStandard}
+			if !reflect.DeepEqual(kinds, want) {
+				t.Errorf("kinds = %v, want %v", kinds, want)
+			}
+			if reread != 0 {
+				t.Errorf("the root manifest was read %d times, want none: Resolve has it", reread)
+			}
+		})
+	}
+}
