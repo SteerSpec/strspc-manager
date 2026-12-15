@@ -43,6 +43,11 @@ func AddNote(f *entity.File, ruleID, noteType, content, addedBy string) (string,
 			return "", err
 		}
 	}
+	if noteType == entity.NoteTypeAppliesTo {
+		if err := checkAppliesToFrozen(f, ruleID, ""); err != nil {
+			return "", err
+		}
+	}
 
 	num := nextNoteNumber(f, ruleID)
 	if num > maxNoteNumber {
@@ -126,6 +131,11 @@ func UpdateNote(f *entity.File, noteID, content, noteType string) error {
 	}
 	if err := checkStructuredChange(f, n, content, noteType); err != nil {
 		return err
+	}
+	if n.Type == entity.NoteTypeAppliesTo || noteType == entity.NoteTypeAppliesTo {
+		if err := checkAppliesToFrozen(f, n.RuleRef, n.ID); err != nil {
+			return err
+		}
 	}
 
 	// Compute the new version first, so that a version that does not parse
@@ -235,6 +245,25 @@ func checkStructuredFrozen(f *entity.File, ruleID, noteID string) error {
 			what = fmt.Sprintf("note %q", noteID)
 		}
 		return fmt.Errorf("rule %q is in state %s: %s cannot be added, changed or retyped once its rule has left Draft (NTE-041)", ruleID, r.State, what)
+	}
+	return nil
+}
+
+// checkAppliesToFrozen refuses any change to the `applies_to` notes of a rule
+// that has left Draft (NTE-048): one added, revised, or retyped to or from the
+// type, as rule-diff's RD036 refuses it in a diff. noteID is the note being
+// changed, or empty for a new one.
+func checkAppliesToFrozen(f *entity.File, ruleID, noteID string) error {
+	r, err := findRule(f, ruleID)
+	if err != nil {
+		return err
+	}
+	if r.State != entity.StateDraft {
+		what := "an `applies_to` note"
+		if noteID != "" {
+			what = fmt.Sprintf("note %q", noteID)
+		}
+		return fmt.Errorf("rule %q is in state %s: %s cannot be added, changed or retyped to or from `applies_to` once its rule has left Draft; supersede the rule to change where it applies (NTE-048)", ruleID, r.State, what)
 	}
 	return nil
 }
