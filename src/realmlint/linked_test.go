@@ -15,7 +15,7 @@ import (
 )
 
 // linkedCodes are the codes checkLinkedStandards emits.
-var linkedCodes = []string{"RM026", "RM027", "RM028", "RM029"}
+var linkedCodes = []string{"RM026", "RM027", "RM028", "RM029", "RM035"}
 
 // localFetcher resolves a relative source against the declaring Realm.
 func localFetcher(_ context.Context, realmDir string, dep entity.RealmDep) (string, error) {
@@ -403,5 +403,91 @@ func TestLinked_NoteResolvesInDeclaringRealm(t *testing.T) {
 				t.Errorf("got %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// exclusion is a Realm Note of type exclusion with the ref ref.
+func exclusion(n int, ref string) entity.RealmNote {
+	return entity.RealmNote{ID: fmt.Sprintf("REALM/%03d", n), Type: entity.NoteTypeExclusion, Ref: ref, Content: "Not applicable.", AddedBy: "github:a", AddedAt: "2026-01-01"}
+}
+
+// RM035: the clause of an exclusion is in the whole clause list of the Realm
+// its Standard Reference names, matched exactly (STDREF-031).
+func TestRM035_ExclusionClause(t *testing.T) {
+	withdrawn := exclusion(1, "owasp.asvs:V9.9.9")
+	withdrawn.Type = entity.NoteTypeReference
+	tests := []struct {
+		name  string
+		notes []entity.RealmNote
+		want  int
+	}{
+		{"clause in the list", []entity.RealmNote{exclusion(1, "owasp.asvs:V1.1.1")}, 0},
+		{"clause above the claimed profile", []entity.RealmNote{exclusion(1, "owasp.asvs:V2.1.1")}, 0},
+		{"unknown clause", []entity.RealmNote{exclusion(1, "owasp.asvs:V9.9.9")}, 1},
+		{"clause whose rules are all Terminated", []entity.RealmNote{exclusion(1, "owasp.asvs:V3.1.1")}, 1},
+		{"clause matched exactly", []entity.RealmNote{exclusion(1, "owasp.asvs:v1.1.1")}, 1},
+		{"each exclusion", []entity.RealmNote{exclusion(1, "owasp.asvs:V9.9.9"), exclusion(2, "owasp.asvs:V1.1.1"), exclusion(3, "owasp.asvs:V3.21")}, 2},
+		{"withdrawn to reference", []entity.RealmNote{withdrawn}, 0},
+		{"ref of another form is RM023's", []entity.RealmNote{exclusion(1, "V9.9.9")}, 0},
+		{"standard the manifest doesn't declare is RM023's", []entity.RealmNote{exclusion(1, "nist.ssdf:PO.1")}, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newLinkedFixture()
+			f.realm.Notes = tt.notes
+			dir := f.write(t)
+			got := codeDiags(lintLinked(t, dir, WithDependencyFetcher(localFetcher)), "RM035")
+			if len(got) != tt.want {
+				t.Fatalf("RM035 = %v, want %d", got, tt.want)
+			}
+			for _, d := range got {
+				if d.Severity != result.Error || d.Path != filepath.Join(dir, "realm.json") {
+					t.Errorf("RM035 = %+v, want an error at the manifest", d)
+				}
+				if !strings.Contains(d.Message, "reference") || !strings.Contains(d.Message, "STDREF-031") {
+					t.Errorf("message %q: want it to say to retype the note to reference and cite STDREF-031", d.Message)
+				}
+			}
+		})
+	}
+}
+
+// Without a fetcher the clause list isn't read, and one that can't be read
+// gets RM016's warning: RM035 doesn't run against a list that would be short.
+func TestRM035_ClauseListNotRead(t *testing.T) {
+	f := newLinkedFixture()
+	f.realm.Notes = []entity.RealmNote{exclusion(1, "owasp.asvs:V9.9.9")}
+	dir := f.write(t)
+	if got := codeDiags(lintLinked(t, dir), "RM035"); len(got) != 0 {
+		t.Errorf("without a fetcher: RM035 %v, want none", got)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "..", "std", "BAD.json"), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res := lintLinked(t, dir, WithDependencyFetcher(localFetcher))
+	if got := codeDiags(res, "RM035"); len(got) != 0 {
+		t.Errorf("unreadable clause list: RM035 %v, want none", got)
+	}
+	warned := codeDiags(res, "RM016")
+	if len(warned) != 1 || warned[0].Severity != result.Warning || !strings.Contains(warned[0].Message, "nor RM035") {
+		t.Errorf("RM016 = %v, want one warning that RM035 doesn't run", warned)
+	}
+}
+
+// An exclusion of a sub-realm is judged against the dependency its own
+// reference's realm resolves to, and reported at its manifest.
+func TestRM035_SubRealm(t *testing.T) {
+	f := newLinkedFixture()
+	f.realm.SubRealms = []string{"team"}
+	root := f.write(t)
+	team := filepath.Join(root, "team")
+	writeManifest(t, team, &entity.RealmFile{
+		Schema: "./_schema/realm.v1.schema.json",
+		Realm:  entity.RealmMeta{ID: "dev.test.app.team", Title: "T", Version: "1.0.0", Standards: f.realm.Realm.Standards},
+		Notes:  []entity.RealmNote{exclusion(1, "owasp.asvs:V1.1.1"), exclusion(2, "owasp.asvs:V9.9.9")},
+	}, false)
+	got := codeDiags(lintLinked(t, root, WithDependencyFetcher(localFetcher)), "RM035")
+	if len(got) != 1 || got[0].Path != filepath.Join(team, "realm.json") || !strings.Contains(got[0].Message, "REALM/002") {
+		t.Errorf("RM035 = %v, want one on REALM/002 at the sub-realm's manifest", got)
 	}
 }

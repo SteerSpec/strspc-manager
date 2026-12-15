@@ -10,6 +10,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -127,28 +129,66 @@ var diffReadme = strings.Join([]string{
 const specRule = "MUST describe every diagnostic code a module emits in the specification."
 
 var (
-	specDiff = strings.ReplaceAll(diffWithLong, "src/cmd/lint.go", "docs/SPEC.md")
-	codeDiff = strings.ReplaceAll(diffMissingLong, "src/cmd/lint.go", "src/result/codes_table.go")
+	specDiff = fill(strings.ReplaceAll(diffWithLong, "src/cmd/lint.go", "docs/SPEC.md"))
+	codeDiff = fill(strings.ReplaceAll(diffMissingLong, "src/cmd/lint.go", "src/result/codes_table.go"))
+	// lintFilled and syncFilled are a compliant and a violating command,
+	// filled to one per chunk under twoChunks.
+	lintFilled = fill(diffWithLong)
+	syncFilled = fill(strings.ReplaceAll(diffMissingLong, "src/cmd/lint.go", "src/cmd/sync.go"))
 )
 
-// twoChunks leaves room for one fixture file per chunk: 795 bytes past the
-// system prompt and the overhead of 256 tokens pay for the rules (~165
-// bytes), the file list (~165 bytes) and one ~430-byte file. It follows the
-// system prompt's size and the provider's own estimate, so neither rewording
-// the prompt nor retuning the estimate moves the split. The verdict schema of
-// the one rule each scenario evaluates counts too, as the planner counts it.
-func twoChunks(c *claude.Config) {
-	c.MaxInputTokens = claude.EstimateTokens(prompt.System()) + 256 + claude.EstimateTokens(strings.Repeat("x", 795)) + verdictSchemaTokens
+// chunkRoom is the room twoChunks leaves for the diff, in bytes: one filled
+// fixture file (fillBytes) with the partial-diff notice and the file list,
+// not two. It must cost at least a rule's detail request, as the planner
+// gives the rules at most half of a request.
+const (
+	chunkRoom = 1600
+	fillBytes = 1000
+)
+
+// hunkHeader matches the header of a unified diff hunk.
+var hunkHeader = regexp.MustCompile(`(?m)^@@ -(\d+),(\d+) \+(\d+),(\d+) @@`)
+
+// fill pads a one-hunk fixture diff with added comment lines, closing its
+// hunk, until it is fillBytes long, so that one file fits a twoChunks chunk
+// and two do not. The lines the scenarios cite keep their numbers.
+func fill(diff string) string {
+	m := hunkHeader.FindStringSubmatchIndex(diff)
+	if m == nil {
+		panic("fill: no hunk in the diff")
+	}
+	const pad = "+// This comment fills the fixture so that the file takes most of a chunk.\n"
+	n := 0
+	for len(diff)+n*len(pad) < fillBytes {
+		n++
+	}
+	added, _ := strconv.Atoi(diff[m[8]:m[9]])
+	header := fmt.Sprintf("@@ -%s,%s +%s,%d @@", diff[m[2]:m[3]], diff[m[4]:m[5]], diff[m[6]:m[7]], added+n)
+	return diff[:m[0]] + header + diff[m[1]:] + strings.Repeat(pad, n)
 }
 
-// verdictSchemaTokens estimates the verdict schema for one seven-character
-// rule ID, as the scenarios using twoChunks have.
-var verdictSchemaTokens = func() int {
-	b, err := json.Marshal(prompt.VerdictSchema([]string{"CMD-001"}))
+// twoChunks leaves chunkRoom bytes for the diff past the system prompt, the
+// overhead of 256 tokens and the costlier request of a scenario's rule: its
+// detail request, the rule with the detail schema and instruction. The
+// detail request of MOD-006, the longest rule the scenarios using twoChunks
+// evaluate, is counted; a shorter rule leaves a few bytes more. It follows
+// the prompts' sizes and the provider's own estimate, so neither rewording
+// a prompt nor retuning the estimate moves the split.
+func twoChunks(c *claude.Config) {
+	c.MaxInputTokens = claude.EstimateTokens(prompt.System()) + 256 + detailRequestTokens + claude.EstimateTokens(strings.Repeat("x", chunkRoom))
+}
+
+// detailRequestTokens estimates what the detail request of MOD-006 costs
+// beside the diff, as the planner counts it.
+var detailRequestTokens = func() int {
+	in := rule("MOD-006", specRule)
+	b, err := json.Marshal(prompt.DetailSchema())
 	if err != nil {
 		panic(err)
 	}
-	return claude.EstimateTokens(string(b))
+	return claude.EstimateTokens(prompt.RulesBlock([]ruleeval.RuleInput{in})) + claude.EstimateTokens(string(b)) +
+		max(claude.EstimateTokens(prompt.DetailInstructionFor(in.Rule.ID, ruleeval.Violated)),
+			claude.EstimateTokens(prompt.DetailInstructionFor(in.Rule.ID, ruleeval.Compliant)))
 }()
 
 // --- synthetic Messages API responses -------------------------------------
@@ -460,7 +500,7 @@ func scenarios() []scenario {
 			inputs: []ruleeval.RuleInput{rule("CMD-001", cobraLongRule)},
 			// Two files: the first complies, the second violates. A small input
 			// budget forces one request per file.
-			diff: diffWithLong + strings.ReplaceAll(diffMissingLong, "src/cmd/lint.go", "src/cmd/sync.go"),
+			diff: lintFilled + syncFilled,
 			cfg:  twoChunks,
 			script: func(w http.ResponseWriter, body string, call int) {
 				if strings.Contains(body, "b/src/cmd/sync.go") {
@@ -553,7 +593,7 @@ func scenarios() []scenario {
 			// the rule entirely (as a proxy or schema drift could). The
 			// violation from the second chunk must still win, and the omission
 			// must be reported so the evaluator warns and does not cache.
-			diff: diffWithLong + strings.ReplaceAll(diffMissingLong, "src/cmd/lint.go", "src/cmd/sync.go"),
+			diff: lintFilled + syncFilled,
 			cfg:  twoChunks,
 			script: func(w http.ResponseWriter, body string, call int) {
 				if strings.Contains(body, "b/src/cmd/sync.go") {
@@ -725,7 +765,7 @@ func scenarios() []scenario {
 			// not_applicable with no details; the second is judged violated
 			// and then withdrawn to not_applicable with an explanation. The
 			// merged result must keep that explanation (strspc-manager#89).
-			diff: diffWithLong + strings.ReplaceAll(diffMissingLong, "src/cmd/lint.go", "src/cmd/sync.go"),
+			diff: lintFilled + syncFilled,
 			cfg:  twoChunks,
 			script: func(w http.ResponseWriter, body string, _ int) {
 				switch {
@@ -792,8 +832,8 @@ func scenarios() []scenario {
 			// Violated in both chunks; the first chunk's detail request is
 			// truncated, the second succeeds. The merged verdict must carry
 			// the second chunk's explanation and the first chunk's failure.
-			diff: strings.ReplaceAll(diffMissingLong, "src/cmd/lint.go", "src/cmd/a.go") +
-				strings.ReplaceAll(diffMissingLong, "src/cmd/lint.go", "src/cmd/b.go"),
+			diff: fill(strings.ReplaceAll(diffMissingLong, "src/cmd/lint.go", "src/cmd/a.go")) +
+				fill(strings.ReplaceAll(diffMissingLong, "src/cmd/lint.go", "src/cmd/b.go")),
 			cfg: twoChunks,
 			script: func(w http.ResponseWriter, body string, _ int) {
 				switch {
@@ -968,7 +1008,7 @@ func scenarios() []scenario {
 			inputs: []ruleeval.RuleInput{rule("CMD-001", cobraLongRule)},
 			// Two commands, one per chunk, both compliant. The merged verdict
 			// cites the satisfying line of each.
-			diff: diffWithLong + strings.ReplaceAll(diffWithLong, "src/cmd/lint.go", "src/cmd/sync.go"),
+			diff: lintFilled + fill(strings.ReplaceAll(diffWithLong, "src/cmd/lint.go", "src/cmd/sync.go")),
 			cfg:  twoChunks,
 			script: func(w http.ResponseWriter, body string, _ int) {
 				if !isCompliantDetail(body) {
@@ -1491,5 +1531,52 @@ func TestEvaluateBatch_RefusesAnInsecureRedirect(t *testing.T) {
 	}
 	if !errors.Is(got, httpsonly.ErrInsecureURL) {
 		t.Fatalf("err = %v, errors = %v; want ErrInsecureURL", err, resp.Errors)
+	}
+}
+
+// newFileLine returns line n of the new file of a one-hunk diff, as the
+// hunk shows it.
+func newFileLine(t *testing.T, diff string, n int) string {
+	t.Helper()
+	m := hunkHeader.FindStringSubmatchIndex(diff)
+	line, _ := strconv.Atoi(diff[m[6]:m[7]])
+	for _, l := range strings.Split(diff[strings.IndexByte(diff[m[1]:], '\n')+m[1]+1:], "\n") {
+		if strings.HasPrefix(l, "-") {
+			continue
+		}
+		if line == n {
+			return l[1:]
+		}
+		line++
+	}
+	t.Fatalf("the diff shows no line %d", n)
+	return ""
+}
+
+// fill keeps the numbers of the lines the scenarios cite (Long on 15,
+// the command on 12), and counts in the hunk header the lines it adds.
+func TestFill_KeepsLineNumbers(t *testing.T) {
+	sync := strings.ReplaceAll(diffMissingLong, "src/cmd/lint.go", "src/cmd/sync.go")
+	for _, tt := range []struct {
+		orig, diff string
+		line       int
+		want       string
+	}{
+		{diffWithLong, lintFilled, 15, "\t\tLong:  \"Validate entity files against the SteerSpec schema and business rules.\","},
+		{sync, syncFilled, 12, "\treturn &cobra.Command{"},
+	} {
+		if got := newFileLine(t, tt.diff, tt.line); got != tt.want {
+			t.Errorf("line %d = %q, want %q", tt.line, got, tt.want)
+		}
+		if len(tt.diff) < fillBytes {
+			t.Errorf("filled diff is %d bytes, want %d or more", len(tt.diff), fillBytes)
+		}
+		count := func(d string) int {
+			n, _ := strconv.Atoi(hunkHeader.FindStringSubmatch(d)[4])
+			return n
+		}
+		if got, want := count(tt.diff)-count(tt.orig), strings.Count(tt.diff, "\n")-strings.Count(tt.orig, "\n"); got != want {
+			t.Errorf("the hunk header counts %d more new lines, fill added %d", got, want)
+		}
 	}
 }

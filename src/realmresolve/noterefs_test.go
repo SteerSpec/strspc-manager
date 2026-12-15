@@ -104,6 +104,7 @@ func TestCheckNoteRefs_TargetNotLive(t *testing.T) {
 		{"RR019", `rule BODY-002 body references "dev.lib:LIB-002": rule LIB-002 is Abandoned`},
 		{"RR019", `rule BODY-003 body references "dev.lib:LIB-003": rule LIB-003 is Terminated`},
 		{"RR019", `rule BODY-004 body references "dev.lib:LIB-004": rule LIB-004 is superseded`},
+		{"RR019", `rule BODY-011 body references "dev.lib:LIB-006": rule LIB-006 is Retired`},
 		{"RR020", `rule BODY-005 body references "dev.other:OTHER-001": realm dev.other is not a dependency of realm dev.root`},
 		{"RR020", `rule BODY-010 body references "dev.other:OTHER-004"`},
 		{"RR021", `rule BODY-006 body references "dev.lib:LIB-999": no rule LIB-999 in realm dev.lib`},
@@ -123,8 +124,9 @@ func TestCheckNoteRefs_TargetNotLive(t *testing.T) {
 		}
 	}
 
-	// Anything else stays silent: live targets, a supersedes note naming a
-	// dead rule, backticked text, and the body and notes of a dead rule.
+	// Anything else stays silent: live targets, a rule whose only successor
+	// is Draft (RUL-032), a supersedes note naming a dead rule, backticked
+	// text, and the body and notes of a dead rule, a Retired one included.
 	var warnings int
 	for _, d := range res.Diagnostics {
 		if d.Code == "RR019" || d.Code == "RR020" || d.Code == "RR021" {

@@ -266,7 +266,7 @@ func (p *Provider) Model() string { return p.cfg.Model }
 func (p *Provider) MaxRulesPerRequest() int { return p.cfg.MaxRulesPerRequest }
 
 // PromptVersion returns the prompt revision qualified by the effort level
-// and the split configuration, e.g. "v9/effort=medium/split=100000,40,2/1,plan=2".
+// and the split configuration, e.g. "v9/effort=medium/split=100000,40,2/1,plan=3".
 // Effort changes how carefully the model judges the same prompt, so it is
 // part of the cache identity: raising effort must not reuse a verdict
 // produced at a lower one. The split configuration (MaxInputTokens,
@@ -279,7 +279,7 @@ func (p *Provider) PromptVersion() string {
 
 // AuditPromptVersion returns the audit prompt revision with the prompt
 // revision it shares the rules block and verdict schema with, qualified as
-// PromptVersion is, e.g. "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=2".
+// PromptVersion is, e.g. "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=3".
 // The split configuration matters even more to an audit, where something
 // missing from a set that fits one request is a violation that a part may
 // not report. The provider audits every request whose Files are set
@@ -320,8 +320,9 @@ func (p *Provider) CheckConflict(ctx context.Context, req ruleeval.ConflictReque
 
 // planVersion counts changes to how planRules and the planners after it
 // split the same configuration, so that a verdict planned the old way is not
-// reused. 2 counts the verdict schema against a diff's budget.
-const planVersion = 2
+// reused. 2 counts the verdict schema against a diff's budget; 3 budgets
+// each rule's detail request too.
+const planVersion = 3
 
 // splitIdentity renders the configuration that decides how a request is
 // split into parts, and the version of the planner applying it.
@@ -384,8 +385,10 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 
 	m := modeFor(req)
 	// The verdict schema repeats an object per rule, which the API turns into
-	// a prompt of its own, so it counts against the budget like the rules.
-	rp := p.planRules(m.system, prompt.VerdictSchema, req.Inputs)
+	// a prompt of its own, so it counts against the budget like the rules;
+	// so does each rule's detail request, which carries the same diff or
+	// files.
+	rp := p.planRules(m.system, prompt.VerdictSchema, m.detailTokens, req.Inputs)
 	var (
 		chunks   []string
 		block    func(string) string
@@ -482,8 +485,11 @@ type rulePlan struct {
 // diff or files. Rules get at most half, so that a token-heavy group can
 // never starve the code of its budget. The API turns the schema into a
 // prompt of its own, which grows with every rule; a nil schema is left to
-// requestOverheadTokens.
-func (p *Provider) planRules(system string, schema func(ids []string) map[string]any, inputs []ruleeval.RuleInput) rulePlan {
+// requestOverheadTokens. detail, when set, is what a rule's detail request
+// costs beside the diff or files: the budget leaves room for the larger of
+// a group's request and its rules' detail requests, so that a diff or file
+// set that fits the one fits the others too.
+func (p *Provider) planRules(system string, schema func(ids []string) map[string]any, detail func(ruleeval.RuleInput) int, inputs []ruleeval.RuleInput) rulePlan {
 	available := p.cfg.MaxInputTokens - plan.EstimateTokens(system) - requestOverheadTokens
 	rulesBudget := available / 2
 	schemaCost := func(ids []string) int {
@@ -493,7 +499,11 @@ func (p *Provider) planRules(system string, schema func(ids []string) map[string
 		return schemaTokens(schema(ids))
 	}
 	cost := func(in ruleeval.RuleInput) int {
-		return ruleTokens(in) + schemaCost([]string{in.Rule.ID})
+		n := ruleTokens(in) + schemaCost([]string{in.Rule.ID})
+		if detail != nil {
+			n = max(n, detail(in))
+		}
+		return n
 	}
 	groups, tooLarge := plan.GroupRules(inputs, p.cfg.MaxRulesPerRequest, rulesBudget, cost)
 	rp := rulePlan{groups: groups, blocks: make([]string, len(groups))}
@@ -507,6 +517,11 @@ func (p *Provider) planRules(system string, schema func(ids []string) map[string
 		rp.blocks[i] = prompt.RulesBlock(g)
 		if n := plan.EstimateTokens(rp.blocks[i]) + schemaCost(ruleIDs(g)); n > maxRulesTokens {
 			maxRulesTokens = n
+		}
+		for _, in := range g {
+			if detail != nil {
+				maxRulesTokens = max(maxRulesTokens, detail(in))
+			}
 		}
 	}
 	rp.budget = available - maxRulesTokens

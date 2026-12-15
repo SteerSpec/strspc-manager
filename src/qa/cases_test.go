@@ -442,6 +442,17 @@ var goCases = []goCase{
 		},
 	},
 	{
+		name: "rule-diff reports an added_by changed to another contributor",
+		want: []string{"RD037 error"},
+		run: func(*testing.T) *result.Result {
+			base := structuredFile()
+			head := structuredFile()
+			head.RuleSet.Version, head.RuleSet.Timestamp = "0.2.0", "2026-02-01T00:00:00Z"
+			head.Rules[0].AddedBy = "github:someone" // base has github:qa
+			return rulediff.New().Diff(base, head)
+		},
+	},
+	{
 		name: "rule-diff reports a structured note added to a Published rule",
 		want: []string{"RD025 error"},
 		run: func(*testing.T) *result.Result {
@@ -839,6 +850,22 @@ var goCases = []goCase{
 					Errors:   []error{errors.New("hunk too large to send")},
 				}, nil
 			}))
+		},
+	},
+	{
+		name: "rule-eval reports a fail_on rule left unjudged by a cancelled run",
+		want: []string{"RE008 error"},
+		run: func(t *testing.T) *result.Result {
+			e, err := ruleeval.New(providerFunc(func() (*ruleeval.EvalResponse, error) {
+				return nil, errors.New("the cancelled run must send nothing")
+			}), ruleeval.WithFailOn([]string{entity.StateImplemented}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			inputs := []ruleeval.RuleInput{{Rule: entity.Rule{ID: "QA-001", State: entity.StateImplemented}, EntityID: "QA"}}
+			return e.Evaluate(ctx, inputs, defaultDiff)
 		},
 	},
 	{

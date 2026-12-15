@@ -28,7 +28,8 @@ type Config struct {
 	// Strict treats warnings as errors.
 	Strict bool
 	// Contributors lists the Realm's contributors; RD023 runs when it is
-	// not empty.
+	// not empty, and RD037 reads it to tell two identifiers of one
+	// contributor apart from those of two.
 	Contributors []entity.Contributor
 	// StandardRealm reports that the entity file is a Standard Realm's, whose
 	// Published rules may go to Terminated with no successor (GH #453 4.5).
@@ -97,6 +98,7 @@ func (d *Differ) DiffBytes(baseData, headData []byte) *result.Result {
 	// rule set's version, timestamp and hash codes follow from it (gh #396).
 	d.diffEntityTree(baseEnt, headEnt, entity.VisibilityPublic, res, headEnt.Entity.ID)
 	checkContributors(baseEnt, headEnt, d.cfg.Contributors, res, headEnt.Entity.ID)
+	checkAddedByChanges(baseEnt, headEnt, d.cfg.Contributors, res, headEnt.Entity.ID)
 	checkVersion(baseEnt, headEnt, res, headEnt.Entity.ID)
 	checkTimestamp(baseEnt, headEnt, res, headEnt.Entity.ID)
 	checkContainedVersions(baseEnt, headEnt, baseData, headData, res, headEnt.Entity.ID)
@@ -125,6 +127,7 @@ func (d *Differ) Diff(base, head *entity.File) *result.Result {
 	// rule set's version, timestamp and hash codes follow from it (gh #396).
 	d.diffEntityTree(base, head, entity.VisibilityPublic, res, head.Entity.ID)
 	checkContributors(base, head, d.cfg.Contributors, res, head.Entity.ID)
+	checkAddedByChanges(base, head, d.cfg.Contributors, res, head.Entity.ID)
 	checkVersion(base, head, res, head.Entity.ID)
 	checkTimestamp(base, head, res, head.Entity.ID)
 	// With no bytes, the hashes are those of the files as they marshal.
@@ -265,8 +268,8 @@ func CompareNew(head []byte, opts ...Option) *result.Result {
 // is an empty path or a dangling link for either.
 // Entity files are compared in the whole tree of the directories, outside
 // _schema directories, as the evaluator reads them, and matched by their path:
-// a file moved to another directory is deleted and new. RD023 checks each
-// file against the contributors of its Realm in base and in head, chosen from
+// a file moved to another directory is deleted and new. RD023 and RD037 check
+// each file against the contributors of its Realm in base and in head, chosen from
 // base as for that Realm's Realm Notes, or the WithContributors list on a side
 // where no Realm holds it (fileContributors).
 // File I/O errors are reported as RD000 diagnostics and processing continues.

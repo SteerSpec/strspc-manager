@@ -300,7 +300,8 @@ type judgePlan struct {
 }
 
 // planJudge packs inputs, in order, into groups of at most
-// MaxRulesPerRequest rules whose rules, findings and part of the schema fit
+// MaxRulesPerRequest rules whose rules, findings and part of the schema,
+// counted as many times as a request carries it (Config.SchemaCopies), fit
 // the input budget next to the list of paths and of what no part shows.
 func (p *engine) planJudge(inputs []ruleeval.RuleInput, findings map[string][]prompt.Finding, paths []string, unread []prompt.Unread) judgePlan {
 	var jp judgePlan
@@ -323,7 +324,7 @@ func (p *engine) planJudge(inputs []ruleeval.RuleInput, findings map[string][]pr
 	curTokens := 0
 	for _, in := range inputs {
 		n := ruleTokens(in) + plan.EstimateTokens(prompt.RuleFindings(in.Rule.ID, findings[in.Rule.ID])) +
-			schemaTokens(prompt.JudgeSchema([]string{in.Rule.ID}))
+			p.schemaCopies()*schemaTokens(prompt.JudgeSchema([]string{in.Rule.ID}))
 		if n > budget {
 			jp.errs = append(jp.errs, fmt.Errorf(
 				"the findings for rule %s (~%d tokens with the rule and its schema) exceed the input budget of ~%d tokens, so it was not judged",

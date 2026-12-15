@@ -109,6 +109,28 @@ func FindContributor(list []Contributor, addedBy string) *Contributor {
 	return nil
 }
 
+// SameContributor reports whether the contributor identifiers a and b name
+// the same contributor, so that an `added_by` may change from one to the
+// other (CTRB-011). They do when they are equal, or one GitHub login written
+// in another case, or when each names an entry of list, as FindContributor
+// matches it, and both entries hold the same numeric GitHub user ID
+// (CTRB-008). A rename at GitHub thus takes an entry for the new login with
+// the numeric ID of the old one's. An entry without a positive numeric ID, as
+// a manifest that skipped schema validation may hold, matches no other, and an empty list, a Realm that declares no contributors, matches
+// none.
+func SameContributor(list []Contributor, a, b string) bool {
+	aIdp, aSubject, errA := ParseContributorID(a)
+	bIdp, bSubject, errB := ParseContributorID(b)
+	if errA != nil || errB != nil {
+		return false
+	}
+	if aIdp == bIdp && (aSubject == bSubject || (aIdp == IdentityProviderGitHub && strings.EqualFold(aSubject, bSubject))) {
+		return true
+	}
+	ea, eb := FindContributor(list, a), FindContributor(list, b)
+	return ea != nil && eb != nil && ea.GitHubID > 0 && ea.GitHubID == eb.GitHubID
+}
+
 // RealmContributors returns the contributors of the Realm whose manifest is
 // in dir. A sub-realm uses those of its parent Realm (CTRB-006): the manifest
 // in the directory above, when it lists dir as a sub-realm and its ID makes

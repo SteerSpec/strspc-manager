@@ -22,10 +22,10 @@ type fetchedDep struct {
 
 // fetchedDeps maps the directory of each Realm of the tree to the dependencies
 // its manifest declares that were fetched, by realm_id. checkDependencies
-// fills it as it checks each manifest's pins, and RM026 to RM029 read it, so
-// they fetch nothing themselves. It is kept per Realm because a sub-realm's
-// own declaration of a dependency is the one its references are judged
-// against (RLM-014).
+// fills it as it checks each manifest's pins, and RM026 to RM029 and RM035
+// read it, so they fetch nothing themselves. It is kept per Realm because a
+// sub-realm's own declaration of a dependency is the one its references are
+// judged against (RLM-014).
 type fetchedDeps map[string]map[string]fetchedDep
 
 // add records fd as the dependency id of the Realm at realmDir, unless that
@@ -77,9 +77,10 @@ func (ls *linkedStandards) resolve(s realmScope, id string) (declared bool, fd *
 	return false, nil
 }
 
-// checkLinkedStandards runs RM026 to RM029 on the Standard References of the
-// Realm at dir and its sub-realms, those of their manifests and of their
-// entities, and on the `standard` notes that resolve to one (NTE-016):
+// checkLinkedStandards runs RM026 to RM029 and RM035 on the Standard
+// References of the Realm at dir and its sub-realms, those of their manifests
+// and of their entities, on the `standard` notes that resolve to one
+// (NTE-016), and on the `exclusion` Realm Notes of those manifests:
 //
 //   - RM026: a `realm` names no dependency of the Realm tree, or one whose
 //     manifest doesn't declare the kind `standard` (STDREF-017).
@@ -89,6 +90,8 @@ func (ls *linkedStandards) resolve(s realmScope, id string) (declared bool, fd *
 //     (STDREF-027).
 //   - RM029: a note maps a clause that isn't in that Realm's clause list
 //     (STDREF-021).
+//   - RM035: an exclusion names a clause that isn't in the clause list of
+//     the Realm its Standard Reference names (STDREF-031).
 //
 // A reference of a sub-realm resolves its `realm` against the dependencies it
 // inherits, its parent's (RLM-014), then its own, then those of the rest of
@@ -139,6 +142,7 @@ func checkLinkedStandards(dir string, rf *entity.RealmFile, realmPath string, fe
 	// rest of the tree.
 	root := tree
 	ls.checkRefs(rf.Realm.Standards, realmPath, root)
+	ls.checkExclusions(rf, realmPath, root)
 	subs := make(map[string]realmScope, len(subRealms))
 	for _, sr := range subRealms {
 		var s realmScope
@@ -153,6 +157,7 @@ func checkLinkedStandards(dir string, rf *entity.RealmFile, realmPath string, fe
 		}
 		subs[sr.name] = s
 		ls.checkRefs(sr.realm.rf.Realm.Standards, sr.path, s)
+		ls.checkExclusions(sr.realm.rf, sr.path, s)
 	}
 	rulelint.WalkRealmStandards(dir, rf, func(path string, ef *entity.File, scopes [][]entity.StandardRef) {
 		s := root
@@ -193,7 +198,7 @@ func (ls *linkedStandards) standardRealm(fd *fetchedDep) *entity.StandardRealm {
 				Module:   module,
 				Code:     "RM016",
 				Severity: result.Warning,
-				Message:  fmt.Sprintf("dependency %q: clause list not read, so RM029 doesn't check notes against it: %v", fd.rf.Realm.ID, err),
+				Message:  fmt.Sprintf("dependency %q: clause list not read, so neither RM029 nor RM035 checks notes against it: %v", fd.rf.Realm.ID, err),
 				Path:     fd.declaredAt,
 			})
 			sr = &entity.StandardRealm{ID: fd.rf.Realm.ID, Edition: fd.rf.Realm.Edition, Profiles: fd.rf.Realm.Profiles}
@@ -299,6 +304,37 @@ func (ls *linkedStandards) checkNotes(ef *entity.File, scopes [][]entity.Standar
 			Code:     "RM029",
 			Severity: result.Error,
 			Message:  fmt.Sprintf("note %s maps clause %q, which is not in the clause list of %s, the clauses of its live rules (STDREF-021)", n.ID, clause, ref.Realm),
+			Path:     path,
+		})
+	}
+}
+
+// checkExclusions runs RM035 on the `exclusion` Realm Notes of the manifest rf
+// at path, in a Realm whose dependencies are found in s: the <clause> of the
+// ref is in the whole clause list of the Realm that its Standard Reference
+// names, whatever the profile, matched exactly (STDREF-031). A ref that
+// entity.CheckExclusionRef refuses is RM023's. A note retyped to reference is
+// a withdrawn exclusion and excludes nothing (NTE-035), so it isn't checked:
+// a clause a later release drops is withdrawn that way. Exclusions are read
+// from the manifest that declares their reference (NTE-034), so the
+// reference's `realm` resolves in that Realm, as coverage resolves it.
+func (ls *linkedStandards) checkExclusions(rf *entity.RealmFile, path string, s realmScope) {
+	for _, n := range rf.Notes {
+		if n.Type != entity.NoteTypeExclusion || entity.CheckExclusionRef(n.Ref, rf.Realm.Standards) != nil {
+			continue
+		}
+		id, clause, _ := strings.Cut(n.Ref, ":")
+		realmID := entity.FindStandard(rf.Realm.Standards, id).Realm
+		_, fd := ls.resolve(s, realmID)
+		sr := ls.standardRealm(fd)
+		if sr == nil || sr.Clauses == nil || sr.HasClause(clause) {
+			continue
+		}
+		ls.res.Add(result.Diagnostic{
+			Module:   module,
+			Code:     "RM035",
+			Severity: result.Error,
+			Message:  fmt.Sprintf("exclusion %s names clause %q, which is not in the clause list of %s, the clauses of its live rules, so it excludes nothing: correct the clause, or withdraw the exclusion by retyping it to reference (STDREF-031)", n.ID, clause, realmID),
 			Path:     path,
 		})
 	}

@@ -681,6 +681,18 @@ func TestRL017_DuplicateOverrideTarget(t *testing.T) {
 		{"supersession restates override", []entity.Rule{rule("001", "R", nil, p("ACCT-005")), rule("002", "I", p("KID-001"), p("ACCT-005"))}, 0},
 		{"abandoned draft ignored", []entity.Rule{rule("001", "A", nil, p("core:ACCT-005")), rule("002", "D", nil, p("core:ACCT-005"))}, 0},
 		{"abandoned superseder keeps original live", []entity.Rule{rule("001", "I", nil, p("BASE-001")), rule("002", "A", p("KID-001"), p("BASE-001")), rule("003", "D", nil, p("BASE-001"))}, 1},
+		// RUL-035 leaves Retired rules out of the count.
+		{"retired override not counted", []entity.Rule{rule("001", "R", nil, p("BASE-001")), rule("002", "D", nil, p("BASE-001"))}, 0},
+		{"terminated override not counted", []entity.Rule{rule("001", "T", nil, p("BASE-001")), rule("002", "D", nil, p("BASE-001"))}, 0},
+		// A superseded override still counts: only a line of supersession
+		// may override the same rule side by side (RUL-035).
+		{"superseded override beside an unrelated one", []entity.Rule{rule("001", "I", nil, p("BASE-001")), rule("002", "P", p("KID-001"), nil), rule("003", "D", nil, p("BASE-001"))}, 1},
+		{"draft successor restates override", []entity.Rule{rule("001", "I", nil, p("BASE-001")), rule("002", "D", p("KID-001"), p("BASE-001"))}, 0},
+		{"chain through a rule without overrides", []entity.Rule{rule("001", "I", nil, p("BASE-001")), rule("002", "P", p("KID-001"), nil), rule("003", "D", p("KID-002"), p("BASE-001"))}, 0},
+		{"chain through overriding rules", []entity.Rule{rule("001", "I", nil, p("BASE-001")), rule("002", "P", p("KID-001"), p("BASE-001")), rule("003", "D", p("KID-002"), p("BASE-001"))}, 0},
+		{"chain declared in reverse order", []entity.Rule{rule("001", "D", p("KID-002"), p("BASE-001")), rule("002", "I", nil, p("BASE-001"))}, 0},
+		{"two forks of one rule", []entity.Rule{rule("001", "I", nil, p("BASE-001")), rule("002", "D", p("KID-001"), p("BASE-001")), rule("003", "D", p("KID-001"), p("BASE-001"))}, 1},
+		{"supersession cycle ends", []entity.Rule{rule("001", "D", p("KID-002"), p("BASE-001")), rule("002", "D", p("KID-001"), nil), rule("003", "D", nil, p("BASE-001"))}, 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -739,8 +751,9 @@ func TestRL018_SingleFile(t *testing.T) {
 func TestLintDir_RL017_CrossEntitySupersession(t *testing.T) {
 	res := New().LintDir(context.Background(), testdataPath("inherit_xsup"))
 	got := diagsWithCode(res, "RL017")
-	// KID-001 is superseded by OTHER-001 in another file, so KID-002 is the
-	// only live override in KID. CONF's conflict is reported exactly once.
+	// KID-002 supersedes KID-001 through OTHER-001, in another file, so
+	// KID's two overrides are one line of supersession (RUL-035). CONF's
+	// conflict is reported exactly once.
 	if len(got) != 1 {
 		t.Fatalf("expected 1 RL017, got %d: %v", len(got), got)
 	}
@@ -755,13 +768,13 @@ func TestRL017_SingleFileSubEntitySuperseder(t *testing.T) {
 		Entity:  entity.Entity{ID: "TOP", Title: "Top", Inherits: "BASE"},
 		RuleSet: entity.RuleSet{Version: "1.0.0", Timestamp: "2026-10-29"},
 		Rules: []entity.Rule{
-			{ID: "TOP-001", State: "R", Body: "b", AddedBy: "t", AddedAt: "2026-10-29", Overrides: p("BASE-001")},
-			{ID: "TOP-002", State: "D", Body: "b", AddedBy: "t", AddedAt: "2026-10-29", Overrides: p("BASE-001")},
+			{ID: "TOP-001", State: "I", Body: "b", AddedBy: "t", AddedAt: "2026-10-29", Overrides: p("BASE-001")},
+			{ID: "TOP-002", State: "D", Body: "b", AddedBy: "t", AddedAt: "2026-10-29", Supersedes: p("SUB-001"), Overrides: p("BASE-001")},
 		},
 		SubEntities: []entity.File{{
 			Entity: entity.Entity{ID: "SUB", Title: "Sub", Parent: "TOP"},
 			Rules: []entity.Rule{
-				{ID: "SUB-001", State: "D", Body: "b", AddedBy: "t", AddedAt: "2026-10-29", Supersedes: p("TOP-001")},
+				{ID: "SUB-001", State: "P", Body: "b", AddedBy: "t", AddedAt: "2026-10-29", Supersedes: p("TOP-001")},
 			},
 		}},
 	}

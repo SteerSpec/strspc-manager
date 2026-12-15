@@ -54,6 +54,33 @@
       "added_by": "t",
       "added_at": "2026-10-31",
       "supersedes": "LIB-004"
+    },
+    {
+      "id": "LIB-006",
+      "revision": 0,
+      "state": "R",
+      "body": "Rule LIB-006.",
+      "added_by": "t",
+      "added_at": "2026-10-31",
+      "supersedes": null
+    },
+    {
+      "id": "LIB-007",
+      "revision": 0,
+      "state": "I",
+      "body": "Rule LIB-007.",
+      "added_by": "t",
+      "added_at": "2026-10-31",
+      "supersedes": null
+    },
+    {
+      "id": "LIB-008",
+      "revision": 0,
+      "state": "D",
+      "body": "Rule LIB-008.",
+      "added_by": "t",
+      "added_at": "2026-10-31",
+      "supersedes": "LIB-007"
     }
   ],
   "notes": [],
