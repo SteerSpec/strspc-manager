@@ -113,9 +113,6 @@ type realmComparison struct {
 	// standard records the head files compareFile found to be a Standard
 	// Realm's for every source root (standardFile).
 	standard map[string]bool
-	// dirs reads the files of both trees, checking each directory once, as
-	// several checks read each manifest.
-	dirs realmfs.Dirs
 	// manifests holds the manifests readIn read, by root and slash path.
 	manifests map[string][]byte
 }
@@ -303,7 +300,7 @@ func (c *realmComparison) readIn(root, rel string) ([]byte, error) {
 	if data, ok := c.manifests[key]; ok {
 		return data, nil
 	}
-	data, err := c.dirs.ReadUnder(root, rel)
+	data, err := realmfs.ReadUnder(root, rel)
 	if err == nil && path.Base(rel) == manifestName {
 		if c.manifests == nil {
 			c.manifests = map[string][]byte{}

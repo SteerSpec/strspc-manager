@@ -162,30 +162,10 @@ func ReadFile(path string) ([]byte, error) {
 // real directories only: a link among them, or at rel, is ErrNotRegular and
 // is not followed.
 func ReadUnder(root, rel string) ([]byte, error) {
-	return (&Dirs{}).ReadUnder(root, rel)
-}
-
-// Dirs reads files as ReadUnder does, remembering the directories it found
-// real, so that reading many files of one tree checks each directory once
-// instead of once per file below it. Only real directories are remembered: a
-// link, a file or a missing entry on the way is checked, and refused, on each
-// read. It holds one snapshot of the trees it reads, for one comparison; the
-// zero value is ready to use.
-type Dirs struct {
-	real    map[string]bool
-	checked int
-}
-
-// ReadUnder is the package's ReadUnder, which checks each directory once.
-func (d *Dirs) ReadUnder(root, rel string) ([]byte, error) {
 	cur := root
 	parts := strings.Split(rel, "/")
 	for _, part := range parts[:len(parts)-1] {
 		cur = filepath.Join(cur, part)
-		if d.real[cur] {
-			continue
-		}
-		d.checked++
 		info, err := os.Lstat(cur)
 		if err != nil {
 			return nil, err
@@ -193,17 +173,8 @@ func (d *Dirs) ReadUnder(root, rel string) ([]byte, error) {
 		if !info.IsDir() {
 			return nil, fmt.Errorf("%s: %w", cur, ErrNotDirOnPath)
 		}
-		if d.real == nil {
-			d.real = map[string]bool{}
-		}
-		d.real[cur] = true
 	}
 	return ReadFile(filepath.Join(cur, parts[len(parts)-1]))
-}
-
-// Checked returns the number of directories d has checked.
-func (d *Dirs) Checked() int {
-	return d.checked
 }
 
 // DirFrom checks that the relative path rel, walked from the directory dir as

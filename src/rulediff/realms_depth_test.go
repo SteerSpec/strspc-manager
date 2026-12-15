@@ -69,24 +69,6 @@ func manifestEverywhere(tr tree, depth int) tree {
 	return out
 }
 
-// Each manifest is read by several checks, and each read checked every
-// directory on its way, so a manifest in each of 400 nested directories cost
-// about 2s (bead strspc-manager-m48). A directory found real is checked once
-// per comparison: at most once for each directory of each tree.
-func TestCompareRealms_DeepManifestsCheckEachDirectoryOnce(t *testing.T) {
-	const depth = 100
-	base, head := deepTrees(depth)
-	c := runRealms(manifestEverywhere(base, depth).write(t), manifestEverywhere(head, depth).write(t))
-	if len(c.res.Diagnostics) == 0 {
-		t.Fatal("want the RD028 deepTrees makes, got nothing")
-	}
-	// The manifests are read through c.dirs: the directories down to the
-	// deepest, in each tree.
-	if got, most := c.dirs.Checked(), 2*depth; got < depth || got > most {
-		t.Errorf("checked %d directories, want %d to %d", got, depth, most)
-	}
-}
-
 // A manifest is read once per comparison, as several checks read it; one
 // that isn't there is looked for again on each read.
 func TestCompareRealms_ManifestReadOnce(t *testing.T) {
