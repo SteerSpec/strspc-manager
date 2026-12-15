@@ -90,7 +90,9 @@ func RewriteAddedByReport(f *entity.File, m map[string]string) (AddedByRewrite, 
 // file whose only matches are `override_ack` notes is left alone. Nothing is
 // changed when m holds an invalid value or a refused change; on a later error,
 // such as a version that does not parse, f may be partly changed and should
-// be discarded.
+// be discarded. Only a key that a Rule or Note of f would change is checked
+// against CTRB-011: one that matches nothing, or only `override_ack` notes,
+// changes nothing.
 func RewriteAddedByReportWith(f *entity.File, m map[string]string, opts RewriteAddedByOptions) (AddedByRewrite, error) {
 	var rw AddedByRewrite
 	if f == nil {
@@ -108,12 +110,36 @@ func RewriteAddedByReportWith(f *entity.File, m map[string]string, opts RewriteA
 		if _, _, err := entity.ParseContributorID(m[k]); err != nil {
 			return rw, fmt.Errorf("rewriting %q: %w", k, err)
 		}
+	}
+	rewritable := map[string]bool{}
+	collectRewritable(f, rewritable)
+	for _, k := range keys {
+		if !rewritable[k] {
+			continue
+		}
 		if err := checkSameContributor(k, m[k], opts.Contributors); err != nil {
 			return rw, err
 		}
 	}
 	err := rewriteAddedBy(f, m, &rw)
 	return rw, err
+}
+
+// collectRewritable adds to out the `added_by` of every Rule and Note of f
+// and of its sub-entities that a rewrite may change: all but those of
+// `override_ack` notes, which it keeps (NTE-044/01).
+func collectRewritable(f *entity.File, out map[string]bool) {
+	for i := range f.SubEntities {
+		collectRewritable(&f.SubEntities[i], out)
+	}
+	for _, r := range f.Rules {
+		out[r.AddedBy] = true
+	}
+	for _, n := range f.Notes {
+		if n.Type != entity.NoteTypeOverrideAck {
+			out[n.AddedBy] = true
+		}
+	}
 }
 
 // checkSameContributor refuses a change of `added_by` from the contributor

@@ -245,8 +245,6 @@ func TestRewriteAddedBy_SameContributor(t *testing.T) {
 		{ID: "github:other", GitHubID: 7},
 		{ID: "github:other-b", GitHubID: 7},
 		{ID: "github:someone", GitHubID: 8},
-		{ID: "github:legacy"},
-		{ID: "github:legacy-b"},
 	}
 	for _, tc := range []struct {
 		name string
@@ -259,7 +257,7 @@ func TestRewriteAddedBy_SameContributor(t *testing.T) {
 		{"migration alongside a rename", map[string]string{"@pleberre": "github:pleberre", "github:other": "github:other-b"}, list, true},
 		{"another person", map[string]string{"github:other": "github:someone"}, list, false},
 		{"no contributors declared", map[string]string{"github:other": "github:other-b"}, nil, false},
-		{"entries without a numeric ID", map[string]string{"github:legacy": "github:legacy-b"}, list, false},
+		{"entries without a numeric ID", map[string]string{"github:other": "github:other-b"}, []entity.Contributor{{ID: "github:other"}, {ID: "github:other-b"}}, false},
 		{"new identifier not listed", map[string]string{"github:other": "github:mallory"}, list, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
