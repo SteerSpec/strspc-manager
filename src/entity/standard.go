@@ -122,6 +122,12 @@ func FindStandard(refs []StandardRef, id string) *StandardRef {
 // and whose ID makes childID that sub-realm's ID (RLM-011), or nil when there is
 // none on disk.
 func ParentRealm(dir, childID string) *RealmFile {
+	return ParentRealmUsing(dir, childID, nil)
+}
+
+// ParentRealmUsing is ParentRealm with the manifest read by read; nil reads with
+// ReadFile. read is asked only when a manifest is on disk above dir.
+func ParentRealmUsing(dir, childID string, read ReadFileFunc) *RealmFile {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return nil
@@ -130,7 +136,7 @@ func ParentRealm(dir, childID string) *RealmFile {
 	if _, err := os.Stat(path); err != nil {
 		return nil
 	}
-	parent, err := LoadRealm(path)
+	parent, err := LoadRealmUsing(path, read)
 	base := filepath.Base(abs)
 	if err != nil || !slices.Contains(parent.SubRealms, base) || parent.Realm.ID+"."+base != childID {
 		return nil

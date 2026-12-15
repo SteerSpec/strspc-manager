@@ -10,9 +10,10 @@ import (
 	"github.com/SteerSpec/strspc-manager/src/result"
 )
 
-// resolveLocalDep resolves a single local dependency from the filesystem.
-// Returns nil if the dependency cannot be resolved (diagnostics added to res).
-func resolveLocalDep(ctx context.Context, dep entity.RealmDep, resolvedDir string, res *result.Result) *ResolvedRealm {
+// resolveLocalDep resolves a single local dependency from the filesystem,
+// reading its files with read. Returns nil if the dependency cannot be
+// resolved (diagnostics added to res).
+func resolveLocalDep(ctx context.Context, dep entity.RealmDep, resolvedDir string, read entity.ReadFileFunc, res *result.Result) *ResolvedRealm {
 	// Check directory exists and is a directory.
 	info, err := os.Stat(resolvedDir)
 	if err != nil || !info.IsDir() {
@@ -28,7 +29,7 @@ func resolveLocalDep(ctx context.Context, dep entity.RealmDep, resolvedDir strin
 
 	// Load realm.json from resolved directory.
 	realmPath := filepath.Join(resolvedDir, "realm.json")
-	loaded, err := entity.LoadRealm(realmPath)
+	loaded, err := entity.LoadRealmUsing(realmPath, read)
 	if err != nil {
 		res.Add(result.Diagnostic{
 			Module:   module,
@@ -65,7 +66,7 @@ func resolveLocalDep(ctx context.Context, dep entity.RealmDep, resolvedDir strin
 	}
 
 	// Walk resolved directory to collect EUIDs (including sub-entities).
-	euids, entities := collectEUIDs(ctx, resolvedDir, res)
+	euids, entities := collectEUIDs(ctx, resolvedDir, res, entity.WithReadFile(read))
 
 	return &ResolvedRealm{
 		Realm:    loaded,

@@ -185,3 +185,31 @@ func TestAt(t *testing.T) {
 		t.Errorf("KindOf from the root = %q, want a code Realm", got)
 	}
 }
+
+// A Finder made with NewReading reads each manifest through its reader, and
+// judges the bytes the reader returns.
+func TestNewReading(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "realm.json")
+	if err := os.WriteFile(path, []byte(`{"realm":{"id":"dev.x","title":"X","version":"1.0.0"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var read []string
+	standard := func(p string) ([]byte, error) {
+		read = append(read, p)
+		return []byte(`{"realm":{"id":"dev.x","title":"X","version":"1.0.0","kind":"standard"}}`), nil
+	}
+	f := NewReading(root, standard)
+	if got := f.KindOf(filepath.Join(root, "A.json")); got != entity.KindStandard {
+		t.Errorf("KindOf = %q, want the reader's standard kind", got)
+	}
+	if len(read) != 1 || read[0] != path {
+		t.Errorf("read %v, want [%s]", read, path)
+	}
+	if got := f.At(root).KindOf(filepath.Join(root, "B.json")); got != entity.KindStandard || len(read) != 1 {
+		t.Errorf("At: KindOf = %q after %d reads, want the shared manifest read once", got, len(read))
+	}
+	if got := NewReading(root, nil).KindOf(filepath.Join(root, "A.json")); got != "" {
+		t.Errorf("nil reader: KindOf = %q, want the code kind on disk", got)
+	}
+}

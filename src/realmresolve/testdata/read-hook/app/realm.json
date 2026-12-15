@@ -1,0 +1,15 @@
+{
+  "realm": {
+    "id": "dev.app",
+    "title": "dev.app",
+    "version": "0.1.0"
+  },
+  "dependencies": [
+    {
+      "realm_id": "dev.std.part",
+      "version": "0.1.0",
+      "source": "../std/part/"
+    }
+  ],
+  "rule_identifier_format": null
+}
