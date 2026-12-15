@@ -390,7 +390,7 @@ func (c *realmComparison) compareManifest(rel string) {
 	}
 	addedBy := c.contributors
 	if base != nil {
-		addedBy = c.baseRealmContributors(base)
+		addedBy = c.baseRealmContributors(rel, base)
 	}
 	checkRealmNotes(baseNotes, headNotes, c.listAt(base, head, baseData), addedBy, c.res, rel)
 }
@@ -463,20 +463,24 @@ func (c *realmComparison) baseFileContributors(rel string) []entity.Contributor 
 	if rf == nil {
 		return c.contributors
 	}
-	return c.baseRealmContributors(rf)
+	return c.baseRealmContributors(at, rf)
 }
 
-// baseRealmContributors returns the contributors of the Realm whose manifest
-// in base is rf, for RD037: its parent's when its parent lists it as a
-// sub-realm in base (CTRB-006), as realmContributors climbs, else those it
-// declares. A Realm that declares none uses the WithContributors list, and
-// with none either, entity.SameContributor passes only a change of case.
-func (c *realmComparison) baseRealmContributors(rf *entity.RealmFile) []entity.Contributor {
-	id := rf.Realm.ID
-	if k := strings.LastIndex(id, "."); k > 0 {
-		if parent := c.baseRealms[id[:k]]; parent != nil && slices.Contains(parent.SubRealms, id[k+1:]) {
-			return c.realmContributors(id[:k])
+// baseRealmContributors returns the contributors RD037 reads for the Realm
+// whose manifest in base is rf, at the slash path at. A sub-realm uses its
+// parent's (CTRB-006): the manifest in base in the directory above, when it
+// lists the directory as a sub-realm and its ID makes rf's that sub-realm's
+// (RLM-011), as entity.RealmContributors climbs. A Realm that declares none
+// uses the WithContributors list; with none either, entity.SameContributor
+// passes only a change of case.
+func (c *realmComparison) baseRealmContributors(at string, rf *entity.RealmFile) []entity.Contributor {
+	for dir := path.Dir(at); dir != "."; dir = path.Dir(at) {
+		above := path.Join(path.Dir(dir), manifestName)
+		parent, name := c.manifestIn(c.base, above), path.Base(dir)
+		if parent == nil || !slices.Contains(parent.SubRealms, name) || parent.Realm.ID+"."+name != rf.Realm.ID {
+			break
 		}
+		at, rf = above, parent
 	}
 	if len(rf.Realm.Contributors) > 0 {
 		return rf.Realm.Contributors

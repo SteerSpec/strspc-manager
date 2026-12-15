@@ -313,7 +313,9 @@ func TestRD037_RealmNoteListFromBase(t *testing.T) {
 }
 
 // A sub-realm its parent lists in base uses the parent's contributors
-// (CTRB-006), for its entity files and its Realm Notes alike.
+// (CTRB-006), for its entity files and its Realm Notes alike. A manifest whose
+// ID names a sub-realm the parent lists, but which is not in the directory
+// below the parent's, is no sub-realm of it (RLM-011) and keeps its own list.
 func TestRD037_SubRealmUsesBaseParentList(t *testing.T) {
 	note := func(by string) entity.RealmNote {
 		return entity.RealmNote{ID: "REALM/001", Type: "rationale", Content: "Because.", AddedBy: by}
@@ -327,20 +329,20 @@ func TestRD037_SubRealmUsesBaseParentList(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base := tree{
-				"realm.json":         rd037Manifest(t, "a.b", renamedContributors, []string{"app"}),
+				"realm.json":         rd037Manifest(t, "a.b", renamedContributors, []string{"app", "lone"}),
 				"app/realm.json":     rd037Manifest(t, "a.b.app", nil, nil, note("github:alice")),
 				"app/x/TSTENT.json":  rd037File(t, "github:alice"),
-				"lone/realm.json":    rd037Manifest(t, "a.b.lone", nil, nil),
-				"lone/x/TSTENT.json": rd037File(t, "github:alice"),
+				"d/lone/realm.json":  rd037Manifest(t, "a.b.lone", nil, nil),
+				"d/lone/TSTENT.json": rd037File(t, "github:alice"),
 			}
 			head := tree{
-				"realm.json":         rd037Manifest(t, "a.b", renamedContributors, []string{"app"}),
+				"realm.json":         rd037Manifest(t, "a.b", renamedContributors, []string{"app", "lone"}),
 				"app/realm.json":     rd037Manifest(t, "a.b.app", nil, nil, note(tc.to)),
 				"app/x/TSTENT.json":  rd037File(t, tc.to),
-				"lone/realm.json":    rd037Manifest(t, "a.b.lone", nil, nil),
-				"lone/x/TSTENT.json": rd037File(t, tc.to),
+				"d/lone/realm.json":  rd037Manifest(t, "a.b.lone", nil, nil),
+				"d/lone/TSTENT.json": rd037File(t, tc.to),
 			}
-			// The parent doesn't list lone, which declares none: only a
+			// d/lone is no sub-realm of a.b, and declares none: only a
 			// change of case passes there.
 			got := rd037(CompareDir(base.write(t), head.write(t)))
 			if want := map[bool]int{false: 1, true: 3}[tc.want]; len(got) != want {
