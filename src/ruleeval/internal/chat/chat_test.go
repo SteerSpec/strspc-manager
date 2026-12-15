@@ -405,6 +405,11 @@ func TestDescribe(t *testing.T) {
 	if got := p.PromptVersion(); !strings.HasPrefix(got, "v") || !strings.Contains(got, "/chat="+Version+"/effort=low/split=100000,40,") {
 		t.Errorf("PromptVersion = %q", got)
 	}
+	// A verdict planned before the judge plan counted the schema twice
+	// (plan 2, strspc-manager-8iyk) must not be reused.
+	if got := p.PromptVersion(); !strings.HasSuffix(got, ",plan=3") {
+		t.Errorf("PromptVersion = %q, want planner 3", got)
+	}
 	if got := p.ConflictPromptVersion(); !strings.HasPrefix(got, "conflict-") || !strings.HasSuffix(got, "/effort=low") {
 		t.Errorf("ConflictPromptVersion = %q", got)
 	}
