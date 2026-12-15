@@ -401,3 +401,60 @@ func TestRD037_ManifestRemovedInHead(t *testing.T) {
 		t.Errorf("RD037 = %v, want one at TSTENT/TSTENT-002: %v", got, res.Diagnostics)
 	}
 }
+
+// Compare, Diff and DiffBytes read the WithAddedByContributors list for RD037
+// when it is given, in place of the WithContributors one, which they read
+// otherwise. An empty list given that way passes only a change of case.
+func TestRD037_WithAddedByContributors(t *testing.T) {
+	declaresNone := []entity.Contributor{}
+	for _, tc := range []struct {
+		name string
+		opts []Option
+		want bool
+	}{
+		{"WithContributors only", []Option{WithContributors(renamedContributors)}, false},
+		{"neither", nil, true},
+		{"base list wins over WithContributors", []Option{WithContributors(renamedContributors), WithAddedByContributors(declaresNone)}, true},
+		{"base list given alone", []Option{WithAddedByContributors(renamedContributors)}, false},
+		{"base list with WithContributors naming none", []Option{WithContributors(nil), WithAddedByContributors(renamedContributors)}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := []byte(rd037File(t, "github:alice"))
+			head := []byte(rd037File(t, "github:alice-b"))
+			if got := hasDiag(Compare(base, head, tc.opts...), "RD037"); got != tc.want {
+				t.Errorf("Compare RD037 = %v, want %v", got, tc.want)
+			}
+			b, h := makeBase(), makeBase()
+			b.Rules[1].AddedBy, h.Rules[1].AddedBy = "github:alice", "github:alice-b"
+			h.RuleSet.Version, h.RuleSet.Timestamp = "0.2.0", "2026-02-01T00:00:00Z"
+			if got := hasDiag(New(tc.opts...).Diff(b, h), "RD037"); got != tc.want {
+				t.Errorf("Diff RD037 = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// CompareDir sets RD037's list from the base Realm that holds the file, over
+// a WithAddedByContributors list the caller gives, and uses the caller's list
+// where no Realm holds the file in base.
+func TestRD037_CompareDirSetsAddedByList(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		base tree
+		want bool
+	}{
+		{"Realm declares none", tree{"realm.json": rd037Manifest(t, "a.b", nil, nil), "TSTENT.json": rd037File(t, "github:alice")}, true},
+		{"no Realm holds the file", tree{"TSTENT.json": rd037File(t, "github:alice")}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			head := tree{"TSTENT.json": rd037File(t, "github:alice-b")}
+			if m, ok := tc.base["realm.json"]; ok {
+				head["realm.json"] = m
+			}
+			res := CompareDir(tc.base.write(t), head.write(t), WithAddedByContributors(renamedContributors))
+			if got := hasDiag(res, "RD037"); got != tc.want {
+				t.Errorf("RD037 = %v, want %v: %v", got, tc.want, res.Diagnostics)
+			}
+		})
+	}
+}

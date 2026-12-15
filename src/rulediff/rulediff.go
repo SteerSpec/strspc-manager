@@ -28,9 +28,15 @@ type Config struct {
 	// Strict treats warnings as errors.
 	Strict bool
 	// Contributors lists the Realm's contributors; RD023 runs when it is
-	// not empty, and RD037 reads it to tell two identifiers of one
-	// contributor apart from those of two.
+	// not empty, and RD037 reads it, unless HasAddedByContributors, to tell
+	// two identifiers of one contributor apart from those of two.
 	Contributors []entity.Contributor
+	// AddedByContributors, when HasAddedByContributors, are the contributors
+	// of the base Realm that holds the file, which RD037 uses in place of
+	// Contributors. An empty list means that Realm declares none.
+	AddedByContributors []entity.Contributor
+	// HasAddedByContributors reports that AddedByContributors was given.
+	HasAddedByContributors bool
 	// StandardRealm reports that the entity file is a Standard Realm's, whose
 	// Published rules may go to Terminated with no successor (GH #453 4.5).
 	StandardRealm bool
@@ -42,6 +48,21 @@ type Option func(*Config)
 // WithStrict causes warnings to be reported as errors.
 func WithStrict(b bool) Option {
 	return func(c *Config) { c.Strict = b }
+}
+
+// WithAddedByContributors gives the contributors of the base Realm that holds
+// the file, which RD037 uses (CTRB-011): an `added_by` changes only to another
+// identifier of the same contributor, as entity.SameContributor decides
+// against this list. Pass the list entity.RealmContributors returns for the
+// directory of the manifest nearest the file in the base tree, or an empty
+// list when that Realm declares none, so that only a change of case passes.
+// Without it, RD037 reads the WithContributors list, as before; callers
+// should pass the base list. RD023 keeps reading WithContributors.
+// CompareDir and CompareRealms set it themselves from the base tree for each
+// entity file and manifest a base Realm holds, and use the list given here
+// only where none does.
+func WithAddedByContributors(list []entity.Contributor) Option {
+	return func(c *Config) { c.AddedByContributors, c.HasAddedByContributors = list, true }
 }
 
 // WithStandardRealm tells the Differ the entity file is a Standard Realm's.
@@ -56,19 +77,15 @@ func WithStandardRealm(b bool) Option {
 // Differ validates lifecycle transitions between entity file versions.
 type Differ struct {
 	cfg Config
-	// addedBy, when addedBySet, is the list RD037 reads in place of
-	// cfg.Contributors: CompareDir sets it to that of the Realm that holds
-	// the file in base (baseFileContributors).
-	addedBy    []entity.Contributor
-	addedBySet bool
 }
 
-// addedByContributors returns the contributors RD037 reads.
-func (d *Differ) addedByContributors() []entity.Contributor {
-	if d.addedBySet {
-		return d.addedBy
+// addedByContributors returns the contributors RD037 reads: the
+// WithAddedByContributors list when given, else the WithContributors one.
+func (c *Config) addedByContributors() []entity.Contributor {
+	if c.HasAddedByContributors {
+		return c.AddedByContributors
 	}
-	return d.cfg.Contributors
+	return c.Contributors
 }
 
 // New creates a Differ with the given options.
@@ -111,7 +128,7 @@ func (d *Differ) DiffBytes(baseData, headData []byte) *result.Result {
 	// rule set's version, timestamp and hash codes follow from it (gh #396).
 	d.diffEntityTree(baseEnt, headEnt, entity.VisibilityPublic, res, headEnt.Entity.ID)
 	checkContributors(baseEnt, headEnt, d.cfg.Contributors, res, headEnt.Entity.ID)
-	checkAddedByChanges(baseEnt, headEnt, d.addedByContributors(), res, headEnt.Entity.ID)
+	checkAddedByChanges(baseEnt, headEnt, d.cfg.addedByContributors(), res, headEnt.Entity.ID)
 	checkVersion(baseEnt, headEnt, res, headEnt.Entity.ID)
 	checkTimestamp(baseEnt, headEnt, res, headEnt.Entity.ID)
 	checkContainedVersions(baseEnt, headEnt, baseData, headData, res, headEnt.Entity.ID)
@@ -140,7 +157,7 @@ func (d *Differ) Diff(base, head *entity.File) *result.Result {
 	// rule set's version, timestamp and hash codes follow from it (gh #396).
 	d.diffEntityTree(base, head, entity.VisibilityPublic, res, head.Entity.ID)
 	checkContributors(base, head, d.cfg.Contributors, res, head.Entity.ID)
-	checkAddedByChanges(base, head, d.addedByContributors(), res, head.Entity.ID)
+	checkAddedByChanges(base, head, d.cfg.addedByContributors(), res, head.Entity.ID)
 	checkVersion(base, head, res, head.Entity.ID)
 	checkTimestamp(base, head, res, head.Entity.ID)
 	// With no bytes, the hashes are those of the files as they marshal.
@@ -369,11 +386,7 @@ func CompareDir(baseDir, headDir string, opts ...Option) *result.Result {
 			if bytes.Equal(baseData, headData) {
 				continue
 			}
-			differ := New(fileOpts(realms, name, opts)...)
-			if realms != nil {
-				differ.addedBy, differ.addedBySet = realms.baseFileContributors(name), true
-			}
-			for _, d := range differ.DiffBytes(baseData, headData).Diagnostics {
+			for _, d := range Compare(baseData, headData, fileOpts(realms, name, opts)...).Diagnostics {
 				res.Add(d)
 			}
 		} else {
@@ -406,13 +419,13 @@ func CompareDir(baseDir, headDir string, opts ...Option) *result.Result {
 }
 
 // fileOpts returns opts for the entity file at the slash path rel, with the
-// contributors c gives for it for RD023 and whether it is a Standard Realm's, or opts
+// contributors c gives for it for RD023 and RD037, and whether it is a Standard Realm's, or opts
 // when there is no comparison.
 func fileOpts(c *realmComparison, rel string, opts []Option) []Option {
 	if c == nil {
 		return opts
 	}
-	return append(slices.Clip(opts), WithContributors(c.fileContributors(rel)), WithStandardRealm(c.standardFile(rel)))
+	return append(slices.Clip(opts), WithContributors(c.fileContributors(rel)), WithAddedByContributors(c.baseFileContributors(rel)), WithStandardRealm(c.standardFile(rel)))
 }
 
 // baseLinkMessage explains RD000 for a link in base at path.
