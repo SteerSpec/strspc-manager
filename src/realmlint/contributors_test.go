@@ -181,3 +181,20 @@ func TestRM036_SharedGitHubID(t *testing.T) {
 		})
 	}
 }
+
+// RM036 runs on a sub-realm's manifest too, beside RM020.
+func TestRM036_SubRealm(t *testing.T) {
+	res := New().Lint(context.Background(), contributorRealm(t,
+		[]map[string]any{{"id": "github:pleberre"}},
+		[]map[string]any{{"id": "github:alice", "github_id": 7}, {"id": "github:alice-b", "github_id": 7}}))
+	got := codeDiags(res, "RM036")
+	if len(got) != 1 || got[0].Severity != result.Info || !strings.HasSuffix(got[0].Path, filepath.Join("sync", "realm.json")) {
+		t.Fatalf("RM036: %v", got)
+	}
+	if !strings.Contains(got[0].Message, `"github:alice-b"`) || !strings.Contains(got[0].Message, `"github:alice"`) {
+		t.Errorf("message %q does not name both entries", got[0].Message)
+	}
+	if len(codeDiags(res, "RM020")) != 1 {
+		t.Errorf("RM020: %v", codeDiags(res, "RM020"))
+	}
+}

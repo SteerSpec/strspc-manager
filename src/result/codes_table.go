@@ -1029,7 +1029,7 @@ var codeTable = []CodeInfo{
 		Module:   "realm-lint",
 		Severity: "Info",
 		Title:    "Contributors share a GitHub ID",
-		Summary:  "Two entries of `realm.contributors` hold the same positive `github_id`, so rule-diff takes their logins for one contributor and lets an `added_by` move from one to the other (CTRB-008, CTRB-011, RD037). A rename at GitHub lists the new login with the old one's `github_id`, so it is Info, not a Warning: `--strict`, which the org's lint workflow and `strspc ci init` turn on, promotes a Warning to an Error and would fail the rename's first step. Each later entry is named with the first that holds its `github_id`. An entry RM019 reports, an `id` that is no contributor identifier or repeats an earlier one, is not compared.",
+		Summary:  "Two entries of `realm.contributors` hold the same positive `github_id`, so rule-diff takes their logins for one contributor and lets an `added_by` move from one to the other (CTRB-008, CTRB-011, RD037). A rename at GitHub lists the new login with the old one's `github_id`, so it is Info, not a Warning: `--strict`, which the org's lint workflow and `strspc ci init` turn on, promotes a Warning to an Error and would fail the rename's first step. Each later entry is named with the first that holds its `github_id`. An entry that RM019 reports, one whose `id` is not a contributor identifier or repeats an earlier `id`, is not compared.",
 		Fix:      "If a login was renamed at GitHub, keep both entries until the new one is in the base branch, rewrite each `added_by` to the new login (`strspc realm rewrite-added-by`), then remove the old entry. Otherwise correct the `github_id` of the entry that holds another account's.",
 	},
 	{
