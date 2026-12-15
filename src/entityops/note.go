@@ -251,7 +251,10 @@ func checkStructuredFrozen(f *entity.File, ruleID, noteID string) error {
 
 // checkAppliesToFrozen refuses any change to the `applies_to` notes of a rule
 // that has left Draft (NTE-048): one added, revised, or retyped to or from the
-// type, as rule-diff's RD036 refuses it in a diff. noteID is the note being
+// type. It sees only the rule's state in f, so it is narrower than rule-diff's
+// RD036: an `applies_to` note changed while the rule is Draft, then the rule
+// promoted before the change is committed, passes here, while RD036 refuses
+// it, as the rule leaves Draft in the same change. noteID is the note being
 // changed, or empty for a new one.
 func checkAppliesToFrozen(f *entity.File, ruleID, noteID string) error {
 	r, err := findRule(f, ruleID)
