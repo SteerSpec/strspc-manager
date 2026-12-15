@@ -388,7 +388,11 @@ func (c *realmComparison) compareManifest(rel string) {
 			Path:     rel,
 		})
 	}
-	checkRealmNotes(baseNotes, headNotes, c.listAt(base, head, baseData), c.res, rel)
+	addedBy := c.contributors
+	if base != nil {
+		addedBy = c.baseRealmContributors(base)
+	}
+	checkRealmNotes(baseNotes, headNotes, c.listAt(base, head, baseData), addedBy, c.res, rel)
 }
 
 // listAt returns the contributors RD023 checks against for the Realm whose
@@ -442,6 +446,42 @@ func (c *realmComparison) fileContributors(rel string) []entity.Contributor {
 		list = bothLists(list, l)
 	}
 	return list
+}
+
+// baseFileContributors returns the contributors RD037 reads for the entity
+// file at the slash path rel: those of the Realm whose manifest is nearest the
+// file in base, at or above it (baseRealmContributors), or the
+// WithContributors list when no manifest that can be read holds the file in
+// base. Head's manifests and realm IDs play no part, so a change can't choose
+// the list its own added_by changes are checked against.
+func (c *realmComparison) baseFileContributors(rel string) []entity.Contributor {
+	at, ok := c.nearestManifest(c.base, rel)
+	if !ok {
+		return c.contributors
+	}
+	rf := c.manifestIn(c.base, at)
+	if rf == nil {
+		return c.contributors
+	}
+	return c.baseRealmContributors(rf)
+}
+
+// baseRealmContributors returns the contributors of the Realm whose manifest
+// in base is rf, for RD037: its parent's when its parent lists it as a
+// sub-realm in base (CTRB-006), as realmContributors climbs, else those it
+// declares. A Realm that declares none uses the WithContributors list, and
+// with none either, entity.SameContributor passes only a change of case.
+func (c *realmComparison) baseRealmContributors(rf *entity.RealmFile) []entity.Contributor {
+	id := rf.Realm.ID
+	if k := strings.LastIndex(id, "."); k > 0 {
+		if parent := c.baseRealms[id[:k]]; parent != nil && slices.Contains(parent.SubRealms, id[k+1:]) {
+			return c.realmContributors(id[:k])
+		}
+	}
+	if len(rf.Realm.Contributors) > 0 {
+		return rf.Realm.Contributors
+	}
+	return c.contributors
 }
 
 // nearestManifest returns the slash path of the manifest nearest the file rel
@@ -1143,8 +1183,8 @@ func checkSupersedesPublished(base, head *entity.File, res *result.Result, path,
 // one starts at 0 with an author (RD015, RD011), an author changes only to
 // another identifier of the same contributor (RD037), and the only change of
 // type or ref is an exclusion's withdrawal to reference, which keeps ref and
-// content (RD029, NTE-035).
-func checkRealmNotes(baseNotes, headNotes []entity.RealmNote, contributors []entity.Contributor, res *result.Result, path string) {
+// content (RD029, NTE-035). RD023 reads contributors and RD037 addedBy.
+func checkRealmNotes(baseNotes, headNotes []entity.RealmNote, contributors, addedBy []entity.Contributor, res *result.Result, path string) {
 	before := make(map[string]entity.RealmNote, len(baseNotes))
 	for _, n := range baseNotes {
 		before[n.ID] = n
@@ -1157,7 +1197,7 @@ func checkRealmNotes(baseNotes, headNotes []entity.RealmNote, contributors []ent
 		var msg string
 		if b, ok := before[h.ID]; ok {
 			checkNoteRevision(entity.Note{Type: b.Type, Content: b.Content, Revision: b.Revision}, asNote, res, notePath)
-			checkAddedByChange("Realm Note", b.AddedBy, h.AddedBy, contributors, res, notePath)
+			checkAddedByChange("Realm Note", b.AddedBy, h.AddedBy, addedBy, res, notePath)
 			withdrawn := b.Type == entity.NoteTypeExclusion && h.Type == entity.NoteTypeReference
 			switch {
 			case h.Ref != b.Ref:

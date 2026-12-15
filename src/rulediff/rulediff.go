@@ -34,6 +34,25 @@ type Config struct {
 	// StandardRealm reports that the entity file is a Standard Realm's, whose
 	// Published rules may go to Terminated with no successor (GH #453 4.5).
 	StandardRealm bool
+	// addedBy, when addedBySet, is the list RD037 reads in place of
+	// Contributors: CompareDir sets it to that of the Realm that holds the
+	// file in base (baseFileContributors).
+	addedBy    []entity.Contributor
+	addedBySet bool
+}
+
+// withAddedByContributors gives the contributors RD037 reads, in place of the
+// WithContributors list.
+func withAddedByContributors(list []entity.Contributor) Option {
+	return func(c *Config) { c.addedBy, c.addedBySet = list, true }
+}
+
+// addedByContributors returns the contributors RD037 reads.
+func (c *Config) addedByContributors() []entity.Contributor {
+	if c.addedBySet {
+		return c.addedBy
+	}
+	return c.Contributors
 }
 
 // Option configures the Differ.
@@ -98,7 +117,7 @@ func (d *Differ) DiffBytes(baseData, headData []byte) *result.Result {
 	// rule set's version, timestamp and hash codes follow from it (gh #396).
 	d.diffEntityTree(baseEnt, headEnt, entity.VisibilityPublic, res, headEnt.Entity.ID)
 	checkContributors(baseEnt, headEnt, d.cfg.Contributors, res, headEnt.Entity.ID)
-	checkAddedByChanges(baseEnt, headEnt, d.cfg.Contributors, res, headEnt.Entity.ID)
+	checkAddedByChanges(baseEnt, headEnt, d.cfg.addedByContributors(), res, headEnt.Entity.ID)
 	checkVersion(baseEnt, headEnt, res, headEnt.Entity.ID)
 	checkTimestamp(baseEnt, headEnt, res, headEnt.Entity.ID)
 	checkContainedVersions(baseEnt, headEnt, baseData, headData, res, headEnt.Entity.ID)
@@ -127,7 +146,7 @@ func (d *Differ) Diff(base, head *entity.File) *result.Result {
 	// rule set's version, timestamp and hash codes follow from it (gh #396).
 	d.diffEntityTree(base, head, entity.VisibilityPublic, res, head.Entity.ID)
 	checkContributors(base, head, d.cfg.Contributors, res, head.Entity.ID)
-	checkAddedByChanges(base, head, d.cfg.Contributors, res, head.Entity.ID)
+	checkAddedByChanges(base, head, d.cfg.addedByContributors(), res, head.Entity.ID)
 	checkVersion(base, head, res, head.Entity.ID)
 	checkTimestamp(base, head, res, head.Entity.ID)
 	// With no bytes, the hashes are those of the files as they marshal.
@@ -268,10 +287,11 @@ func CompareNew(head []byte, opts ...Option) *result.Result {
 // is an empty path or a dangling link for either.
 // Entity files are compared in the whole tree of the directories, outside
 // _schema directories, as the evaluator reads them, and matched by their path:
-// a file moved to another directory is deleted and new. RD023 and RD037 check
-// each file against the contributors of its Realm in base and in head, chosen from
-// base as for that Realm's Realm Notes, or the WithContributors list on a side
-// where no Realm holds it (fileContributors).
+// a file moved to another directory is deleted and new. RD023 checks each file
+// against the contributors of its Realm in base and in head, chosen from base
+// as for that Realm's Realm Notes, or the WithContributors list on a side where
+// no Realm holds it (fileContributors). RD037 reads those of the Realm that
+// holds the file in base alone (baseFileContributors).
 // File I/O errors are reported as RD000 diagnostics and processing continues.
 // As for CompareRealms, the directories are Realm trees: a repository root is
 // one only when the whole repository is, not when it also holds test fixtures.
@@ -388,13 +408,13 @@ func CompareDir(baseDir, headDir string, opts ...Option) *result.Result {
 }
 
 // fileOpts returns opts for the entity file at the slash path rel, with the
-// contributors c gives for it and whether it is a Standard Realm's, or opts
+// contributors c gives for it, for RD023 and for RD037, and whether it is a Standard Realm's, or opts
 // when there is no comparison.
 func fileOpts(c *realmComparison, rel string, opts []Option) []Option {
 	if c == nil {
 		return opts
 	}
-	return append(slices.Clip(opts), WithContributors(c.fileContributors(rel)), WithStandardRealm(c.standardFile(rel)))
+	return append(slices.Clip(opts), WithContributors(c.fileContributors(rel)), withAddedByContributors(c.baseFileContributors(rel)), WithStandardRealm(c.standardFile(rel)))
 }
 
 // baseLinkMessage explains RD000 for a link in base at path.

@@ -195,3 +195,177 @@ func TestRD037_CompareDirReadsBaseContributors(t *testing.T) {
 		})
 	}
 }
+
+// rd037Manifest returns a manifest for the Realm id with the contributors
+// entries, the sub-realms subs and the Realm Notes notes.
+func rd037Manifest(t *testing.T, id string, entries []entity.Contributor, subs []string, notes ...entity.RealmNote) string {
+	t.Helper()
+	realm := map[string]any{"id": id, "version": "1.0.0"}
+	if len(entries) > 0 {
+		realm["contributors"] = entries
+	}
+	doc := map[string]any{"realm": realm}
+	if len(subs) > 0 {
+		doc["sub_realms"] = subs
+	}
+	if len(notes) > 0 {
+		doc["notes"] = notes
+	}
+	data, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// rd037File returns an entity file whose second rule was added by by.
+func rd037File(t *testing.T, by string) string {
+	t.Helper()
+	f := makeBase()
+	f.Rules[1].AddedBy = by
+	if by != "github:alice" {
+		f.RuleSet.Version, f.RuleSet.Timestamp = "0.2.0", "2026-02-01T00:00:00Z"
+	}
+	data, err := json.Marshal(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// RD037 takes the contributor list from the base Realm that holds the file:
+// a manifest head adds beside the file, or a realm ID head sets at the path
+// of the file's manifest, doesn't change which list it reads, and a base
+// Realm that declares none keeps only a change of case.
+func TestRD037_ListFromBaseRealmOfFile(t *testing.T) {
+	declared := []entity.Contributor{{ID: "github:alice", GitHubID: 1}, {ID: "github:mallory", GitHubID: 2}}
+	shared := []entity.Contributor{{ID: "github:alice", GitHubID: 9}, {ID: "github:mallory", GitHubID: 9}}
+	for _, list := range []struct {
+		name    string
+		entries []entity.Contributor
+	}{{"base Realm declares contributors", declared}, {"base Realm declares none", nil}} {
+		t.Run(list.name, func(t *testing.T) {
+			for _, tc := range []struct {
+				name string
+				head tree
+			}{
+				{"unchanged manifests", tree{
+					"realm.json":       rd037Manifest(t, "a.b", list.entries, nil),
+					"other/realm.json": rd037Manifest(t, "c.d", shared, nil),
+					"x/TSTENT.json":    rd037File(t, "github:mallory"),
+				}},
+				{"manifest added beside the file", tree{
+					"realm.json":       rd037Manifest(t, "a.b", list.entries, nil),
+					"other/realm.json": rd037Manifest(t, "c.d", shared, nil),
+					"x/realm.json":     rd037Manifest(t, "c.d.x", nil, nil),
+					"x/TSTENT.json":    rd037File(t, "github:mallory"),
+				}},
+				{"manifest with its own contributors added beside the file", tree{
+					"realm.json":       rd037Manifest(t, "a.b", list.entries, nil),
+					"other/realm.json": rd037Manifest(t, "c.d", shared, nil),
+					"x/realm.json":     rd037Manifest(t, "a.b.x", shared, nil),
+					"x/TSTENT.json":    rd037File(t, "github:mallory"),
+				}},
+				{"realm ID changed at the same path", tree{
+					"realm.json":       rd037Manifest(t, "c.d.x", list.entries, nil),
+					"other/realm.json": rd037Manifest(t, "c.d", shared, nil),
+					"x/TSTENT.json":    rd037File(t, "github:mallory"),
+				}},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					base := tree{
+						"realm.json":       rd037Manifest(t, "a.b", list.entries, nil),
+						"other/realm.json": rd037Manifest(t, "c.d", shared, nil),
+						"x/TSTENT.json":    rd037File(t, "github:alice"),
+					}
+					res := CompareDir(base.write(t), tc.head.write(t))
+					if got := rd037(res); len(got) != 1 || got[0].Path != "TSTENT/TSTENT-002" {
+						t.Errorf("RD037 = %v, want one at TSTENT/TSTENT-002: %v", got, res.Diagnostics)
+					}
+				})
+			}
+		})
+	}
+}
+
+// A Realm Note's added_by is held to the list of the Realm whose manifest
+// holds it in base: a realm ID head sets at that path doesn't change it.
+func TestRD037_RealmNoteListFromBase(t *testing.T) {
+	shared := []entity.Contributor{{ID: "github:alice", GitHubID: 9}, {ID: "github:mallory", GitHubID: 9}}
+	note := func(by string) entity.RealmNote {
+		return entity.RealmNote{ID: "REALM/001", Type: "rationale", Content: "Because.", AddedBy: by}
+	}
+	base := tree{
+		"realm.json":       rd037Manifest(t, "a.b", nil, nil, note("github:alice")),
+		"other/realm.json": rd037Manifest(t, "c.d", shared, nil),
+	}
+	for _, id := range []string{"a.b", "c.d.x", "c.d"} {
+		t.Run(id, func(t *testing.T) {
+			head := tree{
+				"realm.json":       rd037Manifest(t, id, nil, nil, note("github:mallory")),
+				"other/realm.json": rd037Manifest(t, "c.d", shared, nil),
+			}
+			if got := rd037(compareTrees(t, base, head)); len(got) != 1 || got[0].Path != "realm.json/notes/REALM/001" {
+				t.Errorf("RD037 = %v, want one at realm.json/notes/REALM/001", got)
+			}
+		})
+	}
+}
+
+// A sub-realm its parent lists in base uses the parent's contributors
+// (CTRB-006), for its entity files and its Realm Notes alike.
+func TestRD037_SubRealmUsesBaseParentList(t *testing.T) {
+	note := func(by string) entity.RealmNote {
+		return entity.RealmNote{ID: "REALM/001", Type: "rationale", Content: "Because.", AddedBy: by}
+	}
+	for _, tc := range []struct {
+		name, to string
+		want     bool
+	}{
+		{"renamed", "github:alice-b", false},
+		{"another person", "github:bob", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := tree{
+				"realm.json":         rd037Manifest(t, "a.b", renamedContributors, []string{"app"}),
+				"app/realm.json":     rd037Manifest(t, "a.b.app", nil, nil, note("github:alice")),
+				"app/x/TSTENT.json":  rd037File(t, "github:alice"),
+				"lone/realm.json":    rd037Manifest(t, "a.b.lone", nil, nil),
+				"lone/x/TSTENT.json": rd037File(t, "github:alice"),
+			}
+			head := tree{
+				"realm.json":         rd037Manifest(t, "a.b", renamedContributors, []string{"app"}),
+				"app/realm.json":     rd037Manifest(t, "a.b.app", nil, nil, note(tc.to)),
+				"app/x/TSTENT.json":  rd037File(t, tc.to),
+				"lone/realm.json":    rd037Manifest(t, "a.b.lone", nil, nil),
+				"lone/x/TSTENT.json": rd037File(t, tc.to),
+			}
+			// The parent doesn't list lone, which declares none: only a
+			// change of case passes there.
+			got := rd037(CompareDir(base.write(t), head.write(t)))
+			if want := map[bool]int{false: 1, true: 3}[tc.want]; len(got) != want {
+				t.Errorf("RD037 = %v, want %d", got, want)
+			}
+		})
+	}
+}
+
+// A manifest head removes from above the file doesn't change the list either:
+// the Realm that holds the file in base declares none, so only a change of
+// case passes, whatever the Realm above declares.
+func TestRD037_ManifestRemovedInHead(t *testing.T) {
+	shared := []entity.Contributor{{ID: "github:alice", GitHubID: 9}, {ID: "github:mallory", GitHubID: 9}}
+	base := tree{
+		"realm.json":    rd037Manifest(t, "a.b", shared, nil),
+		"x/realm.json":  rd037Manifest(t, "a.b.x", nil, nil),
+		"x/TSTENT.json": rd037File(t, "github:alice"),
+	}
+	head := tree{
+		"realm.json":    rd037Manifest(t, "a.b", shared, nil),
+		"x/TSTENT.json": rd037File(t, "github:mallory"),
+	}
+	res := CompareDir(base.write(t), head.write(t))
+	if got := rd037(res); len(got) != 1 || got[0].Path != "TSTENT/TSTENT-002" {
+		t.Errorf("RD037 = %v, want one at TSTENT/TSTENT-002: %v", got, res.Diagnostics)
+	}
+}
