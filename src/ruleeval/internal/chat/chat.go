@@ -658,7 +658,7 @@ func (p *Provider) ask(ctx context.Context, system, user, schemaName string, sch
 	req.Messages = append(req.Messages,
 		Message{Role: "assistant", Content: text},
 		Message{Role: "user", Content: reask(cerr)})
-	if n := sentTokens(req); n > p.cfg.MaxInputTokens {
+	if n := requestTokens(req); n > p.cfg.MaxInputTokens {
 		if cerr := check(text, true); cerr != nil {
 			return p.errorf("%w (not asked again: the re-ask, ~%d tokens, would exceed MaxInputTokens %d)", cerr, n, p.cfg.MaxInputTokens)
 		}
@@ -693,14 +693,18 @@ func (p *Provider) send(ctx context.Context, req Request) (string, error) {
 // jsonInstruction is the strict JSON instruction that ends every request,
 // for a model or endpoint that does not constrain its output to the schema.
 func jsonInstruction(schema map[string]any) string {
-	return "Reply with one JSON object and nothing else: no prose before or after it, no Markdown code fence. It must conform to this JSON Schema:\n" + schemaJSON(schema)
+	return jsonInstructionText + schemaJSON(schema)
 }
 
-// sentTokens estimates what req sends: its messages and its schema, sent
-// as the request's. The planner's requestOverheadTokens covers the JSON
-// instruction's own text and the framing.
-func sentTokens(req Request) int {
-	n := schemaTokens(req.Schema)
+// jsonInstructionText is the text of the JSON instruction before the
+// schema it quotes.
+const jsonInstructionText = "Reply with one JSON object and nothing else: no prose before or after it, no Markdown code fence. It must conform to this JSON Schema:\n"
+
+// requestTokens estimates req as the planner counts a request: its
+// messages, its schema, sent as the request's, and requestOverheadTokens
+// for the framing, which already covers the JSON instruction's own text.
+func requestTokens(req Request) int {
+	n := schemaTokens(req.Schema) + requestOverheadTokens - plan.EstimateTokens(jsonInstructionText)
 	for _, m := range req.Messages {
 		n += plan.EstimateTokens(m.Content)
 	}

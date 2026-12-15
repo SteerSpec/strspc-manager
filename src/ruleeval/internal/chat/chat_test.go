@@ -255,6 +255,57 @@ func TestReask_NotSentOverTheInputBudget(t *testing.T) {
 	}
 }
 
+// The re-ask guard counts a request's framing as the planner does: a
+// re-ask whose messages and schema fit MaxInputTokens but not with the
+// framing is not sent, and one that fits with it is.
+func TestReask_GuardCountsTheFraming(t *testing.T) {
+	const user = "Judge CMD-001."
+	schema := prompt.VerdictSchema([]string{"CMD-001"})
+	first := `{"CMD-001": "maybe"}`
+	cerr := fmt.Errorf("%w: rule CMD-001 has unknown verdict %q", ErrMalformed, "maybe")
+	again := Request{Messages: []Message{
+		{Role: "system", Content: prompt.System()},
+		{Role: "user", Content: user + "\n" + jsonInstruction(schema)},
+		{Role: "assistant", Content: first},
+		{Role: "user", Content: reask(cerr)},
+	}, Schema: schema}
+	sent, framed := sentTokens(again), requestTokens(again)
+	if framed <= sent {
+		t.Fatalf("the framing adds nothing: %d <= %d", framed, sent)
+	}
+	for _, tc := range []struct {
+		maxInput int
+		reasked  bool
+	}{{sent, false}, {framed - 1, false}, {framed, true}} {
+		s := &script{reply: func(_ Request, call int) (*Reply, error) {
+			if call == 1 {
+				return text(first), nil
+			}
+			return text(verdicts("CMD-001", "compliant")), nil
+		}}
+		p := New(Config{Name: "test", Model: "m", MaxInputTokens: tc.maxInput}, s)
+		err := p.ask(context.Background(), prompt.System(), user, "verdicts", schema, func(text string, _ bool) error {
+			var v map[string]string
+			if err := decode(text, &v); err != nil {
+				return err
+			}
+			if !valid(v["CMD-001"]) {
+				return cerr
+			}
+			return nil
+		})
+		if got := len(s.reqs) == 2; got != tc.reasked {
+			t.Errorf("MaxInputTokens %d: asked again = %v, want %v (err %v)", tc.maxInput, got, tc.reasked, err)
+		}
+		if tc.reasked && err != nil {
+			t.Errorf("MaxInputTokens %d: err = %v", tc.maxInput, err)
+		}
+		if !tc.reasked && !errors.Is(err, ErrMalformed) {
+			t.Errorf("MaxInputTokens %d: err = %v, want ErrMalformed", tc.maxInput, err)
+		}
+	}
+}
+
 func TestDetail_FailureKeepsVerdict(t *testing.T) {
 	s := &script{reply: func(req Request, _ int) (*Reply, error) {
 		if isDetail(req) {
@@ -512,7 +563,18 @@ func budgetScript(findings int, missFirst bool) *script {
 	}}
 }
 
-// checkFits fails unless every request s received fits maxInput.
+// sentTokens estimates what a request sends: every message and the
+// schema, which ask also quotes in the JSON instruction.
+func sentTokens(req Request) int {
+	n := schemaTokens(req.Schema)
+	for _, m := range req.Messages {
+		n += plan.EstimateTokens(m.Content)
+	}
+	return n
+}
+
+// checkFits fails unless what every request s received sends fits
+// maxInput.
 func checkFits(t *testing.T, s *script, maxInput int) {
 	t.Helper()
 	for i, req := range s.reqs {
