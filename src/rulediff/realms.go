@@ -113,6 +113,11 @@ type realmComparison struct {
 	// standard records the head files compareFile found to be a Standard
 	// Realm's for every source root (standardFile).
 	standard map[string]bool
+	// dirs reads the files of both trees, checking each directory once, as
+	// several checks read each manifest.
+	dirs realmfs.Dirs
+	// manifests holds the manifests readIn read, by root and slash path.
+	manifests map[string][]byte
 }
 
 // depSource is a dependency source declared by the manifest at rel.
@@ -287,12 +292,24 @@ func (c *realmComparison) checkNoLinks(dir, root string, head bool) {
 
 // readIn returns the file at rel below root, or nil when there is none. A
 // link there, or in a directory on the way, is never read: in head it is an
-// error, and in base errUnreadableBase.
+// error, and in base errUnreadableBase. A manifest read is kept, as several
+// checks read each one; a manifest that isn't there, or can't be read, is
+// tried again on each call.
 func (c *realmComparison) readIn(root, rel string) ([]byte, error) {
 	if root == "" {
 		return nil, nil
 	}
-	data, err := realmfs.ReadUnder(root, rel)
+	key := root + "\x00" + rel
+	if data, ok := c.manifests[key]; ok {
+		return data, nil
+	}
+	data, err := c.dirs.ReadUnder(root, rel)
+	if err == nil && path.Base(rel) == manifestName {
+		if c.manifests == nil {
+			c.manifests = map[string][]byte{}
+		}
+		c.manifests[key] = data
+	}
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, nil

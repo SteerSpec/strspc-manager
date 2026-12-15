@@ -1,6 +1,8 @@
 package rulediff
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -65,6 +67,49 @@ func manifestEverywhere(tr tree, depth int) tree {
 		}
 	}
 	return out
+}
+
+// Each manifest is read by several checks, and each read checked every
+// directory on its way, so a manifest in each of 400 nested directories cost
+// about 2s (bead strspc-manager-m48). A directory found real is checked once
+// per comparison: at most once for each directory of each tree.
+func TestCompareRealms_DeepManifestsCheckEachDirectoryOnce(t *testing.T) {
+	const depth = 100
+	base, head := deepTrees(depth)
+	c := runRealms(manifestEverywhere(base, depth).write(t), manifestEverywhere(head, depth).write(t))
+	if len(c.res.Diagnostics) == 0 {
+		t.Fatal("want the RD028 deepTrees makes, got nothing")
+	}
+	// The manifests are read through c.dirs: the directories down to the
+	// deepest, in each tree.
+	if got, most := c.dirs.Checked(), 2*depth; got < depth || got > most {
+		t.Errorf("checked %d directories, want %d to %d", got, depth, most)
+	}
+}
+
+// A manifest is read once per comparison, as several checks read it; one
+// that isn't there is looked for again on each read.
+func TestCompareRealms_ManifestReadOnce(t *testing.T) {
+	head := tree{"realm.json": codeRealm, "APP.json": someEntity}.write(t)
+	c := runRealms(t.TempDir(), head)
+	if err := os.Remove(filepath.Join(head, "realm.json")); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := c.readIn(c.head, "realm.json"); err != nil || string(data) != codeRealm {
+		t.Errorf("manifest read again: %q, %v", data, err)
+	}
+	if data, _ := c.readIn(c.head, "sub/realm.json"); data != nil {
+		t.Fatalf("no manifest: got %q", data)
+	}
+	if err := os.MkdirAll(filepath.Join(head, "sub"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(head, "sub", "realm.json"), []byte(codeChild), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := c.readIn(c.head, "sub/realm.json"); err != nil || string(data) != codeChild {
+		t.Errorf("manifest added: %q, %v", data, err)
+	}
 }
 
 func BenchmarkCompareRealms_DeepManifests(b *testing.B) {
