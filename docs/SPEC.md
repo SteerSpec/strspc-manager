@@ -170,7 +170,7 @@ The evaluator receives the note types listed in `ruleeval.PromptNoteTypes`, ever
 | `example` | Code or scenario demonstrating compliance. | Rules |
 | `counter_example` | Code or scenario demonstrating violation. | Rules |
 | `reference` | Link to external specification, RFC, or documentation. | Rules, Rule Sets |
-| `applies_to` | Scope hint describing what this rule targets (language, module, API surface). Used by the AI evaluator as context, not as a hard filter. A statement of where its rule applies (NTE-046), frozen in and after the change in which the rule leaves Draft (NTE-048): rule-diff reports a change as RD036. | Rules |
+| `applies_to` | A statement of where its rule applies (NTE-046), such as a language, module or API surface, and so a limit on it: the AI evaluator returns `not_applicable` for a rule when the code it judges falls outside that scope. At most one per rule (NTE-047), frozen in and after the change in which the rule leaves Draft (NTE-048): rule-diff reports a change as RD036. | Rules |
 | `changelog` | What changed at this revision. | Rules, Rule Sets |
 | `clarification` | Interpretive guidance added after initial authoring. | Rules |
 | `deprecation_notice` | Explanation of why a rule is being retired. | Rules, Rule Sets |
@@ -348,7 +348,7 @@ The optional `fail_on` array (SPCFG-007) contains state codes (`D`, `A`, `P`, `I
 | `A` | Abandoned | Terminal state for rules that never left Draft. |
 | `P` | Published | Validated and approved, but not yet enforced. |
 | `I` | Implemented | In force. The rule is actively enforced. |
-| `R` | Retired | Still present but scheduled for removal. Superseded by a newer rule. |
+| `R` | Retired | Reached from Implemented, and due to be removed (RULST-010, RULST-021). It replaces nothing it overrides (RUL-025), and override checks leave it out (RUL-035, RUL-037). Whether a run evaluates it or fails on it is up to the consumer's `evaluate_on` and `fail_on` (SPCFG-008). |
 | `T` | Terminated | No longer in force. Terminal state. |
 
 ### 3.2 State Machine
@@ -360,7 +360,7 @@ D (Draft) ──────→ P (Published) ──→ I (Implemented) ──�
    └─────────────→ A (Abandoned)
 ```
 
-Transitions are forward-only. No backward transitions. Each state is applied at most once to a given rule. No state may be skipped, with one exception: a Published rule MAY go to Terminated in or after the change in which a rule that supersedes it enters Published (RULST-012). The superseding rule must be of the same entity (RUL-012) and Published or later; a Draft successor may still change or be abandoned, so it does not count. A Published rule was never in force, so it skips Retired, which is for a rule still in force. `rule-diff` checks the condition (RD003) and `entityops.TerminateRule` applies the move. In a Standard Realm, whose rules never become Implemented (STDRLM-010), a Published rule MAY go to Terminated with no successor, as it could not end otherwise: `entityops.TerminateRuleWith` takes the Realm's manifest (`TerminateOptions`) and allows it there, and `rule-diff` allows it under `WithStandardRealm`, which `CompareDir` sets for a file that is a Standard Realm's for every source root, in head and, when it existed, in base. A file that is one for some roots only keeps the condition.
+Transitions are forward-only. No backward transitions. Each state is applied at most once to a given rule. No state may be skipped, with one exception: a Published rule MAY go to Terminated in or after the change in which a rule that supersedes it enters Published (RULST-012). The superseding rule must be of the same entity (RUL-012) and Published or later; a Draft successor may still change or be abandoned, so it does not count. A Published rule was never in force, so it skips Retired, which follows Implemented. A Retired rule is due to be removed (RULST-010, and RULST-021, which supersedes it). A Retired override replaces nothing (RUL-025), and RL017, RR015 and RR016 leave it out (RUL-035, RUL-037). What a run evaluates or fails on stays with the consumer configuration (SPCFG-008), so `fail_on: [R]` still fails a run on a violated Retired rule that `evaluate_on` sends. `rule-diff` checks the condition (RD003) and `entityops.TerminateRule` applies the move. In a Standard Realm, whose rules never become Implemented (STDRLM-010), a Published rule MAY go to Terminated with no successor, as it could not end otherwise: `entityops.TerminateRuleWith` takes the Realm's manifest (`TerminateOptions`) and allows it there, and `rule-diff` allows it under `WithStandardRealm`, which `CompareDir` sets for a file that is a Standard Realm's for every source root, in head and, when it existed, in base. A file that is one for some roots only keeps the condition.
 
 ### 3.3 Supersession
 
@@ -555,7 +555,7 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RL014 | Warning | A `supersedes`/`extends`/`related` note references an unqualified rule ID that was not found. |
 | RL015 | Error | Note numbers under a rule are duplicated or not sequential from 01. |
 | RL016 | Warning | An unqualified `inherits` target is not an entity in the scanned files, or an unqualified `overrides` target is not a rule in them. |
-| RL017 | Error | Two live rules of one entity override the same target. A rule is live unless it is `A` or `T` or a rule that is not `A` supersedes it. |
+| RL017 | Error | Two rules of one entity that are not `A`, `R` or `T` override the same target, and neither supersedes the other, directly or through other rules (RUL-035). A superseded rule still counts. |
 | RL018 | Error | An `inherits` chain followed through the scanned files (or, for a single file, through its own entities) is cyclic or longer than three hops. |
 | RL019 | Warning | The body of a `D`, `P` or `I` rule references an unqualified rule ID that was not found. Text in backticks is ignored. |
 | RL020 | Warning | The body of a `D`, `P` or `I` rule, or an `extends`/`related` note on one, references an unqualified rule ID in state `A`. Text in backticks is ignored in bodies. |
@@ -708,11 +708,11 @@ RM999 is not emitted by `realm-lint`; it appears only as a placeholder in its st
 | RR012 | Error | A `github://` dependency cannot be fetched (bad reference, no fetcher or cache dir, download error). |
 | RR013 | Error | An `inherits` target cannot be resolved: no such entity, a qualifier that is not a dependency of the hop's Realm, a dependency that failed to resolve, or a short EUID that only exists in a dependency. |
 | RR014 | Error | An inheritance chain, followed across Realms, is cyclic or longer than three hops. |
-| RR015 | Error | A live rule's `overrides` target is not in the entity's inherited rule set: the entity inherits nothing, the target is unknown, or an ancestor already overrides it. |
-| RR016 | Warning | A live rule's `overrides` target exists in the chain but is not Published or Implemented, so it is not inherited and the override has no effect. |
+| RR015 | Error | The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included (RUL-037), is not in the entity's inherited rule set: the entity inherits nothing, the target is unknown, or an ancestor already overrides it. |
+| RR016 | Warning | The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, exists in the chain but is not Published or Implemented, so it is not inherited and the override has no effect. |
 | RR017 | Error | A `supersedes`/`extends`/`related` note of a live rule qualifies a reference with a Realm outside the tree that is neither a dependency of the note's Realm nor a declared sub-realm of one (NTE-007). |
 | RR018 | Error | A `supersedes`/`extends`/`related` note of a live rule qualifies a reference with a known Realm that holds no such rule at the pinned version. |
-| RR019 | Warning | An `extends`/`related` note or the body of a live rule makes a qualified reference to a rule that is Abandoned, Terminated or superseded. Text in backticks is ignored in bodies. |
+| RR019 | Warning | An `extends`/`related` note or the body of a live rule makes a qualified reference to a rule that is Abandoned, Retired, Terminated or superseded (RUL-032). A live rule is one that is none of these. Text in backticks is ignored in bodies. |
 | RR020 | Warning | The body of a live rule qualifies a reference with a Realm outside the tree that is neither a dependency of the rule's Realm nor a declared sub-realm of one. Text in backticks is ignored. |
 | RR021 | Warning | The body of a live rule qualifies a reference with a known Realm that holds no such rule at the pinned version. Text in backticks is ignored. |
 | RR022 | Error | An entity inherits an entity whose visibility does not permit inheritance from its Realm (ENT-014, ENT-016). |
@@ -840,7 +840,7 @@ github://<owner>/<repo>@<ref>[/<path>]
 14. Relation notes (`supersedes`, `extends`, `related`): every unqualified `<EUID>-<NNN>` reference in the note content points to an existing rule ID within the scanned realm. Qualified `<realm-id>:<EUID>-<NNN>` references target another realm and are checked by `realm-resolve` (RR017 to RR019).
 15. Note numbers under each rule are sequential from `01` — no gaps, no duplicates.
 16. Inheritance references: an unqualified `inherits` target is an entity, and an unqualified `overrides` target a rule, within the scanned realm. Qualified targets are resolved by `realm-resolve`.
-17. Within an entity, at most one live rule overrides a given target.
+17. Within an entity, two rules that are not `A`, `R` or `T` override the same target only when one supersedes the other, directly or through other rules (RUL-035, RL017). A superseded rule still counts.
 18. Inheritance chains within the scanned realm do not cycle and do not exceed three hops.
 19. Bodies of `D`, `P` and `I` rules: every unqualified `<EUID>-<NNN>` reference outside backticks points to an existing rule ID within the scanned realm. Qualified references are checked by `realm-resolve` (RR019 to RR021).
 20. Bodies of `D`, `P` and `I` rules, and their `extends` and `related` notes, do not reference a rule in state `A`.

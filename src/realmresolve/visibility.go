@@ -184,9 +184,9 @@ func (s *chainState) checkContainment(entities map[string]*entity.File, e *entit
 	})
 }
 
-// outOfForce reports whether a rule in state no longer counts for ENT-019 and
-// NTE-012. It is narrower than !isLive: a superseded rule stays in force, and
-// so inherited and evaluated, until it is Retired.
+// outOfForce reports whether a rule in state no longer counts for ENT-019,
+// NTE-012 and RUL-037. It is narrower than !isLive: a superseded rule stays in
+// force, and so inherited and evaluated, until it is Retired.
 func outOfForce(state string) bool {
 	return state == entity.StateAbandoned || state == entity.StateRetired || state == entity.StateTerminated
 }

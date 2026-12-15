@@ -148,8 +148,8 @@ var codeTable = []CodeInfo{
 		Module:   "rule-lint",
 		Severity: "Error",
 		Title:    "Duplicate override",
-		Summary:  "Two live rules of one entity override the same target. A rule is live unless it is `A` or `T` or a rule that is not `A` supersedes it.",
-		Fix:      "Keep one override of the target. Abandon a Draft duplicate with `strspc rule abandon`, or replace a later-stage rule with `strspc rule supersede`.",
+		Summary:  "Two rules of one entity that are not `A`, `R` or `T` override the same target, and neither supersedes the other, directly or through other rules (RUL-035). A superseded rule still counts.",
+		Fix:      "Abandon a Draft duplicate with `strspc rule abandon`, or replace one of the two with a rule that supersedes the other, directly or through other rules (`strspc rule supersede`). An Implemented override stops counting once it is Retired.",
 	},
 	{
 		Code:     "RL018",
@@ -1149,7 +1149,7 @@ var codeTable = []CodeInfo{
 		Module:   "realm-resolve",
 		Severity: "Error",
 		Title:    "Invalid overrides target",
-		Summary:  "A live rule's `overrides` target is not in the entity's inherited rule set: the entity inherits nothing, the target is unknown, or an ancestor already overrides it.",
+		Summary:  "The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included (RUL-037), is not in the entity's inherited rule set: the entity inherits nothing, the target is unknown, or an ancestor already overrides it.",
 		Fix:      "Point `overrides` at a rule this entity inherits, and check that `inherits` is set and that no ancestor already overrides the target.",
 	},
 	{
@@ -1157,7 +1157,7 @@ var codeTable = []CodeInfo{
 		Module:   "realm-resolve",
 		Severity: "Warning",
 		Title:    "Override has no effect",
-		Summary:  "A live rule's `overrides` target exists in the chain but is not Published or Implemented, so it is not inherited and the override has no effect.",
+		Summary:  "The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, exists in the chain but is not Published or Implemented, so it is not inherited and the override has no effect.",
 		Fix:      "Promote the target to Published, or override a rule that is Published or Implemented.",
 	},
 	{
@@ -1181,7 +1181,7 @@ var codeTable = []CodeInfo{
 		Module:   "realm-resolve",
 		Severity: "Warning",
 		Title:    "Reference to a rule no longer in force",
-		Summary:  "An `extends`/`related` note or the body of a live rule makes a qualified reference to a rule that is Abandoned, Terminated or superseded. Text in backticks is ignored in bodies.",
+		Summary:  "An `extends`/`related` note or the body of a live rule makes a qualified reference to a rule that is Abandoned, Retired, Terminated or superseded (RUL-032). A live rule is one that is none of these. Text in backticks is ignored in bodies.",
 		Fix:      "Point the reference at the rule that replaced it, or remove it. In a body, wrap the text in backticks if it is not a reference.",
 	},
 	{

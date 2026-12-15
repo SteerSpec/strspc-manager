@@ -226,13 +226,12 @@ func (r *RealmResolver) resolveInheritance(ctx context.Context, root *ResolvedRe
 		})
 	}
 
-	superseded := supersededRules(entities)
 	for _, id := range ids {
 		if failed[id] {
 			continue
 		}
 		child := s.treeNode[id].hop(entities[id])
-		checkOverrides(child, chains[id], superseded, paths[id], res)
+		checkOverrides(child, chains[id], paths[id], res)
 		s.checkVisibility(s.treeNode[id], child, chains[id], paths[id])
 	}
 	for _, id := range ids {
@@ -313,14 +312,15 @@ func subRealmIDs(rf *entity.RealmFile) []string {
 	return ids
 }
 
-// supersededRules returns the IDs of the rules superseded by a rule that is
-// not Abandoned, across entities: such a rule is no longer live (RUL-011),
-// the convention rule-lint's RL017 uses.
+// supersededRules returns the IDs of the rules superseded across entities:
+// named in `supersedes` by a Published, Implemented, Retired or Terminated
+// rule (RUL-032). A Draft rule may still change or be abandoned, so its
+// declaration supersedes nothing yet.
 func supersededRules(entities map[string]*entity.File) map[string]bool {
 	out := make(map[string]bool)
 	for _, e := range entities {
 		for _, r := range e.Rules {
-			if r.Supersedes != nil && r.State != entity.StateAbandoned {
+			if r.Supersedes != nil && r.State != entity.StateDraft && r.State != entity.StateAbandoned {
 				out[*r.Supersedes] = true
 			}
 		}
@@ -328,10 +328,11 @@ func supersededRules(entities map[string]*entity.File) map[string]bool {
 	return out
 }
 
-// isLive reports whether r is in force: not Abandoned, Terminated or in
-// superseded.
+// isLive reports whether r is a rule to cite: not Abandoned, Retired or
+// Terminated, and not in superseded, which names a rule with a successor to
+// cite instead. A superseded rule may still be in force: see outOfForce.
 func isLive(r entity.Rule, superseded map[string]bool) bool {
-	return r.State != entity.StateAbandoned && r.State != entity.StateTerminated && !superseded[r.ID]
+	return !outOfForce(r.State) && !superseded[r.ID]
 }
 
 // usesInheritance reports whether any entity declares inherits or has a
@@ -599,15 +600,15 @@ func depVersion(deps []entity.RealmDep, realmID string) string {
 	return ""
 }
 
-// checkOverrides checks every live overriding rule of child against the
-// rule set it inherits from ancestors: RR015 when the target is not in that
-// set, RR016 when the target exists in the chain but is not Published or
-// Implemented, so the override has no effect. A rule is live unless it is
-// Abandoned, Terminated or in superseded.
-func checkOverrides(child inherit.Hop, ancestors []inherit.Hop, superseded map[string]bool, path string, res *result.Result) {
+// checkOverrides checks every overriding rule of child that is not
+// Abandoned, Retired or Terminated, a superseded one included (RUL-037),
+// against the rule set it inherits from ancestors: RR015 when the target is
+// not in that set, RR016 when the target exists in the chain but is not
+// Published or Implemented, so the override has no effect.
+func checkOverrides(child inherit.Hop, ancestors []inherit.Hop, path string, res *result.Result) {
 	var inherited map[string]inherit.Rule
 	for _, r := range child.Entity.Rules {
-		if r.Overrides == nil || !isLive(r, superseded) {
+		if r.Overrides == nil || outOfForce(r.State) {
 			continue
 		}
 		if child.Entity.Entity.Inherits == "" {
