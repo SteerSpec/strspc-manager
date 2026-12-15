@@ -374,11 +374,11 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 // and quoted in the JSON instruction. detail, when set, is what a rule's
 // detail request costs beside the diff or files. A detail request carries
 // one rule, so it does not count against its group; a rule whose detail
-// request would leave the code less than plan.DetailShare of the tokens is
-// not sent. reask, when set, is what asking a group's request again adds
-// to it. The budget leaves room for the larger of a group's request, asked
-// again, and its rules' detail requests, so that a diff or file set that
-// fits the one fits the others too.
+// request would leave the code less than one part in plan.DetailShare of
+// the tokens is not sent. reask, when set, is what asking a group's request
+// again adds to it. The budget leaves room for the larger of a group's
+// request, asked again, and its rules' detail requests, so that a diff or
+// file set that fits the one fits the others too.
 func (p *Provider) planRules(system string, schema func(ids []string) map[string]any, detail func(ruleeval.RuleInput) int, reask func(ids []string) int, inputs []ruleeval.RuleInput) (groups [][]ruleeval.RuleInput, blocks []string, budget int, errs []error) {
 	available := p.cfg.MaxInputTokens - plan.EstimateTokens(system) - requestOverheadTokens
 	verdictCost := func(in ruleeval.RuleInput) int {

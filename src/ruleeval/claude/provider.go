@@ -490,10 +490,10 @@ type rulePlan struct {
 // requestOverheadTokens. detail, when set, is what a rule's detail request
 // costs beside the diff or files. A detail request carries one rule, so it
 // does not count against its group; a rule whose detail request would leave
-// the code less than plan.DetailShare of the tokens is not sent. The budget
-// leaves room for the larger of a group's request and its rules' detail
-// requests, so that a diff or file set that fits the one fits the others
-// too.
+// the code less than one part in plan.DetailShare of the tokens is not
+// sent. The budget leaves room for the larger of a group's request and its
+// rules' detail requests, so that a diff or file set that fits the one
+// fits the others too.
 func (p *Provider) planRules(system string, schema func(ids []string) map[string]any, detail func(ruleeval.RuleInput) int, inputs []ruleeval.RuleInput) rulePlan {
 	available := p.cfg.MaxInputTokens - plan.EstimateTokens(system) - requestOverheadTokens
 	schemaCost := func(ids []string) int {
