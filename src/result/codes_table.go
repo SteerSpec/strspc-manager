@@ -737,6 +737,14 @@ var codeTable = []CodeInfo{
 		Fix:      "Restore the note as it was. To change where a rule applies, add a rule that supersedes it, with its own `applies_to` note added while it is in Draft.",
 	},
 	{
+		Code:     "RD037",
+		Module:   "rule-diff",
+		Severity: "Error",
+		Title:    "Author changed to another contributor",
+		Summary:  "The `added_by` of a rule, note or Realm Note present in the base changed from a contributor identifier to a value that is not another identifier of the same contributor (CTRB-011): the same GitHub login in another case, or one that an entry of the Realm's contributors holding the same `github_id` names, an entry with the old one's `github_id` naming the old (CTRB-008). Where the Realm declares no contributors, only a change of case passes. The contributors are those RD023 reads, from base. An old value that is not a contributor identifier may change to one, as RL032 asks; an `override_ack` note is RD033's.",
+		Fix:      "Restore the `added_by`. To follow a rename at the provider, first list the new identifier in the Realm's contributors as an entry with the same `github_id` as the old one's, then rewrite `added_by` in a later change.",
+	},
+	{
 		Code:     "RM001",
 		Module:   "realm-lint",
 		Severity: "Error",

@@ -190,3 +190,4 @@ RD033 active override-ack-changed
 RD034 active unchanged-text-cites-changed-rule
 RD035 active realm-version-lowered
 RD036 active applies-to-note-changed-after-draft
+RD037 active added-by-changed-contributor
