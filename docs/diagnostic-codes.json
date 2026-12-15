@@ -405,6 +405,15 @@
     "retired": false
   },
   {
+    "code": "RE008",
+    "module": "rule-eval",
+    "severity": "Warning / Error",
+    "title": "Evaluation stopped before a rule was judged",
+    "summary": "The run's context was cancelled or its deadline passed before a rule to be sent to the provider was judged; Error when the rule's enforced state (SPCFG-010) is in `fail_on` (SPCFGFAIL-003), Warning otherwise. A rule cut off in flight gets `RE002` from its provider error instead.",
+    "fix": "Run the check again to completion, with a longer timeout if one stopped it. The affected rules were not judged: one whose enforced state is in `fail_on` blocks as if violated, and the others only warn.",
+    "retired": false
+  },
+  {
     "code": "RF001",
     "module": "rule-refs",
     "severity": "Error",
