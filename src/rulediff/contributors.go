@@ -13,8 +13,8 @@ import (
 // own author, or drop the list, and pass. CompareDir chooses the lists itself,
 // from base by realm ID, and falls back to this one where no Realm holds a
 // file or its Realm declares none. An empty list means the Realm declares
-// none: RD023 does not run, and RD037 refuses any change of an added_by from
-// one contributor identifier to another but one of case.
+// none, and RD023 does not run. RD037 reads this list too unless
+// WithAddedByContributors gives its own.
 func WithContributors(list []entity.Contributor) Option {
 	return func(c *Config) { c.Contributors = list }
 }

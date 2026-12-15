@@ -77,6 +77,7 @@ func runRealms(baseDir, headDir string, opts ...Option) *realmComparison {
 		baseKinds:    map[string]*realmkind.Finder{},
 		headKinds:    map[string]*realmkind.Finder{},
 		contributors: cfg.Contributors,
+		addedBy:      cfg.addedByContributors(),
 		baseIDs:      map[string]map[string]string{},
 		headIDs:      map[string]map[string]string{},
 		baseDeps:     map[string][]depSource{},
@@ -102,6 +103,10 @@ type realmComparison struct {
 	// contributors is the WithContributors list, for RD023 on new Realm Notes
 	// of a Realm that declares no contributors of its own.
 	contributors []entity.Contributor
+	// addedBy is the list RD037 reads where no Realm holds a file or Realm
+	// Note in base: the WithAddedByContributors list, else the
+	// WithContributors one.
+	addedBy []entity.Contributor
 	// kinds records, by realm ID, the kinds and manifests seen in each tree.
 	baseIDs, headIDs map[string]map[string]string
 	// baseRealms holds base's manifests by realm ID, for RD023's lists.
@@ -388,7 +393,11 @@ func (c *realmComparison) compareManifest(rel string) {
 			Path:     rel,
 		})
 	}
-	checkRealmNotes(baseNotes, headNotes, c.listAt(base, head, baseData), c.res, rel)
+	addedBy := c.addedBy
+	if base != nil {
+		addedBy = c.baseRealmContributors(rel, base)
+	}
+	checkRealmNotes(baseNotes, headNotes, c.listAt(base, head, baseData), addedBy, c.res, rel)
 }
 
 // listAt returns the contributors RD023 checks against for the Realm whose
@@ -442,6 +451,43 @@ func (c *realmComparison) fileContributors(rel string) []entity.Contributor {
 		list = bothLists(list, l)
 	}
 	return list
+}
+
+// baseFileContributors returns the contributors RD037 reads for the entity
+// file at the slash path rel: those of the Realm whose manifest is nearest the
+// file in base, at or above it (baseRealmContributors), or the list the
+// caller gave for RD037 when no manifest that can be read holds the file in
+// base. Head's manifests and realm IDs play no part, so a change can't choose
+// the list its own added_by changes are checked against.
+func (c *realmComparison) baseFileContributors(rel string) []entity.Contributor {
+	at, ok := c.nearestManifest(c.base, rel)
+	if !ok {
+		return c.addedBy
+	}
+	rf := c.manifestIn(c.base, at)
+	if rf == nil {
+		return c.addedBy
+	}
+	return c.baseRealmContributors(at, rf)
+}
+
+// baseRealmContributors returns the contributors RD037 reads for the Realm
+// whose manifest in base is rf, at the slash path at. A sub-realm uses its
+// parent's (CTRB-006): the manifest in base in the directory above, when it
+// lists the directory as a sub-realm and its ID makes rf's that sub-realm's
+// (RLM-011), as entity.RealmContributors climbs. A Realm that declares none
+// gives an empty list, so entity.SameContributor passes only a change of
+// case: the caller's lists don't stand in for it.
+func (c *realmComparison) baseRealmContributors(at string, rf *entity.RealmFile) []entity.Contributor {
+	for dir := path.Dir(at); dir != "."; dir = path.Dir(at) {
+		above := path.Join(path.Dir(dir), manifestName)
+		parent, name := c.manifestIn(c.base, above), path.Base(dir)
+		if parent == nil || !slices.Contains(parent.SubRealms, name) || parent.Realm.ID+"."+name != rf.Realm.ID {
+			break
+		}
+		at, rf = above, parent
+	}
+	return rf.Realm.Contributors
 }
 
 // nearestManifest returns the slash path of the manifest nearest the file rel
@@ -1143,8 +1189,8 @@ func checkSupersedesPublished(base, head *entity.File, res *result.Result, path,
 // one starts at 0 with an author (RD015, RD011), an author changes only to
 // another identifier of the same contributor (RD037), and the only change of
 // type or ref is an exclusion's withdrawal to reference, which keeps ref and
-// content (RD029, NTE-035).
-func checkRealmNotes(baseNotes, headNotes []entity.RealmNote, contributors []entity.Contributor, res *result.Result, path string) {
+// content (RD029, NTE-035). RD023 reads contributors and RD037 addedBy.
+func checkRealmNotes(baseNotes, headNotes []entity.RealmNote, contributors, addedBy []entity.Contributor, res *result.Result, path string) {
 	before := make(map[string]entity.RealmNote, len(baseNotes))
 	for _, n := range baseNotes {
 		before[n.ID] = n
@@ -1157,7 +1203,7 @@ func checkRealmNotes(baseNotes, headNotes []entity.RealmNote, contributors []ent
 		var msg string
 		if b, ok := before[h.ID]; ok {
 			checkNoteRevision(entity.Note{Type: b.Type, Content: b.Content, Revision: b.Revision}, asNote, res, notePath)
-			checkAddedByChange("Realm Note", b.AddedBy, h.AddedBy, contributors, res, notePath)
+			checkAddedByChange("Realm Note", b.AddedBy, h.AddedBy, addedBy, res, notePath)
 			withdrawn := b.Type == entity.NoteTypeExclusion && h.Type == entity.NoteTypeReference
 			switch {
 			case h.Ref != b.Ref:
