@@ -149,7 +149,7 @@ var codeTable = []CodeInfo{
 		Severity: "Error",
 		Title:    "Duplicate override",
 		Summary:  "Two rules of one entity that are not `A`, `R` or `T` override the same target, and neither supersedes the other, directly or through other rules (RUL-035). A superseded rule still counts.",
-		Fix:      "Keep one override of the target. Abandon a Draft duplicate with `strspc rule abandon`, or replace a later-stage rule with `strspc rule supersede`.",
+		Fix:      "Abandon a Draft duplicate with `strspc rule abandon`, or replace one of the two with a rule that supersedes the other, directly or through other rules (`strspc rule supersede`). An Implemented override stops counting once it is Retired.",
 	},
 	{
 		Code:     "RL018",
