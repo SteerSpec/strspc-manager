@@ -556,8 +556,8 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RL013 | Error | `rule_set.version` is not valid semver. |
 | RL014 | Warning | A `supersedes`/`extends`/`related` note references an unqualified rule ID that was not found. |
 | RL015 | Error | Note numbers under a rule are duplicated or not sequential from 01. |
-| RL016 | Warning | An unqualified `inherits` target is not an entity in the scanned files, or an unqualified `overrides` target is not a rule in them. |
-| RL017 | Error | Two rules of one entity that are not `A`, `R` or `T` override the same target, and neither supersedes the other, directly or through other rules (RUL-035). A superseded rule still counts. |
+| RL016 | Warning | An unqualified `inherits` target is not an entity in the scanned files, or an `overrides` target, bare or qualified with a Realm of those files, is not a rule in them. |
+| RL017 | Error | Two rules of one entity that are not `A`, `R` or `T` override the same target, and neither supersedes the other, directly or through other rules (RUL-035). A superseded rule still counts. A target qualified with a Realm of the tree is the bare ID (RLM-025). |
 | RL018 | Error | An `inherits` chain followed through the scanned files (or, for a single file, through its own entities) is cyclic or longer than three hops. |
 | RL019 | Warning | The body of a `D`, `P` or `I` rule references an unqualified rule ID that was not found. Text in backticks is ignored. |
 | RL020 | Warning | The body of a `D`, `P` or `I` rule, or an `extends`/`related` note on one, references an unqualified rule ID in state `A`. Text in backticks is ignored in bodies. |
@@ -842,8 +842,8 @@ github://<owner>/<repo>@<ref>[/<path>]
 13. `rule_set.version` is valid semver.
 14. Relation notes (`supersedes`, `extends`, `related`): every unqualified `<EUID>-<NNN>` reference in the note content points to an existing rule ID within the scanned realm. Qualified `<realm-id>:<EUID>-<NNN>` references target another realm and are checked by `realm-resolve` (RR017 to RR019).
 15. Note numbers under each rule are sequential from `01` — no gaps, no duplicates.
-16. Inheritance references: an unqualified `inherits` target is an entity, and an unqualified `overrides` target a rule, within the scanned realm. Qualified targets are resolved by `realm-resolve`.
-17. Within an entity, two rules that are not `A`, `R` or `T` override the same target only when one supersedes the other, directly or through other rules (RUL-035, RL017). A superseded rule still counts.
+16. Inheritance references: an unqualified `inherits` target is an entity, and an `overrides` target, bare or qualified with a Realm of the scanned files, a rule, within the scanned realm. Other qualified targets are resolved by `realm-resolve`.
+17. Within an entity, two rules that are not `A`, `R` or `T` override the same target only when one supersedes the other, directly or through other rules (RUL-035, RL017). A superseded rule still counts. A target qualified with a Realm of the tree names the same rule as the bare ID (RLM-025), as `realm-resolve` reads it; the tree is the manifest's for `LintDir` (its own Realm) and `LintRealm`, and `WithRealmIDs` for `LintFile`, `LintBytes` and `LintFiles`.
 18. Inheritance chains within the scanned realm do not cycle and do not exceed three hops.
 19. Bodies of `D`, `P` and `I` rules: every unqualified `<EUID>-<NNN>` reference outside backticks points to an existing rule ID within the scanned realm. Qualified references are checked by `realm-resolve` (RR019 to RR021).
 20. Bodies of `D`, `P` and `I` rules, and their `extends` and `related` notes, do not reference a rule in state `A`.
