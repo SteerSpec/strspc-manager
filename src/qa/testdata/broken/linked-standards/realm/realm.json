@@ -36,5 +36,34 @@
       "version": "1.0.0",
       "source": "../deps/notstd/"
     }
+  ],
+  "notes": [
+    {
+      "id": "REALM/001",
+      "type": "exclusion",
+      "ref": "owasp.asvs:V1.1.1",
+      "content": "No user interface: a clause of the linked Standard Realm.",
+      "added_by": "github:qa",
+      "added_at": "2026-01-01",
+      "revision": 0
+    },
+    {
+      "id": "REALM/002",
+      "type": "exclusion",
+      "ref": "owasp.asvs:V9.9.9",
+      "content": "Names a clause the linked Standard Realm doesn't transcribe.",
+      "added_by": "github:qa",
+      "added_at": "2026-01-01",
+      "revision": 0
+    },
+    {
+      "id": "REALM/003",
+      "type": "reference",
+      "ref": "owasp.asvs:V8.8.8",
+      "content": "A withdrawn exclusion of a dropped clause.",
+      "added_by": "github:qa",
+      "added_at": "2026-01-01",
+      "revision": 0
+    }
   ]
 }

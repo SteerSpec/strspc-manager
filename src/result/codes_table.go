@@ -861,7 +861,7 @@ var codeTable = []CodeInfo{
 		Module:   "realm-lint",
 		Severity: "Warning",
 		Title:    "Dependency unavailable",
-		Summary:  "A pinned dependency or its manifest cannot be fetched or read, so the manifest half of RM014 and any RM015 comparison with it could not run; or an entity file of a linked Standard Realm cannot be read, so RM029 does not check notes against its clause list.",
+		Summary:  "A pinned dependency or its manifest cannot be fetched or read, so the manifest half of RM014 and any RM015 comparison with it could not run; or an entity file of a linked Standard Realm cannot be read, so neither RM029 nor RM035 checks notes against its clause list.",
 		Fix:      "Check the dependency's `source`, your network connection and your GitHub token, then run the check again.",
 	},
 	{
@@ -1007,6 +1007,14 @@ var codeTable = []CodeInfo{
 		Title:    "No core dependency",
 		Summary:  "A Realm that is neither `dev.steerspec.core` nor a sub-realm declares no dependency on `dev.steerspec.core` in its `realm.json` (RLM-031). A sub-realm inherits its parent's dependencies (RLM-014), so it is not reported, whether linted from its parent or on its own with its parent's manifest listing it.",
 		Fix:      "Add a `dependencies` entry for `dev.steerspec.core`, with the core release the Realm's files are validated against as `version` and a `source` naming the same release, such as `github://SteerSpec/strspc-rules@v<version>/rules/core`.",
+	},
+	{
+		Code:     "RM035",
+		Module:   "realm-lint",
+		Severity: "Error",
+		Title:    "Excluded clause not in the linked realm",
+		Summary:  "With a dependency fetcher: the `<clause>` of the `ref` of an `exclusion` Realm Note is not in the clause list of the Standard Realm its Standard Reference names, the distinct `clause` values of its live rules, matched exactly and whatever the reference's `profile` (STDREF-031), so it excludes nothing. A note retyped to `reference` is a withdrawn exclusion and is not checked (NTE-035).",
+		Fix:      "Correct the clause to one the linked Standard Realm transcribes. An exclusion of a clause a later release dropped is withdrawn by retyping it to `reference`.",
 	},
 	{
 		Code:     "RR000",

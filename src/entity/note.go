@@ -58,9 +58,10 @@ var realmNoteRefRe = regexp.MustCompile(`^[^:]+:\S.*$`)
 
 // CheckExclusionRef returns an error unless ref may be the ref of an exclusion
 // in a Realm declaring standards: `<id>:<clause>` whose <id> names a Standard
-// Reference with a realm (NTE-034). Whether the clause exists in that Realm
-// needs the linked Realm, so it is not checked here. The error doesn't cite
-// NTE-034: callers do.
+// Reference with a realm (NTE-034). Whether the clause is in that Realm's
+// clause list (STDREF-031) needs the linked Realm, so it is not checked here:
+// realm-lint (RM035) and entityops.AddRealmNote check it. The error doesn't
+// cite NTE-034: callers do.
 func CheckExclusionRef(ref string, standards []StandardRef) error {
 	if ref == "" {
 		return errors.New("has no ref")

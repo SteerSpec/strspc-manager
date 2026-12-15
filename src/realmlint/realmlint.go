@@ -201,7 +201,8 @@ func (l *RealmLinter) Lint(ctx context.Context, dir string) *result.Result {
 	// RM012: EUID collision between parent and sub-realms.
 	checkEUIDCollisions(parentEUIDs, subRealmEUIDs, res)
 
-	// RM026–RM029: Standard References that link a Standard Realm.
+	// RM026–RM029, RM035: Standard References that link a Standard Realm,
+	// and the exclusions of their clauses.
 	checkLinkedStandards(dir, rf, realmPath, fetched, res)
 
 	// RL031, RL033–RL041, RL045, RL047: Without a rule linter here the caller runs
@@ -426,8 +427,8 @@ func checkSchemaDir(dir string, res *result.Result) {
 // returns the directory of the core Realm it pins, "" if it pins none or the
 // core could not be fetched or is not what was pinned. Each dependency that
 // passes both halves of RM014 is recorded in fetched under dir, for the checks
-// on the Standard Realms the tree links (RM026–RM029), which fetch nothing
-// themselves.
+// on the Standard Realms the tree links (RM026–RM029, RM035), which fetch
+// nothing themselves.
 func (l *RealmLinter) checkDependencies(ctx context.Context, dir string, rf *entity.RealmFile, realmPath string, fetched fetchedDeps, res *result.Result) string {
 	coreDir := ""
 	for _, dep := range rf.Dependencies {
@@ -478,7 +479,7 @@ func (l *RealmLinter) checkDependencies(ctx context.Context, dir string, rf *ent
 			continue
 		}
 		// A dependency that fails either half of RM014 is not the one pinned,
-		// so neither RM015 nor RM026–RM029 compare anything with it.
+		// so none of RM015, RM026–RM029 and RM035 compares anything with it.
 		if !tagMatches {
 			continue
 		}
