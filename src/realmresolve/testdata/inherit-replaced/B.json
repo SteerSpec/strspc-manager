@@ -1,0 +1,46 @@
+{
+  "$schema": "./_schema/entity.v1.schema.json",
+  "entity": {
+    "id": "B",
+    "title": "B",
+    "inherits": "A"
+  },
+  "rule_set": {
+    "version": "0.1.0",
+    "timestamp": "2026-12-15T00:00:00Z",
+    "hash": null
+  },
+  "rules": [
+    {
+      "id": "B-001",
+      "revision": 0,
+      "state": "I",
+      "body": "Overrides A-001.",
+      "added_by": "t",
+      "added_at": "2026-12-15",
+      "supersedes": null,
+      "overrides": "A-001"
+    },
+    {
+      "id": "B-003",
+      "revision": 0,
+      "state": "I",
+      "body": "Overrides A-002.",
+      "added_by": "t",
+      "added_at": "2026-12-15",
+      "supersedes": null,
+      "overrides": "A-002"
+    },
+    {
+      "id": "B-002",
+      "revision": 0,
+      "state": "P",
+      "body": "Also overrides A-002.",
+      "added_by": "t",
+      "added_at": "2026-12-15",
+      "supersedes": null,
+      "overrides": "A-002"
+    }
+  ],
+  "notes": []
+}

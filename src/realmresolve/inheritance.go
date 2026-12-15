@@ -199,7 +199,7 @@ type chainState struct {
 
 // resolveInheritance resolves the inheritance chain of every entity of the
 // root Realm and its sub-realms (RR013, RR014) and checks their overrides
-// against the inherited rule sets (RR015, RR016) and both against the
+// against the inherited rule sets (RR015, RR016, RR027) and both against the
 // visibility of the entities in the chain (RR022 to RR024), and each declared
 // visibility against that of the containing entity where inheritance narrows
 // it (RR026). Nothing is loaded
@@ -626,11 +626,15 @@ func depVersion(deps []entity.RealmDep, realmID string) string {
 
 // checkOverrides checks every overriding rule of child that is not
 // Abandoned, Retired or Terminated, a superseded one included (RUL-037),
-// against the rule set it inherits from ancestors: RR015 when the target is
-// not in that set, RR016 when the target exists in the chain but is not
-// Published or Implemented, so the override has no effect.
+// against the rule set it inherits from ancestors: RR015 when the entity
+// inherits nothing or the target is not a rule of an inherited entity, RR016
+// when the target exists in the chain but is not Published or Implemented, so
+// the override has no effect, and RR027, for a Published or Implemented
+// override only, when an ancestor's override already replaces the target, so
+// it is not in the set the entity inherits (RUL-040).
 func checkOverrides(child inherit.Hop, ancestors []inherit.Hop, path string, res *result.Result) {
-	var inherited map[string]inherit.Rule
+	var inherited []inherit.Rule
+	var byID map[string]bool
 	for _, r := range child.Entity.Rules {
 		if r.Overrides == nil || outOfForce(r.State) {
 			continue
@@ -645,46 +649,72 @@ func checkOverrides(child inherit.Hop, ancestors []inherit.Hop, path string, res
 			})
 			continue
 		}
-		if inherited == nil {
-			inherited = make(map[string]inherit.Rule)
-			for _, ir := range inherit.Inherited(ancestors) {
-				inherited[ir.QualifiedID()] = ir
+		if byID == nil {
+			inherited = inherit.Inherited(ancestors)
+			byID = make(map[string]bool, len(inherited))
+			for _, ir := range inherited {
+				byID[ir.QualifiedID()] = true
 			}
 		}
 		target := inherit.Target(child, ancestors, *r.Overrides)
-		if _, ok := inherited[target]; ok {
+		if byID[target] {
 			continue
 		}
-		dead, why := explainMissing(target, ancestors, inherited)
+		why, kind := explainMissing(target, ancestors, inherited)
 		msg := fmt.Sprintf("rule %s overrides %q: %s", r.ID, *r.Overrides, why)
-		if dead {
+		switch kind {
+		case targetNotInForce:
 			res.Add(result.Diagnostic{Module: module, Code: "RR016", Severity: result.Warning, Message: msg, Path: path})
-		} else {
+		case targetReplaced:
+			// A Draft override replaces nothing yet and may still change, so
+			// only a Published or Implemented one is reported (RUL-040).
+			if r.State == entity.StatePublished || r.State == entity.StateImplemented {
+				res.Add(result.Diagnostic{Module: module, Code: "RR027", Severity: result.Warning, Message: msg, Path: path})
+			}
+		default:
 			res.Add(result.Diagnostic{Module: module, Code: "RR015", Severity: result.Error, Message: msg, Path: path})
 		}
 	}
 }
 
-// explainMissing says why target, absent from the inherited set, is absent.
-// dead is true when the target exists in the chain but is not Published or
-// Implemented (RR016); otherwise it is already replaced by an ancestor's
-// override or unknown to the chain (RR015).
-func explainMissing(target string, ancestors []inherit.Hop, inherited map[string]inherit.Rule) (dead bool, why string) {
+// missingTarget says why the target of an override is not in the inherited
+// set.
+type missingTarget int
+
+const (
+	// targetUnknown: no inherited entity holds the target (RR015).
+	targetUnknown missingTarget = iota
+	// targetNotInForce: the target is not Published or Implemented (RR016).
+	targetNotInForce
+	// targetReplaced: an ancestor's override replaces the target (RR027).
+	targetReplaced
+)
+
+// explainMissing says why target, absent from the inherited set, is absent:
+// it is not Published or Implemented, an ancestor's override replaces it,
+// which the message names in order, or it is not a rule of any inherited
+// entity.
+func explainMissing(target string, ancestors []inherit.Hop, inherited []inherit.Rule) (why string, kind missingTarget) {
 	for _, h := range ancestors {
 		for _, r := range h.Entity.Rules {
 			if h.RealmID+":"+r.ID != target {
 				continue
 			}
 			if r.State != entity.StatePublished && r.State != entity.StateImplemented {
-				return true, fmt.Sprintf("%s is in state %q in %s, so it is not inherited and the override has no effect", target, r.State, h.Entity.Entity.ID)
+				return fmt.Sprintf("%s is in state %q in %s, so it is not inherited and the override has no effect", target, r.State, h.Entity.Entity.ID), targetNotInForce
 			}
+			var by []string
 			for _, ir := range inherited {
 				if ir.Overrides == target {
-					return false, fmt.Sprintf("%s is already replaced by %s in %s; override that rule instead", target, ir.QualifiedID(), ir.Owner)
+					by = append(by, ir.QualifiedID()+" in "+ir.Owner)
 				}
 			}
-			return false, fmt.Sprintf("%s is already replaced by an ancestor's override", target)
+			if len(by) == 0 {
+				return fmt.Sprintf("%s is already replaced by an ancestor's override, so this override replaces nothing (RUL-040)", target), targetReplaced
+			}
+			sort.Strings(by)
+			return fmt.Sprintf("%s is already replaced by %s, so this override replaces nothing (RUL-040)", target, strings.Join(by, ", ")), targetReplaced
 		}
 	}
-	return false, fmt.Sprintf("%s is not a rule of any inherited entity", target)
+	return fmt.Sprintf("%s is not a rule of any inherited entity", target), targetUnknown
 }

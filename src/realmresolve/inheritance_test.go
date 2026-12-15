@@ -71,7 +71,6 @@ func TestResolveInheritance_Errors(t *testing.T) {
 		{"RR016", `rule OVR-001 overrides "dev.lib:LIBENT-002"`, result.Warning},
 		{"RR015", `rule OVR-002 overrides "dev.lib:LIBENT-009": dev.lib:LIBENT-009 is not a rule of any inherited entity`, result.Error},
 		{"RR015", "rule NOINH-001", result.Error},
-		{"RR015", "already replaced by dev.lib:LIBKID-001 in LIBKID", result.Error},
 		{"RR013", "entity GONEA (through dev.lib:GONEKID)", result.Error},
 		{"RR013", "entity GONEB (through dev.lib:GONEKID)", result.Error},
 		// A sub-realm qualifier under the declared but missing dev.gone
@@ -92,20 +91,22 @@ func TestResolveInheritance_Errors(t *testing.T) {
 		}
 	}
 	// LONGB is exactly three hops from LONGE; OVR-003's target is inherited;
-	// SUPER-001 is Retired, so its dangling override is not checked.
-	for _, ok := range []string{"rule OVR-003", "entity LONGB:", "rule SUPER-001"} {
+	// SUPER-001 is Retired, so its dangling override is not checked; REPL-001
+	// is Draft, so its target, already replaced by LIBKID-001, is not
+	// reported (RUL-040).
+	for _, ok := range []string{"rule OVR-003", "entity LONGB:", "rule SUPER-001", "rule REPL-001"} {
 		for _, d := range res.Diagnostics {
 			if strings.HasPrefix(d.Message, ok) {
 				t.Errorf("unexpected diagnostic for %s: %s", ok, d)
 			}
 		}
 	}
-	// Exactly the expected set: 3 RR014, 6 RR013, 3 RR015, 1 RR016, 1 RR002.
+	// Exactly the expected set: 3 RR014, 6 RR013, 2 RR015, 1 RR016, 1 RR002.
 	counts := map[string]int{}
 	for _, d := range res.Diagnostics {
 		counts[d.Code]++
 	}
-	if counts["RR013"] != 6 || counts["RR014"] != 3 || counts["RR015"] != 3 || counts["RR016"] != 1 || counts["RR002"] != 1 || len(res.Diagnostics) != 14 {
+	if counts["RR013"] != 6 || counts["RR014"] != 3 || counts["RR015"] != 2 || counts["RR016"] != 1 || counts["RR002"] != 1 || len(res.Diagnostics) != 13 {
 		t.Errorf("diagnostic counts = %v", counts)
 	}
 }
@@ -139,6 +140,35 @@ func TestResolveInheritance_OverrideLiveness(t *testing.T) {
 	}
 	if len(res.Diagnostics) != 2 {
 		t.Errorf("expected 2 diagnostics, got: %v", res.Diagnostics)
+	}
+}
+
+// TestResolveInheritance_TargetAlreadyReplaced checks RUL-040/02: B overrides
+// A's rule, so a Published or Implemented rule of C, which inherits B, that
+// names the same rule replaces nothing and is reported without failing (RR027),
+// a superseded one included. A Draft one is not reported. The message names
+// the replacing rules of B in order.
+func TestResolveInheritance_TargetAlreadyReplaced(t *testing.T) {
+	_, res := New().Resolve(context.Background(), loadTestRealm(t, "inherit-replaced"), absTestdata(t, "inherit-replaced"))
+
+	want := []string{
+		`rule C-001 overrides "A-001": dev.o:A-001 is already replaced by dev.o:B-001 in B, so this override replaces nothing (RUL-040)`,
+		`rule C-003 overrides "A-001": dev.o:A-001 is already replaced by dev.o:B-001 in B, so this override replaces nothing (RUL-040)`,
+		`rule C-005 overrides "A-002": dev.o:A-002 is already replaced by dev.o:B-002 in B, dev.o:B-003 in B, so this override replaces nothing (RUL-040)`,
+	}
+	var got []string
+	for _, d := range res.Diagnostics {
+		if d.Code != "RR027" || d.Severity != result.Warning {
+			t.Errorf("unexpected diagnostic: %s", d)
+			continue
+		}
+		got = append(got, d.Message)
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("RR027 messages:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if !res.OK() {
+		t.Errorf("an override whose target is already replaced must not fail: %v", res.Diagnostics)
 	}
 }
 
