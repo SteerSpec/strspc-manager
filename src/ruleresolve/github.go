@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/SteerSpec/strspc-manager/src/entity"
 	"github.com/SteerSpec/strspc-manager/src/remote"
 	"github.com/SteerSpec/strspc-manager/src/result"
 )
@@ -17,6 +18,8 @@ type GitHubSource struct {
 	// Fetcher downloads and caches github:// sources; when nil every fetch
 	// fails with RSV007.
 	Fetcher *remote.Fetcher
+	// ReadFile reads the files of the fetched directory, as for LocalSource.
+	ReadFile entity.ReadFileFunc
 }
 
 // Fetch downloads (or reuses the cached copy of) the referenced directory
@@ -65,5 +68,5 @@ func (s *GitHubSource) Fetch(ctx context.Context, ref string) ([]SourceFile, *re
 		return nil, res
 	}
 
-	return (&LocalSource{}).Fetch(ctx, dir)
+	return (&LocalSource{ReadFile: s.ReadFile}).Fetch(ctx, dir)
 }

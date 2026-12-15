@@ -43,6 +43,11 @@ const (
 	// CodeUnsafeSkip (RE006) reports, as an Error, a rule not evaluated for that
 	// kind that can block or can't be a transcription: a relabel of code rules.
 	CodeUnsafeSkip = "RE006"
+	// CodeRunStopped (RE008) reports a rule left unjudged because the run's
+	// context was cancelled or its deadline passed before the rule was sent:
+	// Error for a rule whose enforced state is in fail_on (SPCFGFAIL-003),
+	// Warning otherwise.
+	CodeRunStopped = "RE008"
 )
 
 // Verdict represents the evaluation outcome for a single rule.
@@ -515,7 +520,10 @@ type group struct {
 
 // Evaluate checks the diff against each rule input and returns diagnostics.
 // Provider errors are non-fatal: they emit a warning and evaluation continues.
-// If the context is cancelled, partial results collected so far are returned.
+// If the context is cancelled or its deadline passes, the results collected
+// so far are returned, and each rule left unjudged is reported as RE008: an
+// Error when fail_on names its enforced state (SPCFGFAIL-003), so a stopped
+// run is never OK with such a rule unjudged.
 //
 // Rules of a Standard Realm (RuleInput.RealmKind, STDRLM-011) and rules whose
 // state is not in the evaluate set are skipped, with no verdict. The first
@@ -621,12 +629,23 @@ func (e *Evaluator) evaluate(ctx context.Context, res *result.Result, inputs []R
 	groups := e.plan(inputs, sub, outcomes, keys)
 	groupErrs := e.run(ctx, groups, inputs, sub, outcomes)
 
+	planned := make([]bool, len(inputs))
+	for _, g := range groups {
+		for _, i := range g.idx {
+			planned[i] = true
+		}
+	}
 	for i, input := range inputs {
 		o := outcomes[i]
-		if !o.done {
-			continue // skipped, or never reached because the context was cancelled
-		}
 		failOn := e.cfg.FailOn[input.EnforcedState()]
+		if !o.done {
+			// Not evaluated, or to be sent but never reached because the
+			// context ended: the latter is no verdict, and never silent.
+			if planned[i] {
+				res.Add(runStopped(input.Rule.ID, context.Cause(ctx), failOn))
+			}
+			continue
+		}
 		if o.err != nil {
 			res.Add(providerError(input.Rule.ID, o.err, failOn))
 			continue
@@ -852,7 +871,29 @@ func providerError(ruleID string, err error, failOn bool) result.Diagnostic {
 	}
 	if failOn {
 		d.Severity = result.Error
-		d.Message += "; treated as violated because fail_on names its state (SPCFGFAIL-003)"
+		d.Message += failOnSuffix
+	}
+	return d
+}
+
+// failOnSuffix ends the message of a diagnostic made an Error because the
+// rule got no result and fail_on names its enforced state.
+const failOnSuffix = "; treated as violated because fail_on names its state (SPCFGFAIL-003)"
+
+// runStopped reports a rule to be sent to the provider that the run never
+// reached because its context ended, with cause the context's cause. Like a
+// provider failure it leaves the rule without a result, so it is an Error
+// when fail_on names the rule's enforced state (SPCFGFAIL-003).
+func runStopped(ruleID string, cause error, failOn bool) result.Diagnostic {
+	d := result.Diagnostic{
+		Module:   module,
+		Code:     CodeRunStopped,
+		Severity: result.Warning,
+		Message:  fmt.Sprintf("rule %s not evaluated: the run stopped before it was judged (%v)", ruleID, cause),
+	}
+	if failOn {
+		d.Severity = result.Error
+		d.Message += failOnSuffix
 	}
 	return d
 }

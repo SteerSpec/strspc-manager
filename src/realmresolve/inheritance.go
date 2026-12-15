@@ -3,6 +3,7 @@ package realmresolve
 import (
 	"context"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -62,6 +63,12 @@ type node struct {
 	// the resolved Realm's directory, also for its sub-realms, or a
 	// dependency's. A sub-realm's own would hide its parent's manifest.
 	kindRoot string
+	// read is the resolver's reader, which kinds reads the manifests with.
+	read entity.ReadFileFunc
+	// known holds, by directory, the manifests of the tree the resolver
+	// already has, which kinds takes instead of reading them again: the root
+	// one is the manifest passed to Resolve.
+	known map[string]*entity.RealmFile
 }
 
 // hop returns e as a hop of this node.
@@ -70,7 +77,10 @@ func (n *node) hop(e *entity.File) inherit.Hop {
 	var kind string
 	if path, ok := n.realm.EUIDs[e.Entity.ID]; ok {
 		if n.kinds == nil {
-			n.kinds = realmkind.New(n.kindRoot)
+			n.kinds = realmkind.NewReading(n.kindRoot, n.read)
+			for dir, rf := range n.known {
+				n.kinds.Know(dir, rf)
+			}
 		}
 		kind = n.kinds.KindOf(path)
 		for dir, sub := range n.subManifests {
@@ -110,12 +120,12 @@ func standardScopes(e *entity.File, entities map[string]*entity.File, realm, par
 
 // parentOf returns the manifest above rr in a tree rooted at root: root's for a
 // sub-realm, or for root itself the one on disk when root is a sub-realm
-// resolved alone.
-func parentOf(rr, root *ResolvedRealm) *entity.RealmFile {
+// resolved alone, read with read.
+func parentOf(rr, root *ResolvedRealm, read entity.ReadFileFunc) *entity.RealmFile {
 	if rr != root {
 		return root.Realm
 	}
-	return entity.ParentRealm(root.Dir, root.Realm.Realm.ID)
+	return entity.ParentRealmUsing(root.Dir, root.Realm.Realm.ID, read)
 }
 
 // holds reports whether f holds the entity id in its `sub_entities`.
@@ -124,16 +134,16 @@ func holds(f *entity.File, id string) bool {
 }
 
 // dependencySubManifests loads the manifests of the sub-realms dep declares, by
-// directory. A sub-realm that won't load is left out: its own validation reports
-// that, and its entities then resolve against dep.
-func dependencySubManifests(dep *ResolvedRealm) map[string]*entity.RealmFile {
+// directory, with read. A sub-realm that won't load is left out: its own
+// validation reports that, and its entities then resolve against dep.
+func dependencySubManifests(dep *ResolvedRealm, read entity.ReadFileFunc) map[string]*entity.RealmFile {
 	out := make(map[string]*entity.RealmFile, len(dep.Realm.SubRealms))
 	for _, name := range dep.Realm.SubRealms {
 		if name == "." || !filepath.IsLocal(name) || strings.ContainsAny(name, `/\`) {
 			continue
 		}
 		dir := filepath.Join(dep.Dir, name)
-		if sub, err := entity.LoadRealm(filepath.Join(dir, "realm.json")); err == nil {
+		if sub, err := entity.LoadRealmUsing(filepath.Join(dir, "realm.json"), read); err == nil {
 			out[dir] = sub
 		}
 	}
@@ -141,17 +151,18 @@ func dependencySubManifests(dep *ResolvedRealm) map[string]*entity.RealmFile {
 }
 
 // treeChains lists every entity of the root Realm and its sub-realms, with the
-// chains of those in chains.
-func treeChains(root *ResolvedRealm, subs []*ResolvedRealm, chains []*Inheritance) []*Inheritance {
+// chains of those in chains. Manifests it needs are read with read.
+func treeChains(root *ResolvedRealm, subs []*ResolvedRealm, chains []*Inheritance, read entity.ReadFileFunc) []*Inheritance {
 	entities, paths := treeEntities(root, subs)
 	byID := make(map[string]*Inheritance, len(chains))
 	for _, c := range chains {
 		byID[c.Entity.Entity.Entity.ID] = c
 	}
 	rootSubs := subRealmIDs(root.Realm)
+	known := treeManifests(root, subs)
 	nodes := make(map[string]*node, len(entities))
 	for _, rr := range append([]*ResolvedRealm{root}, subs...) {
-		n := &node{realm: rr, ns: root.Realm.Realm.ID, subRealmIDs: rootSubs, entities: entities, parent: parentOf(rr, root), kindRoot: root.Dir}
+		n := &node{realm: rr, ns: root.Realm.Realm.ID, subRealmIDs: rootSubs, entities: entities, parent: parentOf(rr, root, read), kindRoot: root.Dir, read: read, known: known}
 		for id := range rr.Entities {
 			nodes[id] = n
 		}
@@ -226,17 +237,26 @@ func (r *RealmResolver) resolveInheritance(ctx context.Context, root *ResolvedRe
 		})
 	}
 
-	superseded := supersededRules(entities)
 	for _, id := range ids {
 		if failed[id] {
 			continue
 		}
 		child := s.treeNode[id].hop(entities[id])
-		checkOverrides(child, chains[id], superseded, paths[id], res)
+		checkOverrides(child, chains[id], paths[id], res)
 		s.checkVisibility(s.treeNode[id], child, chains[id], paths[id])
 	}
 	for _, id := range ids {
 		s.checkContainment(entities, entities[id], paths[id])
+	}
+	return out
+}
+
+// treeManifests returns the manifests of the root Realm and its sub-realms by
+// directory.
+func treeManifests(root *ResolvedRealm, subs []*ResolvedRealm) map[string]*entity.RealmFile {
+	out := make(map[string]*entity.RealmFile, len(subs)+1)
+	for _, rr := range append([]*ResolvedRealm{root}, subs...) {
+		out[rr.Dir] = rr.Realm
 	}
 	return out
 }
@@ -279,9 +299,10 @@ func (r *RealmResolver) newChainState(ctx context.Context, root *ResolvedRealm, 
 		holder:     make(map[*entity.File]*node),
 	}
 	rootSubs := subRealmIDs(root.Realm)
+	known := treeManifests(root, subs)
 	for _, rr := range append([]*ResolvedRealm{root}, subs...) {
-		n := &node{realm: rr, ns: root.Realm.Realm.ID, subRealmIDs: rootSubs, entities: entities, deps: make(map[string]*ResolvedRealm), kindRoot: root.Dir}
-		n.parent = parentOf(rr, root)
+		n := &node{realm: rr, ns: root.Realm.Realm.ID, subRealmIDs: rootSubs, entities: entities, deps: make(map[string]*ResolvedRealm), kindRoot: root.Dir, read: r.cfg.ReadFile, known: known}
+		n.parent = parentOf(rr, root, r.cfg.ReadFile)
 		for _, d := range rr.Dependencies {
 			n.deps[d.Realm.Realm.ID] = d
 			s.loaded[d.Realm.Realm.ID+"@"+d.Realm.Realm.Version] = d
@@ -313,14 +334,15 @@ func subRealmIDs(rf *entity.RealmFile) []string {
 	return ids
 }
 
-// supersededRules returns the IDs of the rules superseded by a rule that is
-// not Abandoned, across entities: such a rule is no longer live (RUL-011),
-// the convention rule-lint's RL017 uses.
+// supersededRules returns the IDs of the rules superseded across entities:
+// named in `supersedes` by a Published, Implemented, Retired or Terminated
+// rule (RUL-032). A Draft rule may still change or be abandoned, so its
+// declaration supersedes nothing yet.
 func supersededRules(entities map[string]*entity.File) map[string]bool {
 	out := make(map[string]bool)
 	for _, e := range entities {
 		for _, r := range e.Rules {
-			if r.Supersedes != nil && r.State != entity.StateAbandoned {
+			if r.Supersedes != nil && r.State != entity.StateDraft && r.State != entity.StateAbandoned {
 				out[*r.Supersedes] = true
 			}
 		}
@@ -328,10 +350,11 @@ func supersededRules(entities map[string]*entity.File) map[string]bool {
 	return out
 }
 
-// isLive reports whether r is in force: not Abandoned, Terminated or in
-// superseded.
+// isLive reports whether r is a rule to cite: not Abandoned, Retired or
+// Terminated, and not in superseded, which names a rule with a successor to
+// cite instead. A superseded rule may still be in force: see outOfForce.
 func isLive(r entity.Rule, superseded map[string]bool) bool {
-	return r.State != entity.StateAbandoned && r.State != entity.StateTerminated && !superseded[r.ID]
+	return !outOfForce(r.State) && !superseded[r.ID]
 }
 
 // usesInheritance reports whether any entity declares inherits or has a
@@ -582,9 +605,11 @@ func (s *chainState) depNode(dep *ResolvedRealm) *node {
 	}
 	n := &node{
 		realm: dep, ns: dep.Realm.Realm.ID, subRealmIDs: subRealmIDs(dep.Realm), entities: dep.Entities,
-		parent: entity.ParentRealm(dep.Dir, dep.Realm.Realm.ID), subManifests: dependencySubManifests(dep),
-		kindRoot: dep.Dir,
+		parent: entity.ParentRealmUsing(dep.Dir, dep.Realm.Realm.ID, s.r.cfg.ReadFile), subManifests: dependencySubManifests(dep, s.r.cfg.ReadFile),
+		kindRoot: dep.Dir, read: s.r.cfg.ReadFile,
 	}
+	n.known = map[string]*entity.RealmFile{dep.Dir: dep.Realm}
+	maps.Copy(n.known, n.subManifests)
 	s.nodes[dep] = n
 	return n
 }
@@ -599,15 +624,15 @@ func depVersion(deps []entity.RealmDep, realmID string) string {
 	return ""
 }
 
-// checkOverrides checks every live overriding rule of child against the
-// rule set it inherits from ancestors: RR015 when the target is not in that
-// set, RR016 when the target exists in the chain but is not Published or
-// Implemented, so the override has no effect. A rule is live unless it is
-// Abandoned, Terminated or in superseded.
-func checkOverrides(child inherit.Hop, ancestors []inherit.Hop, superseded map[string]bool, path string, res *result.Result) {
+// checkOverrides checks every overriding rule of child that is not
+// Abandoned, Retired or Terminated, a superseded one included (RUL-037),
+// against the rule set it inherits from ancestors: RR015 when the target is
+// not in that set, RR016 when the target exists in the chain but is not
+// Published or Implemented, so the override has no effect.
+func checkOverrides(child inherit.Hop, ancestors []inherit.Hop, path string, res *result.Result) {
 	var inherited map[string]inherit.Rule
 	for _, r := range child.Entity.Rules {
-		if r.Overrides == nil || !isLive(r, superseded) {
+		if r.Overrides == nil || outOfForce(r.State) {
 			continue
 		}
 		if child.Entity.Entity.Inherits == "" {

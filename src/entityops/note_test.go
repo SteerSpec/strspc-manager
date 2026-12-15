@@ -442,3 +442,76 @@ func TestUpdateNote_Structured(t *testing.T) {
 		}
 	})
 }
+
+func TestAddNote_AppliesTo(t *testing.T) {
+	t.Run("adds to a Draft rule", func(t *testing.T) {
+		f := makeFileWithRule(t, entity.StateDraft)
+		if _, err := AddNote(f, "TST-001", entity.NoteTypeAppliesTo, "Only the API.", "github:alice"); err != nil {
+			t.Fatalf("AddNote: %v", err)
+		}
+	})
+	for _, state := range []string{entity.StatePublished, entity.StateImplemented} {
+		t.Run("refuses a rule in state "+state, func(t *testing.T) {
+			f := makeFileWithRule(t, state)
+			before := f.RuleSet.Version
+			_, err := AddNote(f, "TST-001", entity.NoteTypeAppliesTo, "Only the API.", "github:alice")
+			if err == nil || !strings.Contains(err.Error(), "NTE-048") {
+				t.Fatalf("an applies_to note on a rule past Draft must be refused (NTE-048), got %v", err)
+			}
+			if len(f.Notes) != 0 || f.RuleSet.Version != before {
+				t.Error("a refused note must leave the file as it was")
+			}
+		})
+	}
+}
+
+func TestUpdateNote_AppliesTo(t *testing.T) {
+	const noteID = "TST-001/01"
+	// add returns a file whose rule holds one note of type typ, added while the
+	// rule was in Draft, and then moved to state.
+	add := func(t *testing.T, state, typ string) *entity.File {
+		f := makeFileWithRule(t, entity.StateDraft)
+		if _, err := AddNote(f, "TST-001", typ, "Only the API.", "github:alice"); err != nil {
+			t.Fatalf("AddNote: %v", err)
+		}
+		f.Rules[0].State = state
+		return f
+	}
+	t.Run("revises in Draft", func(t *testing.T) {
+		f := add(t, entity.StateDraft, entity.NoteTypeAppliesTo)
+		if err := UpdateNoteContent(f, noteID, "Only the CLI."); err != nil {
+			t.Fatalf("UpdateNoteContent: %v", err)
+		}
+	})
+	t.Run("retypes in Draft", func(t *testing.T) {
+		f := add(t, entity.StateDraft, entity.NoteTypeClarification)
+		if err := UpdateNote(f, noteID, "", entity.NoteTypeAppliesTo); err != nil {
+			t.Fatalf("UpdateNote: %v", err)
+		}
+	})
+	t.Run("leaves other notes of a Published rule alone", func(t *testing.T) {
+		f := add(t, entity.StatePublished, entity.NoteTypeClarification)
+		if err := UpdateNote(f, noteID, "Clearer.", entity.NoteTypeRationale); err != nil {
+			t.Fatalf("UpdateNote: %v", err)
+		}
+	})
+	for _, tc := range []struct {
+		name, typ, content, newType string
+	}{
+		{"refuses a revision", entity.NoteTypeAppliesTo, "Only the CLI.", ""},
+		{"refuses a retype away", entity.NoteTypeAppliesTo, "", entity.NoteTypeClarification},
+		{"refuses a retype into it", entity.NoteTypeClarification, "", entity.NoteTypeAppliesTo},
+	} {
+		t.Run(tc.name+" once the rule is Published", func(t *testing.T) {
+			f := add(t, entity.StatePublished, tc.typ)
+			before := f.Notes[0]
+			err := UpdateNote(f, noteID, tc.content, tc.newType)
+			if err == nil || !strings.Contains(err.Error(), "NTE-048") {
+				t.Fatalf("want an NTE-048 refusal, got %v", err)
+			}
+			if f.Notes[0] != before {
+				t.Error("a refused change must leave the note as it was")
+			}
+		})
+	}
+}

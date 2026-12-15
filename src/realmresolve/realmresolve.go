@@ -97,6 +97,16 @@ type Config struct {
 	// to github:// references on the same repository and ref, for the
 	// realm and its sub-realms alike.
 	Origin *remote.Ref
+
+	// ReadFile reads each file the resolver parses: the entity files and
+	// realm.json of the Realm's tree, of its dependencies and of theirs loaded
+	// on demand for inheritance chains and qualified references, sub-realm and
+	// parent manifests, and those read for a Realm's kind. Files of a github://
+	// dependency are read with it too, from the directory the fetcher
+	// extracted them to; the fetcher's own download and cache bookkeeping is
+	// not. Directories are still listed and checked on disk, and the root
+	// manifest is the one passed to Resolve. Nil reads with entity.ReadFile.
+	ReadFile entity.ReadFileFunc
 }
 
 // Option configures the RealmResolver.
@@ -118,6 +128,22 @@ func WithCacheDir(dir string) Option {
 // repository at that ref instead of the local cache layout.
 func WithOrigin(ref remote.Ref) Option {
 	return func(c *Config) { c.Origin = &ref }
+}
+
+// WithReadFile makes the resolver parse the bytes read returns for each file it
+// would read (Config.ReadFile), so a caller that validates each file in read
+// and returns the bytes it validated knows nothing else is resolved.
+// read gets the path the resolver opens, which is relative when baseDir is,
+// and may be asked for one path more than once: return the same bytes each
+// time for one view of the file. Its error is treated as a read error from
+// disk would be: reported, mostly as RR002 or RR008, except where such an
+// error is silent and leaves out what the file would give (an extends target
+// in a dependency first loaded for it, a dependency's sub-realm manifest, a
+// parent manifest, a manifest read for a Realm's kind). A caller that must
+// fail on every refusal records them in read. Wrap entity.ReadFile to keep
+// its refusal of links.
+func WithReadFile(read entity.ReadFileFunc) Option {
+	return func(c *Config) { c.ReadFile = read }
 }
 
 // WithRemoteFetcher supplies the fetcher used for github:// dependency
@@ -180,7 +206,7 @@ func (r *RealmResolver) Resolve(ctx context.Context, rf *entity.RealmFile, baseD
 	// Collect parent realm EUIDs. When sub-realms are declared, exclude
 	// their directories so their entities don't appear in the parent's
 	// EUID set (they are checked separately).
-	var walkOpts []entity.WalkOption
+	walkOpts := []entity.WalkOption{entity.WithReadFile(r.cfg.ReadFile)}
 	if len(rf.SubRealms) > 0 {
 		walkOpts = append(walkOpts, entity.WithExcludeDirs(rf.SubRealms))
 	}
@@ -309,7 +335,7 @@ func (r *RealmResolver) Resolve(ctx context.Context, rf *entity.RealmFile, baseD
 
 		// RR008: load realm.json from sub-realm directory.
 		subRealmPath := filepath.Join(subDir, "realm.json")
-		subRF, err := entity.LoadRealm(subRealmPath)
+		subRF, err := entity.LoadRealmUsing(subRealmPath, r.cfg.ReadFile)
 		if err != nil {
 			res.Add(result.Diagnostic{
 				Module:   module,
@@ -347,7 +373,7 @@ func (r *RealmResolver) Resolve(ctx context.Context, rf *entity.RealmFile, baseD
 		}
 
 		// Collect EUIDs from the sub-realm directory.
-		subEUIDs, subEntities := collectEUIDs(ctx, subDir, res)
+		subEUIDs, subEntities := collectEUIDs(ctx, subDir, res, entity.WithReadFile(r.cfg.ReadFile))
 
 		// RR011: EUID collision — sub-realm vs parent.
 		for euid, subPath := range subEUIDs {
@@ -430,7 +456,7 @@ func (r *RealmResolver) Resolve(ctx context.Context, rf *entity.RealmFile, baseD
 		origin:       r.cfg.Origin,
 	}
 	out.Inheritance = r.resolveInheritance(ctx, root, out.SubRealms, res)
-	out.Entities = treeChains(root, out.SubRealms, out.Inheritance)
+	out.Entities = treeChains(root, out.SubRealms, out.Inheritance, r.cfg.ReadFile)
 	r.checkNoteRefs(ctx, root, out.SubRealms, res)
 	out.Extended = r.resolveExtended(ctx, root, out.SubRealms, res)
 
@@ -574,7 +600,7 @@ func (r *RealmResolver) resolveDep(ctx context.Context, dep entity.RealmDep, bas
 			})
 			return nil
 		}
-		resolved := resolveLocalDep(ctx, dep, dir, res)
+		resolved := resolveLocalDep(ctx, dep, dir, r.cfg.ReadFile, res)
 		if resolved != nil {
 			resolved.origin = &ref
 		}
@@ -595,7 +621,7 @@ func (r *RealmResolver) resolveDep(ctx context.Context, dep entity.RealmDep, bas
 		res.Add(result.Diagnostic{Module: module, Code: "RR002", Severity: result.Error, Message: msg, Path: path})
 		return nil
 	}
-	resolved := resolveLocalDep(ctx, dep, resolvedDir, res)
+	resolved := resolveLocalDep(ctx, dep, resolvedDir, r.cfg.ReadFile, res)
 	if resolved != nil {
 		resolved.origin = originWithin(r.cfg.Origin, rootDir, resolvedDir)
 	}

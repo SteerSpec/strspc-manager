@@ -252,3 +252,42 @@ func TestRealmContributorsNotParent(t *testing.T) {
 		})
 	}
 }
+
+// Two identifiers name the same contributor when they are one GitHub login in
+// another case, or when each names an entry of the list and both entries hold
+// the same numeric GitHub user ID (CTRB-008, CTRB-011).
+func TestSameContributor(t *testing.T) {
+	list := []Contributor{
+		{ID: "github:alice", GitHubID: 1},
+		{ID: "github:alice-b", GitHubID: 1},
+		{ID: "github:bob", GitHubID: 2},
+		{ID: "github:carol"},
+		{ID: "github:carol-b"},
+		{ID: "github:dave", GitHubID: -1},
+		{ID: "github:dave-b", GitHubID: -1},
+	}
+	for _, tc := range []struct {
+		name, a, b string
+		list       []Contributor
+		want       bool
+	}{
+		{"same identifier", "github:alice", "github:alice", nil, true},
+		{"login in another case, no list", "github:Alice", "github:alice", nil, true},
+		{"renamed, entries share the numeric ID", "github:alice", "github:alice-b", list, true},
+		{"renamed back", "github:alice-b", "github:Alice", list, true},
+		{"another person", "github:alice", "github:bob", list, false},
+		{"renamed, no list", "github:alice", "github:alice-b", nil, false},
+		{"entries without a numeric ID", "github:carol", "github:carol-b", list, false},
+		{"entries with a negative numeric ID", "github:dave", "github:dave-b", list, false},
+		{"new identifier not listed", "github:alice", "github:alice-c", list, false},
+		{"old identifier not listed", "github:alice-c", "github:alice", list, false},
+		{"old not an identifier", "@alice", "github:alice", list, false},
+		{"new not an identifier", "github:alice", "", list, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := SameContributor(tc.list, tc.a, tc.b); got != tc.want {
+				t.Errorf("SameContributor(%q, %q) = %v, want %v", tc.a, tc.b, got, tc.want)
+			}
+		})
+	}
+}

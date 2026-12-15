@@ -37,10 +37,15 @@ type grammarServer struct {
 	// per-rule values: string (verdicts), array (extraction), object
 	// (judgement).
 	refusedKinds map[string]int
+	// bodies holds the body of every request, in order.
+	bodies []string
 }
 
 func (g *grammarServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
+	g.mu.Lock()
+	g.bodies = append(g.bodies, string(body))
+	g.mu.Unlock()
 	var req struct {
 		OutputConfig struct {
 			Format struct {
@@ -261,22 +266,122 @@ func TestEvaluateBatch_ClassifiesA400ByItsMessage(t *testing.T) {
 	}
 }
 
-// The verdict schema of a diff counts against the rules' half of the budget
-// (strspc-manager-z7d): forty rules whose text alone fits in one request
-// but whose schema does not are split, with no request refused.
+// The verdict schema of a diff counts against its budget
+// (strspc-manager-z7d): next to forty rules in one group, a diff that fits
+// with their text but not with their schema as well is split. A rule's
+// detail request costs more than its share of the verdict schema, so the
+// schema no longer decides how rules are grouped, but the schema of a whole
+// group still outweighs any one rule's detail request.
 func TestEvaluateBatch_CountsTheVerdictSchemaInTheBudget(t *testing.T) {
 	g := &grammarServer{limit: 1000}
 	inputs := manyRules(40)
-	rulesOnly := claude.EstimateTokens(prompt.RulesBlock(inputs))
-	p := g.provider(t, func(c *claude.Config) {
-		c.MaxRulesPerRequest = len(inputs)
-		// The rules get half of what is left: room for their text with a
-		// quarter to spare, not for their schema as well.
-		c.MaxInputTokens = claude.EstimateTokens(prompt.System()) + 256 + 2*(rulesOnly+rulesOnly/4)
-	})
-	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{EntityID: "CMD", Inputs: inputs, Diff: diffWithLong})
+	ids := make([]string, len(inputs))
+	for i, in := range inputs {
+		ids[i] = in.Rule.ID
+	}
+	b, err := json.Marshal(prompt.VerdictSchema(ids))
+	if err != nil {
+		t.Fatal(err)
+	}
+	available := claude.DefaultMaxInputTokens - claude.EstimateTokens(prompt.System()) - 256
+	withText := available - claude.EstimateTokens(prompt.RulesBlock(inputs))
+	withSchema := withText - claude.EstimateTokens(string(b))
+	// Two files whose diff falls between the two budgets.
+	perLine := len(bigHunkDiff("src/a.go", 2)) - len(bigHunkDiff("src/a.go", 1))
+	// About two bytes a token, over two files: a start the loop corrects.
+	n := (withSchema + withText) / 2 / perLine
+	diff := func() string { return bigHunkDiff("src/a.go", n) + bigHunkDiff("src/b.go", n) }
+	for claude.EstimateTokens(prompt.DiffBlock(diff())) < (withSchema+withText)/2 {
+		n++
+	}
+	if got := claude.EstimateTokens(prompt.DiffBlock(diff())); got <= withSchema || got > withText {
+		t.Fatalf("the diff (~%d tokens) does not fall between %d and %d", got, withSchema, withText)
+	}
+	p := g.provider(t, func(c *claude.Config) { c.MaxRulesPerRequest = len(inputs) })
+	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{EntityID: "CMD", Inputs: inputs, Diff: diff()})
 	checkAllCompliant(t, resp, err, inputs)
 	if len(g.answered) < 2 {
-		t.Errorf("answered %d verdict requests, want the rules split by their schema", len(g.answered))
+		t.Errorf("answered %d verdict requests, want the diff split by the rules' schema", len(g.answered))
+	}
+	for _, a := range g.answered {
+		if len(a) != len(inputs) {
+			t.Errorf("a request asked for %d rules, want all %d in one group", len(a), len(inputs))
+		}
+	}
+}
+
+// detailBudgets returns, for one rule under system, the tokens left for the
+// diff or files by its verdict request and by its detail request, the
+// larger as claude sends them: the schema once, as the output format.
+func detailBudgets(t *testing.T, maxInput int, system string, in ruleeval.RuleInput, detailSchema func() map[string]any, instruction func(string, ruleeval.Verdict) string) (verdictFit, detailFit int) {
+	t.Helper()
+	schema := func(s map[string]any) int {
+		b, err := json.Marshal(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return claude.EstimateTokens(string(b))
+	}
+	available := maxInput - claude.EstimateTokens(system) - 256
+	rules := claude.EstimateTokens(prompt.RulesBlock([]ruleeval.RuleInput{in}))
+	verdictFit = available - rules - schema(prompt.VerdictSchema([]string{in.Rule.ID}))
+	detailFit = available - rules - schema(detailSchema()) -
+		max(claude.EstimateTokens(instruction(in.Rule.ID, ruleeval.Violated)), claude.EstimateTokens(instruction(in.Rule.ID, ruleeval.Compliant)))
+	if detailFit >= verdictFit {
+		t.Fatalf("the detail request is not the larger: %d >= %d", detailFit, verdictFit)
+	}
+	return verdictFit, detailFit
+}
+
+// A diff that fits the verdict request but not the detail request, whose
+// schema and instruction are larger, is split rather than sent whole and
+// overflowing at the detail step (strspc-manager-lggd).
+func TestEvaluateBatch_BudgetCountsTheDetailRequest(t *testing.T) {
+	const maxInput = 20000
+	in := manyRules(1)[0]
+	verdictFit, detailFit := detailBudgets(t, maxInput, prompt.System(), in, prompt.DetailSchema, prompt.DetailInstructionFor)
+	// Two files whose diff falls between the two budgets.
+	var diff string
+	for n := 1; ; n++ {
+		diff = bigHunkDiff("src/a.go", n) + bigHunkDiff("src/b.go", n)
+		if claude.EstimateTokens(prompt.DiffBlock(diff)) >= (detailFit+verdictFit)/2 {
+			break
+		}
+	}
+	if claude.EstimateTokens(prompt.DiffBlock(diff)) > verdictFit {
+		t.Fatalf("the diff does not fit the verdict request")
+	}
+	g := &grammarServer{limit: 1000}
+	p := g.provider(t, func(c *claude.Config) { c.MaxInputTokens = maxInput })
+	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{EntityID: "CMD", Inputs: []ruleeval.RuleInput{in}, Diff: diff, Detail: ruleeval.DetailCompliant})
+	checkAllCompliant(t, resp, err, []ruleeval.RuleInput{in})
+	if len(g.answered) < 2 {
+		t.Errorf("%d verdict requests, want the diff split so that its detail requests fit", len(g.answered))
+	}
+}
+
+// A file set that fits the verdict request but not the detail request is
+// audited in parts rather than sent whole (strspc-manager-lggd).
+func TestAudit_BudgetCountsTheDetailRequest(t *testing.T) {
+	const maxInput = 20000
+	in := manyRules(1)[0]
+	verdictFit, detailFit := detailBudgets(t, maxInput, prompt.AuditSystem(), in, prompt.AuditDetailSchema, prompt.AuditDetailInstruction)
+	// A file whose rendering falls between the two budgets.
+	f := ruleeval.File{Path: "src/a.go"}
+	var b strings.Builder
+	for {
+		b.WriteString("x := 1\n")
+		lines := strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n")
+		if claude.EstimateTokens(prompt.FilesBlock(prompt.FileSlice(f.Path, 1, len(lines), lines))) >= (detailFit+verdictFit)/2 {
+			break
+		}
+	}
+	f.Content = b.String()
+	g := &grammarServer{limit: 1000}
+	p := g.provider(t, func(c *claude.Config) { c.MaxInputTokens = maxInput })
+	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{EntityID: "CMD", Inputs: []ruleeval.RuleInput{in}, Files: []ruleeval.File{f}, Detail: ruleeval.DetailCompliant})
+	checkAllCompliant(t, resp, err, []ruleeval.RuleInput{in})
+	if len(g.bodies) == 0 || !isExtractRequest(g.bodies[0]) {
+		t.Errorf("the file set was sent whole, though its detail request would not fit")
 	}
 }

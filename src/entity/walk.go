@@ -30,6 +30,15 @@ type WalkOption func(*walkConfig)
 type walkConfig struct {
 	recursive   bool
 	excludeDirs map[string]bool
+	read        ReadFileFunc
+}
+
+// WithReadFile makes the walker read each entity file through read, and parse
+// and hand fn the bytes it returns; an error from it reaches fn as a read
+// error. The walk still lists directories and checks entries on disk. nil, the
+// default, reads with ReadFile.
+func WithReadFile(read ReadFileFunc) WalkOption {
+	return func(c *walkConfig) { c.read = read }
 }
 
 // WithRecursive controls whether subdirectories are walked.
@@ -77,6 +86,7 @@ func WalkEntityFiles(dir string, fn WalkFunc, opts ...WalkOption) error {
 	for _, opt := range opts {
 		opt(&cfg)
 	}
+	cfg.read = cfg.read.orDefault()
 
 	if cfg.recursive {
 		return walkRecursive(dir, fn, &cfg)
@@ -163,7 +173,7 @@ func walkRecursive(dir string, userFn WalkFunc, cfg *walkConfig) error {
 		} else if skip {
 			return nil
 		}
-		return processEntry(path, d.Name(), fn)
+		return processEntry(path, d.Name(), fn, cfg.read)
 	})
 }
 
@@ -175,7 +185,7 @@ func walkShallow(dir string, fn WalkFunc, cfg *walkConfig) error {
 	}
 	if root == dir {
 		if info, err := os.Lstat(dir); err == nil && info.Mode().IsRegular() {
-			if err := processEntry(dir, filepath.Base(dir), fn); err != nil && !errors.Is(err, fs.SkipAll) {
+			if err := processEntry(dir, filepath.Base(dir), fn, cfg.read); err != nil && !errors.Is(err, fs.SkipAll) {
 				return err
 			}
 			return nil
@@ -195,7 +205,7 @@ func walkShallow(dir string, fn WalkFunc, cfg *walkConfig) error {
 		case skip, entry.IsDir():
 			continue
 		default:
-			err = processEntry(path, entry.Name(), fn)
+			err = processEntry(path, entry.Name(), fn, cfg.read)
 		}
 		if err != nil {
 			if errors.Is(err, fs.SkipAll) {
@@ -207,8 +217,9 @@ func walkShallow(dir string, fn WalkFunc, cfg *walkConfig) error {
 	return nil
 }
 
-// processEntry handles a single file: filters, reads, parses, and calls fn.
-func processEntry(path, name string, fn WalkFunc) error {
+// processEntry handles a single file: filters, reads with read, parses, and
+// calls fn.
+func processEntry(path, name string, fn WalkFunc, read ReadFileFunc) error {
 	if !realmfs.IsJSONName(name) || name == "realm.json" {
 		return nil
 	}
@@ -218,7 +229,7 @@ func processEntry(path, name string, fn WalkFunc) error {
 		return fn(path, nil, nil, fmt.Errorf("%s: a JSON file name must end in .json in lower case", path))
 	}
 
-	data, err := realmfs.ReadFile(path)
+	data, err := read(path)
 	if err != nil {
 		return fn(path, nil, nil, err)
 	}

@@ -148,8 +148,8 @@ var codeTable = []CodeInfo{
 		Module:   "rule-lint",
 		Severity: "Error",
 		Title:    "Duplicate override",
-		Summary:  "Two live rules of one entity override the same target. A rule is live unless it is `A` or `T` or a rule that is not `A` supersedes it.",
-		Fix:      "Keep one override of the target. Abandon a Draft duplicate with `strspc rule abandon`, or replace a later-stage rule with `strspc rule supersede`.",
+		Summary:  "Two rules of one entity that are not `A`, `R` or `T` override the same target, and neither supersedes the other, directly or through other rules (RUL-035). A superseded rule still counts.",
+		Fix:      "Abandon a Draft duplicate with `strspc rule abandon`, or replace one of the two with a rule that supersedes the other, directly or through other rules (`strspc rule supersede`). An Implemented override stops counting once it is Retired.",
 	},
 	{
 		Code:     "RL018",
@@ -725,7 +725,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-diff",
 		Severity: "Error",
 		Title:    "Realm version lowered",
-		Summary:  "A `realm.json` declares a `realm.version` lower, by semver precedence, than the highest version base declares for that realm ID, wherever the manifests are (RLMMNFST-019). A version that isn't semver is left to RM007 and RM002.",
+		Summary:  "A `realm.json` declares a `realm.version` lower, by semver precedence, than it had: the version base declares at its path for that realm ID or, for a manifest moved or added, the highest version of the base manifests of that ID that head no longer holds at their path, or of all of them when there are none. The highest version head declares for a realm ID must also be no lower than the highest base declares, reported on the head manifest declaring it unless that manifest is reported already (RLMMNFST-019). A version that isn't semver is left to RM007 and RM002.",
 		Fix:      "Set `realm.version` to the base version or higher. A release that withdraws changes still takes a higher version.",
 	},
 	{
@@ -735,6 +735,14 @@ var codeTable = []CodeInfo{
 		Title:    "Scope note changed after Draft",
 		Summary:  "An `applies_to` note was added, changed or retyped to or from that type, or moved onto or off a rule, in or after the change in which the rule leaves Draft (NTE-048). Removing one is RD014.",
 		Fix:      "Restore the note as it was. To change where a rule applies, add a rule that supersedes it, with its own `applies_to` note added while it is in Draft.",
+	},
+	{
+		Code:     "RD037",
+		Module:   "rule-diff",
+		Severity: "Error",
+		Title:    "Author changed to another contributor",
+		Summary:  "The `added_by` of a rule, note or Realm Note present in the base changed from a contributor identifier to a value that is not another identifier of the same contributor (CTRB-011): the same GitHub login in another case, or one that an entry of the Realm's contributors holding the same `github_id` names, an entry with the old one's `github_id` naming the old (CTRB-008). Where the Realm declares no contributors, only a change of case passes. The contributors are those RD023 reads, from base. An old value that is not a contributor identifier may change to one, as RL032 asks; an `override_ack` note is RD033's.",
+		Fix:      "Restore the `added_by`. To follow a rename at the provider, first list the new identifier in the Realm's contributors as an entry with the same `github_id` as the old one's, then rewrite `added_by` in a later change.",
 	},
 	{
 		Code:     "RM001",
@@ -861,7 +869,7 @@ var codeTable = []CodeInfo{
 		Module:   "realm-lint",
 		Severity: "Warning",
 		Title:    "Dependency unavailable",
-		Summary:  "A pinned dependency or its manifest cannot be fetched or read, so the manifest half of RM014 and any RM015 comparison with it could not run; or an entity file of a linked Standard Realm cannot be read, so RM029 does not check notes against its clause list.",
+		Summary:  "A pinned dependency or its manifest cannot be fetched or read, so the manifest half of RM014 and any RM015 comparison with it could not run; or an entity file of a linked Standard Realm cannot be read, so neither RM029 nor RM035 checks notes against its clause list.",
 		Fix:      "Check the dependency's `source`, your network connection and your GitHub token, then run the check again.",
 	},
 	{
@@ -1009,6 +1017,14 @@ var codeTable = []CodeInfo{
 		Fix:      "Add a `dependencies` entry for `dev.steerspec.core`, with the core release the Realm's files are validated against as `version` and a `source` naming the same release, such as `github://SteerSpec/strspc-rules@v<version>/rules/core`.",
 	},
 	{
+		Code:     "RM035",
+		Module:   "realm-lint",
+		Severity: "Error",
+		Title:    "Excluded clause not in the linked realm",
+		Summary:  "With a dependency fetcher: the `<clause>` of the `ref` of an `exclusion` Realm Note is not in the clause list of the Standard Realm its Standard Reference names, the distinct `clause` values of its live rules, matched exactly and whatever the reference's `profile` (STDREF-031), so it excludes nothing. A note retyped to `reference` is a withdrawn exclusion and is not checked (NTE-035).",
+		Fix:      "Correct the clause to one the linked Standard Realm transcribes. An exclusion of a clause a later release dropped is withdrawn by retyping it to `reference`.",
+	},
+	{
 		Code:     "RR000",
 		Module:   "realm-resolve",
 		Severity: "Error",
@@ -1133,7 +1149,7 @@ var codeTable = []CodeInfo{
 		Module:   "realm-resolve",
 		Severity: "Error",
 		Title:    "Invalid overrides target",
-		Summary:  "A live rule's `overrides` target is not in the entity's inherited rule set: the entity inherits nothing, the target is unknown, or an ancestor already overrides it.",
+		Summary:  "The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included (RUL-037), is not in the entity's inherited rule set: the entity inherits nothing, the target is unknown, or an ancestor already overrides it.",
 		Fix:      "Point `overrides` at a rule this entity inherits, and check that `inherits` is set and that no ancestor already overrides the target.",
 	},
 	{
@@ -1141,7 +1157,7 @@ var codeTable = []CodeInfo{
 		Module:   "realm-resolve",
 		Severity: "Warning",
 		Title:    "Override has no effect",
-		Summary:  "A live rule's `overrides` target exists in the chain but is not Published or Implemented, so it is not inherited and the override has no effect.",
+		Summary:  "The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, exists in the chain but is not Published or Implemented, so it is not inherited and the override has no effect.",
 		Fix:      "Promote the target to Published, or override a rule that is Published or Implemented.",
 	},
 	{
@@ -1165,7 +1181,7 @@ var codeTable = []CodeInfo{
 		Module:   "realm-resolve",
 		Severity: "Warning",
 		Title:    "Reference to a rule no longer in force",
-		Summary:  "An `extends`/`related` note or the body of a live rule makes a qualified reference to a rule that is Abandoned, Terminated or superseded. Text in backticks is ignored in bodies.",
+		Summary:  "An `extends`/`related` note or the body of a live rule makes a qualified reference to a rule that is Abandoned, Retired, Terminated or superseded (RUL-032). A live rule is one that is none of these. Text in backticks is ignored in bodies.",
 		Fix:      "Point the reference at the rule that replaced it, or remove it. In a body, wrap the text in backticks if it is not a reference.",
 	},
 	{
@@ -1335,6 +1351,14 @@ var codeTable = []CodeInfo{
 		Title:    "Draft override conflicts with the rule it overrides",
 		Summary:  "A Draft rule that overrides an inherited rule conflicts with it: code that follows the Draft would violate the inherited rule, which stays in force until the Draft is Published (RUL-023). The provider judges the two rules, and the answer is cached under them, not the diff. Never an Error, whatever `fail_on` says.",
 		Fix:      "Keep code following the inherited rule until the override is Published, with an `override_ack` note (RUL-022), or change the Draft so that it no longer conflicts.",
+	},
+	{
+		Code:     "RE008",
+		Module:   "rule-eval",
+		Severity: "Warning / Error",
+		Title:    "Evaluation stopped before a rule was judged",
+		Summary:  "The run's context was cancelled or its deadline passed before a rule to be sent to the provider was judged; Error when the rule's enforced state (SPCFG-010) is in `fail_on` (SPCFGFAIL-003), Warning otherwise. A rule cut off in flight gets `RE002` from its provider error instead.",
+		Fix:      "Run the check again to completion, with a longer timeout if one stopped it. The affected rules were not judged: one whose enforced state is in `fail_on` blocks as if violated, and the others only warn.",
 	},
 	{
 		Code:     "RF001",

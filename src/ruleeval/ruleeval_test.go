@@ -352,9 +352,16 @@ func TestEvaluate_ContextCancelled(t *testing.T) {
 	}
 	res := e.Evaluate(ctx, inputs, "diff")
 
-	// Should have at most 1 diagnostic (first rule evaluated, then context cancelled)
-	if len(res.Diagnostics) > 1 {
-		t.Errorf("expected at most 1 diagnostic after cancellation, got %d", len(res.Diagnostics))
+	// The first rule is judged, then the context is cancelled: the second is
+	// never sent, and blocks as unjudged (RE008, SPCFGFAIL-003).
+	if len(res.Diagnostics) != 2 {
+		t.Fatalf("expected 2 diagnostics after cancellation, got %v", res.Diagnostics)
+	}
+	if d := res.Diagnostics[0]; d.Code != ruleeval.CodeViolated {
+		t.Errorf("first diagnostic = %s, want RE001: %s", d.Code, d.Message)
+	}
+	if d := res.Diagnostics[1]; d.Code != ruleeval.CodeRunStopped || d.Severity != result.Error {
+		t.Errorf("second diagnostic = %s %s, want RE008 error: %s", d.Code, d.Severity, d.Message)
 	}
 }
 

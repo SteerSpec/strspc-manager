@@ -99,6 +99,33 @@
       "added_by": "t",
       "added_at": "2026-10-31",
       "supersedes": null
+    },
+    {
+      "id": "BODY-011",
+      "revision": 0,
+      "state": "I",
+      "body": "Works with dev.lib:LIB-006.",
+      "added_by": "t",
+      "added_at": "2026-10-31",
+      "supersedes": null
+    },
+    {
+      "id": "BODY-012",
+      "revision": 0,
+      "state": "I",
+      "body": "Works with dev.lib:LIB-007.",
+      "added_by": "t",
+      "added_at": "2026-10-31",
+      "supersedes": null
+    },
+    {
+      "id": "BODY-013",
+      "revision": 0,
+      "state": "R",
+      "body": "Retired rule: dev.other:OTHER-005.",
+      "added_by": "t",
+      "added_at": "2026-10-31",
+      "supersedes": null
     }
   ],
   "notes": [

@@ -184,9 +184,12 @@ RM031 active realm-license-form
 RM032 active sub-realm-repeats-parent-dependency
 RM033 active manifest-number-not-digits
 RM034 active realm-missing-core-dependency
+RM035 active exclusion-clause-unknown
 RD031 active dependency-source-changed
 RD032 active override-published-unacknowledged
 RD033 active override-ack-changed
 RD034 active unchanged-text-cites-changed-rule
 RD035 active realm-version-lowered
 RD036 active applies-to-note-changed-after-draft
+RD037 active added-by-changed-contributor
+RE008 active run-stopped-rule-unjudged
