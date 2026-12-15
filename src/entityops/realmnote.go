@@ -34,6 +34,13 @@ var realmNoteIDRe = regexp.MustCompile(`^REALM/(\d{3})$`)
 // list wasn't read, is not checked here; realm-lint checks it (RM035) once
 // the list can be read.
 //
+// Only the first entry with the Realm's ID is read, as RM035 reads only the
+// pin it resolves. When the tree pins that Realm more than once, put first
+// the pin realm-lint resolves for the manifest's Realm: its parent's for a
+// sub-realm, which inherits its parent's dependencies (RLM-014), else its
+// own. A pin whose clause list couldn't be read is given as a StandardRealm
+// with that ID and nil Clauses, so that a later pin isn't read in its place.
+//
 // The Realm's version is left as is, and so is its hash: the caller recomputes
 // the hash when it writes the manifest (RLMMNFST-014).
 func AddRealmNote(rf *entity.RealmFile, noteType, content, ref, addedBy string, contributors []entity.Contributor, linked ...*entity.StandardRealm) (string, error) {
@@ -53,10 +60,10 @@ func AddRealmNote(rf *entity.RealmFile, noteType, content, ref, addedBy string, 
 		id, clause, _ := strings.Cut(ref, ":")
 		realmID := entity.FindStandard(rf.Realm.Standards, id).Realm
 		for _, sr := range linked {
-			if sr == nil || sr.ID != realmID || sr.Clauses == nil {
+			if sr == nil || sr.ID != realmID {
 				continue
 			}
-			if !sr.HasClause(clause) {
+			if sr.Clauses != nil && !sr.HasClause(clause) {
 				return "", fmt.Errorf("exclusion names clause %q, which is not in the clause list of %s, the clauses of its live rules, so it would exclude nothing (STDREF-031)", clause, realmID)
 			}
 			break

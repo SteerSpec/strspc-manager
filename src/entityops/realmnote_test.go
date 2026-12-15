@@ -244,7 +244,12 @@ func TestAddRealmNote_ExclusionClause(t *testing.T) {
 		{"no linked realm given", "owasp.asvs:V9.9.9", nil, false},
 		{"linked realm is not the one named", "owasp.asvs:V1.2.3", []*entity.StandardRealm{other, nil}, false},
 		{"clause list not read", "owasp.asvs:V9.9.9", []*entity.StandardRealm{unread}, false},
-		{"first list read wins", "owasp.asvs:V1.1.1", []*entity.StandardRealm{unread, asvs, {ID: asvs.ID, Clauses: map[string][]string{}}}, false},
+		// Two pins of one Standard Realm: the first, the one RM035 resolves
+		// in the Realm's dependency scope, decides, even when its clause
+		// list wasn't read.
+		{"first pin decides", "owasp.asvs:V1.1.1", []*entity.StandardRealm{asvs, {ID: asvs.ID, Clauses: map[string][]string{}}}, false},
+		{"first pin lacks the clause", "owasp.asvs:V1.1.1", []*entity.StandardRealm{{ID: asvs.ID, Clauses: map[string][]string{}}, asvs}, true},
+		{"first pin unread", "owasp.asvs:V9.9.9", []*entity.StandardRealm{unread, asvs}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
