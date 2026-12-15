@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.74.0](https://github.com/SteerSpec/strspc-manager/compare/v1.73.0...v1.74.0) (2026-12-15)
+
+
+### Features
+
+* **realmlint:** report an exclusion naming a clause outside the linked clause list (RM035, STDREF-031) ([#551](https://github.com/SteerSpec/strspc-manager/issues/551)) ([1e77a3d](https://github.com/SteerSpec/strspc-manager/commit/1e77a3daa61f52d8772f85f75ff85ba38083049f))
+* **realmresolve:** read every parsed rule file through a caller-supplied reader ([#556](https://github.com/SteerSpec/strspc-manager/issues/556)) ([4741592](https://github.com/SteerSpec/strspc-manager/commit/4741592a1d71e78d7f7dfeb50d52fb6c1bf98ce0))
+* **rulediff:** refuse an added_by changed to another contributor and guard applies_to notes at write ([#552](https://github.com/SteerSpec/strspc-manager/issues/552)) ([1752bf3](https://github.com/SteerSpec/strspc-manager/commit/1752bf33527d63d3ef19d71e0a7f86ad680257a7))
+
+
+### Bug Fixes
+
+* **rulediff:** hold each manifest to its own base version for RD035, and read manifests once ([#553](https://github.com/SteerSpec/strspc-manager/issues/553)) ([cd5ccc2](https://github.com/SteerSpec/strspc-manager/commit/cd5ccc2d443f7cda3c8cd2cdb3a377e37de3af60))
+* **rulediff:** report RD035 when the highest version of a realm ID goes down ([#557](https://github.com/SteerSpec/strspc-manager/issues/557)) ([c5b2ed5](https://github.com/SteerSpec/strspc-manager/commit/c5b2ed562fe169cec241e81b9dc401961b6cc6ac))
+* **ruleeval:** count every schema copy and the detail request in request budgets ([#555](https://github.com/SteerSpec/strspc-manager/issues/555)) ([39a8e03](https://github.com/SteerSpec/strspc-manager/commit/39a8e0345878ff4a4c30ba69a2e451ee558ecd20))
+* **ruleeval:** report rules a stopped run left unjudged (RE008, SPCFGFAIL-003) ([#550](https://github.com/SteerSpec/strspc-manager/issues/550)) ([635c7c7](https://github.com/SteerSpec/strspc-manager/commit/635c7c7ce2c44fc5ca5398dcc83443b62605a862))
+* **rulelint:** judge override liveness by RUL-032, RUL-035 and RUL-037 ([#554](https://github.com/SteerSpec/strspc-manager/issues/554)) ([90efa8d](https://github.com/SteerSpec/strspc-manager/commit/90efa8d6410f66bcc1894884124e83f72b553792))
+
 ## [1.73.0](https://github.com/SteerSpec/strspc-manager/compare/v1.72.1...v1.73.0) (2026-12-14)
 
 
