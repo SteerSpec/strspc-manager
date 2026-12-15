@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -16,6 +17,14 @@ type TreeRealm struct {
 // directly inside the Realm, as realm-lint requires (RM008).
 func IsSubRealmName(name string) bool {
 	return name != "" && name != "." && filepath.IsLocal(name) && !strings.ContainsAny(name, `/\`)
+}
+
+// IsSubRealmDir reports whether dir is a directory and not a link, as
+// realm-lint requires of a sub-realm (RM008). realm-lint fetches none of the
+// pins of a sub-realm that isn't one.
+func IsSubRealmDir(dir string) bool {
+	info, err := os.Lstat(dir)
+	return err == nil && info.IsDir()
 }
 
 // RealmTree returns the Realms of the tree that the Realm rf at dir belongs

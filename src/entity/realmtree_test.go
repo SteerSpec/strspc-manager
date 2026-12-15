@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -93,5 +94,26 @@ func TestNearestDeclaration(t *testing.T) {
 	}
 	if _, _, ok := NearestDeclaration(scope, "dev.none"); ok {
 		t.Error("found a dependency no Realm declares")
+	}
+}
+
+func TestIsSubRealmDir(t *testing.T) {
+	tmp := t.TempDir()
+	dir := filepath.Join(tmp, "dir")
+	file := filepath.Join(tmp, "file")
+	link := filepath.Join(tmp, "link")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dir, link); err != nil {
+		t.Skipf("symlink: %v", err)
+	}
+	for path, want := range map[string]bool{dir: true, file: false, link: false, filepath.Join(tmp, "none"): false} {
+		if got := IsSubRealmDir(path); got != want {
+			t.Errorf("IsSubRealmDir(%s) = %v, want %v", path, got, want)
+		}
 	}
 }

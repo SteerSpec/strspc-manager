@@ -110,8 +110,9 @@ type StandardRealmLoader func(r entity.TreeRealm, dep entity.RealmDep) *entity.S
 // sub-realm, which inherits its parent's dependencies (RLM-014), else its own,
 // else that of another Realm of the tree. load is asked for that one pin
 // only, and only for an exclusion whose ref entity.CheckExclusionRef accepts.
-// When no Realm of the tree pins it (RM026), load is nil or load returns
-// nil, the clause isn't checked here; realm-lint checks it (RM035) once the
+// When no Realm of the tree pins it (RM026), the Realm that pins it is a
+// sub-realm that is a link (RM008, whose pins realm-lint doesn't fetch), load
+// is nil or load returns nil, the clause isn't checked here; realm-lint checks it (RM035) once the
 // list can be read.
 //
 // For a sub-realm that is the pin realm-lint resolves when run on the tree's
@@ -129,7 +130,9 @@ func AddRealmNoteAt(dir string, rf *entity.RealmFile, noteType, content, ref, ad
 		id, _, _ := strings.Cut(ref, ":")
 		realmID := entity.FindStandard(rf.Realm.Standards, id).Realm
 		tree, self := entity.RealmTree(dir, rf)
-		if r, dep, ok := entity.NearestDeclaration(entity.DependencyScope(tree, self), realmID); ok {
+		r, dep, ok := entity.NearestDeclaration(entity.DependencyScope(tree, self), realmID)
+		// realm-lint fetches no pin of a sub-realm that is a link (RM008).
+		if ok && (r.Dir == tree[0].Dir || entity.IsSubRealmDir(r.Dir)) {
 			if sr := load(r, dep); sr != nil {
 				linked = append(linked, sr)
 			}

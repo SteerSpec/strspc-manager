@@ -413,3 +413,30 @@ func TestAddRealmNoteAt_NothingToRead(t *testing.T) {
 		})
 	}
 }
+
+// A sub-realm that is a link is RM008's: realm-lint fetches none of its
+// pins, so RM035 checks no exclusion against them, and AddRealmNoteAt doesn't
+// read them either.
+func TestAddRealmNoteAt_LinkedSubRealmPinNotRead(t *testing.T) {
+	const asvsID = "dev.steerspec.std.owasp.asvs.v5"
+	link := []entity.StandardRef{{ID: "owasp.asvs", Relation: entity.RelationImplements, Realm: asvsID}}
+	tmp := t.TempDir()
+	root := filepath.Join(tmp, "root")
+	writeManifest(t, root, &entity.RealmFile{Realm: entity.RealmMeta{ID: "dev.test", Version: "1.0.0", Standards: link}, SubRealms: []string{"ui"}})
+	target := filepath.Join(tmp, "elsewhere")
+	writeManifest(t, target, &entity.RealmFile{Realm: entity.RealmMeta{ID: "dev.test.ui", Version: "1.0.0"}, Dependencies: []entity.RealmDep{{RealmID: asvsID, Version: "2.0.0"}}})
+	if err := os.Symlink(target, filepath.Join(root, "ui")); err != nil {
+		t.Skipf("symlink: %v", err)
+	}
+	rf, err := entity.LoadRealm(filepath.Join(root, "realm.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	load := func(entity.TreeRealm, entity.RealmDep) *entity.StandardRealm {
+		t.Error("load called for the pin of a linked sub-realm")
+		return nil
+	}
+	if _, err := AddRealmNoteAt(root, rf, "exclusion", "No UI.", "owasp.asvs:V9.9.9", "github:alice", nil, load); err != nil {
+		t.Errorf("err = %v, want the exclusion added unchecked", err)
+	}
+}
