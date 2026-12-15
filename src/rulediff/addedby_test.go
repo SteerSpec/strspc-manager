@@ -402,7 +402,7 @@ func TestRD037_ManifestRemovedInHead(t *testing.T) {
 	}
 }
 
-// Compare, Diff and DiffBytes read the WithAddedByContributors list for RD037
+// Compare, DiffBytes and Diff read the WithAddedByContributors list for RD037
 // when it is given, in place of the WithContributors one, which they read
 // otherwise. An empty list given that way passes only a change of case.
 func TestRD037_WithAddedByContributors(t *testing.T) {
@@ -423,6 +423,9 @@ func TestRD037_WithAddedByContributors(t *testing.T) {
 			head := []byte(rd037File(t, "github:alice-b"))
 			if got := hasDiag(Compare(base, head, tc.opts...), "RD037"); got != tc.want {
 				t.Errorf("Compare RD037 = %v, want %v", got, tc.want)
+			}
+			if got := hasDiag(New(tc.opts...).DiffBytes(base, head), "RD037"); got != tc.want {
+				t.Errorf("DiffBytes RD037 = %v, want %v", got, tc.want)
 			}
 			b, h := makeBase(), makeBase()
 			b.Rules[1].AddedBy, h.Rules[1].AddedBy = "github:alice", "github:alice-b"
