@@ -573,8 +573,8 @@ func sentTokens(req Request) int {
 	return n
 }
 
-// checkFits fails unless what every request s received sends fits
-// maxInput.
+// checkFits fails unless every request the script received sends no more
+// than maxInput tokens.
 func checkFits(t *testing.T, s *script, maxInput int) {
 	t.Helper()
 	for i, req := range s.reqs {

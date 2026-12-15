@@ -425,7 +425,8 @@ func requestTokens(t *testing.T, body string) int {
 	return n + claude.EstimateTokens(string(b))
 }
 
-// checkFits fails unless every request g answered or refused fits maxInput.
+// checkFits fails unless every request the server answered or refused
+// fits maxInput.
 func checkFits(t *testing.T, g *grammarServer, maxInput int) {
 	t.Helper()
 	for i, body := range g.bodies {
