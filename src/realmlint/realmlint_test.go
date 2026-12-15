@@ -615,8 +615,9 @@ func TestRM002_ContextCancelled(t *testing.T) {
 }
 
 // TestLint_RL017_CrossFileSupersession checks that realm-lint's per-file
-// delegation sees superseders in other files of the realm: OTHER-001
-// supersedes KID-001, so only CONF's real duplicate override is reported.
+// delegation follows supersession through other files of the realm: KID-002
+// supersedes KID-001 through OTHER-001, so only CONF's real duplicate
+// override is reported.
 func TestLint_RL017_CrossFileSupersession(t *testing.T) {
 	dir := filepath.Join(testdataPath(t), "inherit_xsup")
 	res := New(WithRuleLinter(rulelint.New())).Lint(context.Background(), dir)

@@ -92,7 +92,7 @@ func TestResolveInheritance_Errors(t *testing.T) {
 		}
 	}
 	// LONGB is exactly three hops from LONGE; OVR-003's target is inherited;
-	// SUPER-001 is superseded, so its dangling override is not live.
+	// SUPER-001 is Retired, so its dangling override is not checked.
 	for _, ok := range []string{"rule OVR-003", "entity LONGB:", "rule SUPER-001"} {
 		for _, d := range res.Diagnostics {
 			if strings.HasPrefix(d.Message, ok) {
@@ -107,6 +107,38 @@ func TestResolveInheritance_Errors(t *testing.T) {
 	}
 	if counts["RR013"] != 6 || counts["RR014"] != 3 || counts["RR015"] != 3 || counts["RR016"] != 1 || counts["RR002"] != 1 || len(res.Diagnostics) != 14 {
 		t.Errorf("diagnostic counts = %v", counts)
+	}
+}
+
+// TestResolveInheritance_OverrideLiveness checks that RR015 and RR016 cover
+// every overriding rule that is not Abandoned, Retired or Terminated, a
+// superseded one included (RUL-037), and spare a Retired one.
+func TestResolveInheritance_OverrideLiveness(t *testing.T) {
+	_, res := New().Resolve(context.Background(), loadTestRealm(t, "inherit-liveness"), absTestdata(t, "inherit-liveness"))
+
+	for _, tt := range []struct {
+		code, substr string
+		sev          result.Severity
+	}{
+		{"RR015", `rule KID-001 overrides "BASE-009"`, result.Error},
+		{"RR016", `rule KID-004 overrides "BASE-002"`, result.Warning},
+	} {
+		got := diagsFor(res, tt.code, tt.substr)
+		if len(got) != 1 {
+			t.Errorf("%s %q: got %d matches; diagnostics: %v", tt.code, tt.substr, len(got), res.Diagnostics)
+			continue
+		}
+		if got[0].Severity != tt.sev {
+			t.Errorf("%s %q: severity %s, want %s", tt.code, tt.substr, got[0].Severity, tt.sev)
+		}
+	}
+	for _, d := range res.Diagnostics {
+		if strings.HasPrefix(d.Message, "rule KID-003") || strings.HasPrefix(d.Message, "rule KID-006") {
+			t.Errorf("unexpected diagnostic for a Retired rule: %s", d)
+		}
+	}
+	if len(res.Diagnostics) != 2 {
+		t.Errorf("expected 2 diagnostics, got: %v", res.Diagnostics)
 	}
 }
 

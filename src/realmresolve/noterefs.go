@@ -189,8 +189,10 @@ func (s *chainState) notLive(at *node, rule entity.Rule) string {
 		return fmt.Sprintf("rule %s is Abandoned", rule.ID)
 	case rule.State == entity.StateTerminated:
 		return fmt.Sprintf("rule %s is Terminated", rule.ID)
-	default:
+	case superseded[rule.ID]:
 		return fmt.Sprintf("rule %s is superseded", rule.ID)
+	default:
+		return fmt.Sprintf("rule %s is Retired", rule.ID)
 	}
 }
 

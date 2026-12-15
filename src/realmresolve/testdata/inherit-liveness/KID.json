@@ -1,0 +1,74 @@
+{
+  "$schema": "./_schema/entity.v1.schema.json",
+  "entity": {
+    "id": "KID",
+    "title": "KID",
+    "inherits": "BASE"
+  },
+  "rule_set": {
+    "version": "0.1.0",
+    "timestamp": "2026-12-15T00:00:00Z",
+    "hash": null
+  },
+  "rules": [
+    {
+      "id": "KID-001",
+      "revision": 0,
+      "state": "I",
+      "body": "Superseded, with a dangling override.",
+      "added_by": "t",
+      "added_at": "2026-12-15",
+      "supersedes": null,
+      "overrides": "BASE-009"
+    },
+    {
+      "id": "KID-002",
+      "revision": 0,
+      "state": "P",
+      "body": "Supersedes KID-001.",
+      "added_by": "t",
+      "added_at": "2026-12-15",
+      "supersedes": "KID-001"
+    },
+    {
+      "id": "KID-003",
+      "revision": 0,
+      "state": "R",
+      "body": "Retired, with a dangling override.",
+      "added_by": "t",
+      "added_at": "2026-12-15",
+      "supersedes": null,
+      "overrides": "BASE-008"
+    },
+    {
+      "id": "KID-004",
+      "revision": 0,
+      "state": "I",
+      "body": "Superseded, overriding a Draft rule.",
+      "added_by": "t",
+      "added_at": "2026-12-15",
+      "supersedes": null,
+      "overrides": "BASE-002"
+    },
+    {
+      "id": "KID-005",
+      "revision": 0,
+      "state": "P",
+      "body": "Supersedes KID-004.",
+      "added_by": "t",
+      "added_at": "2026-12-15",
+      "supersedes": "KID-004"
+    },
+    {
+      "id": "KID-006",
+      "revision": 0,
+      "state": "R",
+      "body": "Retired, overriding a Draft rule.",
+      "added_by": "t",
+      "added_at": "2026-12-15",
+      "supersedes": null,
+      "overrides": "BASE-002"
+    }
+  ],
+  "notes": []
+}

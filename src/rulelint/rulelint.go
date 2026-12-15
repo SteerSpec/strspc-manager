@@ -198,8 +198,8 @@ type FileInput struct {
 // LintFiles lints a set of entity files read together, such as the files of
 // one realm directory scanned by realm-lint, and returns one result per
 // input in order. Each file gets the checks LintBytes runs, except that RL017
-// indexes superseders across the whole set, so a rule superseded from another
-// file is not reported as a live override. The other cross-file reference
+// follows `supersedes` across the whole set, so two overrides joined by a
+// supersession chain through another file are not reported. The other cross-file reference
 // checks (RL012, RL014, RL016, RL019, RL020) stay with LintDir and LintRealm.
 func (l *Linter) LintFiles(ctx context.Context, files []FileInput) []*result.Result {
 	return l.LintRealmFiles(ctx, l.cfg.RealmKind, files)
@@ -213,11 +213,11 @@ func (l *Linter) LintRealmFiles(ctx context.Context, kind string, files []FileIn
 	for i, f := range files {
 		scope[i] = dirEntry{file: f.File}
 	}
-	superseded := collectSuperseded(scope)
+	supersedes := collectSupersedes(scope)
 	out := make([]*result.Result, len(files))
 	for i, f := range files {
 		res := l.lintParsed(ctx, f.File, f.Data, standard)
-		checkFileInheritanceWith(f.File, superseded, res)
+		checkFileInheritanceWith(f.File, supersedes, res)
 		out[i] = res
 	}
 	return out
@@ -362,11 +362,11 @@ func (l *Linter) lintRealmWithSubs(ctx context.Context, dir string, rf *entity.R
 	// Cross-file supersedes/relation/inheritance/body references (RL012,
 	// RL014, RL016, RL018–RL020) across entire realm tree.
 	inherits := collectInherits(allParsed)
-	superseded := collectSuperseded(allParsed)
+	supersedes := collectSupersedes(allParsed)
 	states := collectRuleStates(allParsed)
 	scope := treeScope(dir, rf)
 	for _, de := range allParsed {
-		checkCrossRefs(de.file, de.path, allRuleIDs, inherits, superseded, states, res, l.cfg.Strict)
+		checkCrossRefs(de.file, de.path, allRuleIDs, inherits, supersedes, states, res, l.cfg.Strict)
 		checkDraftCitations(de.file, de.path, states, scope, res)
 		checkDraftNoteCitations(de.file, de.path, states, scope, res)
 	}
@@ -460,10 +460,10 @@ func (l *Linter) lintDir(ctx context.Context, dir, kind string, scope citeScope,
 	// Second pass: cross-file supersedes/relation/inheritance/body references
 	// (RL012, RL014, RL016, RL018–RL020).
 	inherits := collectInherits(parsed)
-	superseded := collectSuperseded(parsed)
+	supersedes := collectSupersedes(parsed)
 	states := collectRuleStates(parsed)
 	for _, de := range parsed {
-		checkCrossRefs(de.file, de.path, allRuleIDs, inherits, superseded, states, res, l.cfg.Strict)
+		checkCrossRefs(de.file, de.path, allRuleIDs, inherits, supersedes, states, res, l.cfg.Strict)
 		checkDraftCitations(de.file, de.path, states, scope, res)
 		checkDraftNoteCitations(de.file, de.path, states, scope, res)
 	}
@@ -1103,41 +1103,65 @@ func checkSemver(ef *entity.File, res *result.Result, path string) {
 	}
 }
 
-// RL017: Within an entity, at most one live rule overrides a given inherited
-// rule (RUL-010). A rule superseded by a non-Abandoned rule anywhere in the
-// scope (see collectSuperseded) is not live, so a supersession chain that
-// restates the override (RUL-011) is not a conflict; Abandoned and
-// Terminated rules are not live either.
-func checkOverrideConflicts(ef *entity.File, superseded map[string]bool, res *result.Result, path string) {
-	byTarget := make(map[string]string)
+// RL017: Within an entity, two rules that are not Abandoned, Retired or
+// Terminated don't override the same inherited rule unless one supersedes
+// the other, directly or through other rules (RUL-035). supersedes maps each
+// rule of the scope to the rule it names in `supersedes`, whatever its state
+// (see collectSupersedes), so a chain may pass through a rule of another
+// file, or one that declares no `overrides`. A superseded rule still counts:
+// it may stay Implemented and keep replacing the inherited rule. Each rule is
+// reported once, against the first earlier rule it conflicts with.
+func checkOverrideConflicts(ef *entity.File, supersedes map[string]string, res *result.Result, path string) {
+	byTarget := make(map[string][]string)
 	for _, r := range ef.Rules {
-		if r.Overrides == nil || superseded[r.ID] ||
-			r.State == entity.StateAbandoned || r.State == entity.StateTerminated {
+		if r.Overrides == nil || !isLiveState(r.State) {
 			continue
 		}
 		target := *r.Overrides
-		if prev, ok := byTarget[target]; ok {
+		for _, prev := range byTarget[target] {
+			if inSupersessionLine(prev, r.ID, supersedes) {
+				continue
+			}
 			res.Add(result.Diagnostic{
 				Module:   module,
 				Code:     "RL017",
 				Severity: result.Error,
-				Message:  fmt.Sprintf("rules %s and %s both override %q", prev, r.ID, target),
+				Message:  fmt.Sprintf("rules %s and %s both override %q and neither supersedes the other", prev, r.ID, target),
 				Path:     path,
 			})
-			continue
+			break
 		}
-		byTarget[target] = r.ID
+		byTarget[target] = append(byTarget[target], r.ID)
 	}
+}
+
+// inSupersessionLine reports whether a supersedes b or b supersedes a,
+// directly or through other rules.
+func inSupersessionLine(a, b string, supersedes map[string]string) bool {
+	return supersedesThrough(a, b, supersedes) || supersedesThrough(b, a, supersedes)
+}
+
+// supersedesThrough reports whether from reaches to by following supersedes.
+// A cycle, which RUL-034 forbids, ends the walk.
+func supersedesThrough(from, to string, supersedes map[string]string) bool {
+	seen := map[string]bool{from: true}
+	for id, ok := supersedes[from]; ok && !seen[id]; id, ok = supersedes[id] {
+		if id == to {
+			return true
+		}
+		seen[id] = true
+	}
+	return false
 }
 
 // RL012: Cross-file supersedes references.
 // RL014: Rule references in relation notes (supersedes, extends, related).
 // RL016: Unqualified inherits/overrides targets.
-// RL017: Duplicate override targets, with supersession across scanned files.
+// RL017: Duplicate override targets, with supersession chains across scanned files.
 // RL018: Inheritance chains within the scanned files.
 // RL019: Rule references in live rule bodies.
 // RL020: References to Abandoned rules from live rules.
-func checkCrossRefs(ef *entity.File, fpath string, allRuleIDs, inherits map[string]string, superseded map[string]bool, states map[string]string, res *result.Result, strict bool) {
+func checkCrossRefs(ef *entity.File, fpath string, allRuleIDs, inherits, supersedes, states map[string]string, res *result.Result, strict bool) {
 	sev := result.Warning
 	if strict {
 		sev = result.Error
@@ -1164,10 +1188,10 @@ func checkCrossRefs(ef *entity.File, fpath string, allRuleIDs, inherits map[stri
 	checkNoteAbandonedRefs(ef, fpath, states, res, sev)
 	checkInheritRefs(ef, fpath, allRuleIDs, inherits, res, sev)
 	checkInheritChain(ef, fpath, inherits, res)
-	checkOverrideConflicts(ef, superseded, res, fpath)
+	checkOverrideConflicts(ef, supersedes, res, fpath)
 
 	for i := range ef.SubEntities {
-		checkCrossRefs(&ef.SubEntities[i], fpath, allRuleIDs, inherits, superseded, states, res, strict)
+		checkCrossRefs(&ef.SubEntities[i], fpath, allRuleIDs, inherits, supersedes, states, res, strict)
 	}
 }
 
@@ -1207,20 +1231,20 @@ func checkInheritRefs(ef *entity.File, fpath string, allRuleIDs, inherits map[st
 // file, for the single-file entry points (LintFile, LintBytes) that have no
 // directory pass. Directory and realm scans skip it and run both checks in
 // checkCrossRefs with indexes built across all scanned files, so a
-// superseder or chain link in another file is seen and diagnostics are not
-// doubled.
+// supersession or inheritance link in another file is seen and diagnostics
+// are not doubled.
 func checkFileInheritance(ef *entity.File, res *result.Result) {
-	checkFileInheritanceWith(ef, collectSuperseded([]dirEntry{{file: ef}}), res)
+	checkFileInheritanceWith(ef, collectSupersedes([]dirEntry{{file: ef}}), res)
 }
 
 // checkFileInheritanceWith is checkFileInheritance with a supersession index
 // supplied by the caller, which LintFiles builds across all its files.
-func checkFileInheritanceWith(ef *entity.File, superseded map[string]bool, res *result.Result) {
+func checkFileInheritanceWith(ef *entity.File, supersedes map[string]string, res *result.Result) {
 	inherits := collectInherits([]dirEntry{{file: ef}})
 	var walk func(f *entity.File, path string)
 	walk = func(f *entity.File, path string) {
 		checkInheritChain(f, "", inherits, res)
-		checkOverrideConflicts(f, superseded, res, path)
+		checkOverrideConflicts(f, supersedes, res, path)
 		for i := range f.SubEntities {
 			sub := &f.SubEntities[i]
 			walk(sub, path+" > "+sub.Entity.ID)
@@ -1471,16 +1495,17 @@ func collectInherits(parsed []dirEntry) map[string]string {
 	return out
 }
 
-// collectSuperseded returns the IDs of rules superseded by a non-Abandoned
-// rule in any scanned entity, sub-entities included. An abandoned superseder
-// never took effect, so the rule it named stays live.
-func collectSuperseded(parsed []dirEntry) map[string]bool {
-	out := make(map[string]bool)
+// collectSupersedes maps each rule of any scanned entity, sub-entities
+// included, that declares `supersedes` to the rule it names, whatever its
+// state: RUL-035 speaks of the declaration, not of the superseded status
+// that RUL-032 starts only once the declaring rule is Published.
+func collectSupersedes(parsed []dirEntry) map[string]string {
+	out := make(map[string]string)
 	var walk func(ef *entity.File)
 	walk = func(ef *entity.File) {
 		for _, r := range ef.Rules {
-			if r.Supersedes != nil && r.State != entity.StateAbandoned {
-				out[*r.Supersedes] = true
+			if r.Supersedes != nil {
+				out[r.ID] = *r.Supersedes
 			}
 		}
 		for i := range ef.SubEntities {
