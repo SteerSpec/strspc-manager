@@ -2,6 +2,7 @@ package entityops
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -231,5 +232,91 @@ func TestRewriteAddedByBadVersion(t *testing.T) {
 	f.SubEntities[0].RuleSet.Version = "x"
 	if _, err := RewriteAddedBy(f, map[string]string{"@pleberre": "github:pleberre"}); err == nil || !strings.Contains(err.Error(), "TSTSUB") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// An added_by that is a contributor identifier changes only to another
+// identifier of the same contributor (CTRB-011): an entry of the Realm's
+// contributors with the same github_id (CTRB-008), or the same GitHub login in
+// another case. A value that is no identifier, as the migration rewrites, is
+// left to it.
+func TestRewriteAddedBy_SameContributor(t *testing.T) {
+	list := []entity.Contributor{
+		{ID: "github:other", GitHubID: 7},
+		{ID: "github:other-b", GitHubID: 7},
+		{ID: "github:someone", GitHubID: 8},
+	}
+	for _, tc := range []struct {
+		name string
+		m    map[string]string
+		list []entity.Contributor
+		ok   bool
+	}{
+		{"renamed, entries share the numeric ID", map[string]string{"github:other": "github:other-b"}, list, true},
+		{"same login in another case, no list", map[string]string{"github:other": "github:Other"}, nil, true},
+		{"migration alongside a rename", map[string]string{"@pleberre": "github:pleberre", "github:other": "github:other-b"}, list, true},
+		{"another person", map[string]string{"github:other": "github:someone"}, list, false},
+		{"no contributors declared", map[string]string{"github:other": "github:other-b"}, nil, false},
+		{"entries without a numeric ID", map[string]string{"github:other": "github:other-b"}, []entity.Contributor{{ID: "github:other"}, {ID: "github:other-b"}}, false},
+		{"new identifier not listed", map[string]string{"github:other": "github:mallory"}, list, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := migrationFile(t)
+			before, _ := json.Marshal(f)
+			rw, err := RewriteAddedByReportWith(f, tc.m, RewriteAddedByOptions{Contributors: tc.list})
+			if !tc.ok {
+				if err == nil || !strings.Contains(err.Error(), "CTRB-011") {
+					t.Fatalf("want a CTRB-011 refusal, got %v", err)
+				}
+				if after, _ := json.Marshal(f); string(after) != string(before) {
+					t.Error("a refused rewrite changed the file")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if rw.Replaced == 0 {
+				t.Error("nothing rewritten")
+			}
+		})
+	}
+	// RewriteAddedBy and RewriteAddedByReport know no contributors, so they
+	// refuse a change between two identifiers but still migrate legacy values.
+	f := migrationFile(t)
+	if _, err := RewriteAddedBy(f, map[string]string{"github:other": "github:other-b"}); err == nil || !strings.Contains(err.Error(), "CTRB-011") {
+		t.Fatalf("RewriteAddedBy: want a CTRB-011 refusal, got %v", err)
+	}
+	if _, err := RewriteAddedByReport(f, map[string]string{"github:other": "github:other-b"}); err == nil {
+		t.Fatal("RewriteAddedByReport: want a CTRB-011 refusal")
+	}
+}
+
+// A rename the Realm's contributors allow passes rule-diff with the same list.
+func TestRewriteAddedBy_RenamePassesRuleDiff(t *testing.T) {
+	list := []entity.Contributor{{ID: "github:other", GitHubID: 7}, {ID: "github:other-b", GitHubID: 7}}
+	f := migrationFile(t)
+	baseData, err := json.Marshal(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pinned := nowFunc
+	nowFunc = func() time.Time { return pinned().Add(time.Hour) }
+	t.Cleanup(func() { nowFunc = pinned })
+	if _, err := RewriteAddedByReportWith(f, map[string]string{"github:other": "github:other-b"}, RewriteAddedByOptions{Contributors: list}); err != nil {
+		t.Fatal(err)
+	}
+	headData, err := json.Marshal(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range rulediff.Compare(baseData, headData, rulediff.WithContributors(list)).Diagnostics {
+		if d.Severity != result.Info {
+			t.Errorf("rule-diff: %s %s: %s", d.Code, d.Path, d.Message)
+		}
+	}
+	// Without the list, rule-diff refuses it.
+	if res := rulediff.Compare(baseData, headData); !slices.ContainsFunc(res.Diagnostics, func(d result.Diagnostic) bool { return d.Code == "RD037" }) {
+		t.Errorf("rule-diff without contributors: want RD037, got %v", res.Diagnostics)
 	}
 }

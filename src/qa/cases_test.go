@@ -442,6 +442,17 @@ var goCases = []goCase{
 		},
 	},
 	{
+		name: "rule-diff reports an added_by changed to another contributor",
+		want: []string{"RD037 error"},
+		run: func(*testing.T) *result.Result {
+			base := structuredFile()
+			head := structuredFile()
+			head.RuleSet.Version, head.RuleSet.Timestamp = "0.2.0", "2026-02-01T00:00:00Z"
+			head.Rules[0].AddedBy = "github:someone" // base has github:qa
+			return rulediff.New().Diff(base, head)
+		},
+	},
+	{
 		name: "rule-diff reports a structured note added to a Published rule",
 		want: []string{"RD025 error"},
 		run: func(*testing.T) *result.Result {

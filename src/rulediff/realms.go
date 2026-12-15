@@ -1082,9 +1082,10 @@ func checkSupersedesPublished(base, head *entity.File, res *result.Result, path,
 
 // checkRealmNotes runs the note checks on the Realm Notes of one manifest:
 // none is removed (RD014), each change moves the revision by one (RD013), a new
-// one starts at 0 with an author (RD015, RD011), and the only change of type or
-// ref is an exclusion's withdrawal to reference, which keeps ref and content
-// (RD029, NTE-035).
+// one starts at 0 with an author (RD015, RD011), an author changes only to
+// another identifier of the same contributor (RD037), and the only change of
+// type or ref is an exclusion's withdrawal to reference, which keeps ref and
+// content (RD029, NTE-035).
 func checkRealmNotes(baseNotes, headNotes []entity.RealmNote, contributors []entity.Contributor, res *result.Result, path string) {
 	before := make(map[string]entity.RealmNote, len(baseNotes))
 	for _, n := range baseNotes {
@@ -1098,6 +1099,7 @@ func checkRealmNotes(baseNotes, headNotes []entity.RealmNote, contributors []ent
 		var msg string
 		if b, ok := before[h.ID]; ok {
 			checkNoteRevision(entity.Note{Type: b.Type, Content: b.Content, Revision: b.Revision}, asNote, res, notePath)
+			checkAddedByChange("Realm Note", b.AddedBy, h.AddedBy, contributors, res, notePath)
 			withdrawn := b.Type == entity.NoteTypeExclusion && h.Type == entity.NoteTypeReference
 			switch {
 			case h.Ref != b.Ref:

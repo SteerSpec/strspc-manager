@@ -139,3 +139,42 @@ func TestRewriteAddedBy_SkipsOverrideAcks(t *testing.T) {
 		t.Error("an override_ack note was rewritten")
 	}
 }
+
+// A key between two identifiers that matches only `override_ack` notes, or
+// nothing, changes nothing, so CTRB-011 doesn't refuse it: the acks are
+// listed in Kept as before.
+func TestRewriteAddedByReport_UnchangedKeysNotRefused(t *testing.T) {
+	f := ackFile(t)
+	for i := range f.Notes {
+		if f.Notes[i].Type == entity.NoteTypeOverrideAck {
+			f.Notes[i].AddedBy = "github:alice"
+		} else {
+			f.Notes[i].AddedBy = "github:other"
+		}
+	}
+	f.Rules[0].AddedBy = "github:other"
+	sub := &f.SubEntities[0]
+	sub.Rules[0].AddedBy = "github:other"
+	sub.Notes[len(sub.Notes)-1].AddedBy = "github:alice"
+	if err := UpdateMeta(sub); err != nil {
+		t.Fatal(err)
+	}
+	if err := UpdateMeta(f); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := json.Marshal(f)
+	rw, err := RewriteAddedByReport(f, map[string]string{"github:alice": "github:bob", "github:nobody": "github:bob"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rw.Replaced != 0 || len(rw.Kept) != 2 {
+		t.Errorf("Replaced = %d, Kept = %+v; want 0 and both acks", rw.Replaced, rw.Kept)
+	}
+	if after, _ := json.Marshal(f); string(after) != string(before) {
+		t.Error("the file changed although only override_ack notes matched")
+	}
+	// A key a rule holds is still refused.
+	if _, err := RewriteAddedByReport(f, map[string]string{"github:other": "github:bob"}); err == nil {
+		t.Error("a change between two contributors must be refused (CTRB-011)")
+	}
+}
