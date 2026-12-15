@@ -1373,14 +1373,20 @@ func (failingTransport) RoundTrip(*http.Request) (*http.Response, error) {
 	return nil, errors.New("unexpected network call")
 }
 
-// A rule whose body alone exceeds the rules budget is reported instead of
-// zeroing the diff budget and rejecting every hunk; no request is made.
+// A rule whose body alone exceeds the rules budget is reported, with what
+// its verdict request costs, instead of zeroing the diff budget and
+// rejecting every hunk; no request is made.
 func TestEvaluateBatch_RuleTooLargeForBudget(t *testing.T) {
 	p, err := claude.New(claude.Config{APIKey: "k", MaxInputTokens: 1659, HTTPClient: &http.Client{Transport: failingTransport{}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	huge := rule("CMD-002", strings.Repeat("every command must ", 200))
+	schema, err := json.Marshal(prompt.VerdictSchema([]string{"CMD-002"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cost := claude.EstimateTokens(prompt.RulesBlock([]ruleeval.RuleInput{huge})) + claude.EstimateTokens(string(schema))
 	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{
 		EntityID: "CMD", Inputs: []ruleeval.RuleInput{huge}, Diff: diffWithLong,
 	})
@@ -1390,8 +1396,9 @@ func TestEvaluateBatch_RuleTooLargeForBudget(t *testing.T) {
 	if len(resp.Verdicts) != 0 {
 		t.Errorf("no verdict expected, got %v", resp.Verdicts)
 	}
-	if len(resp.Errors) != 1 || !strings.Contains(resp.Errors[0].Error(), "CMD-002") || !strings.Contains(resp.Errors[0].Error(), "rules budget") {
-		t.Fatalf("expected one rules-budget error naming CMD-002, got %v", resp.Errors)
+	want := fmt.Sprintf("rule CMD-002 (~%d tokens with notes) exceeds the rules budget", cost)
+	if len(resp.Errors) != 1 || !strings.Contains(resp.Errors[0].Error(), want) {
+		t.Fatalf("errors = %v, want one containing %q", resp.Errors, want)
 	}
 }
 

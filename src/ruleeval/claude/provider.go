@@ -266,7 +266,7 @@ func (p *Provider) Model() string { return p.cfg.Model }
 func (p *Provider) MaxRulesPerRequest() int { return p.cfg.MaxRulesPerRequest }
 
 // PromptVersion returns the prompt revision qualified by the effort level
-// and the split configuration, e.g. "v9/effort=medium/split=100000,40,2/1,plan=3".
+// and the split configuration, e.g. "v9/effort=medium/split=100000,40,2/1,plan=4".
 // Effort changes how carefully the model judges the same prompt, so it is
 // part of the cache identity: raising effort must not reuse a verdict
 // produced at a lower one. The split configuration (MaxInputTokens,
@@ -279,7 +279,7 @@ func (p *Provider) PromptVersion() string {
 
 // AuditPromptVersion returns the audit prompt revision with the prompt
 // revision it shares the rules block and verdict schema with, qualified as
-// PromptVersion is, e.g. "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=3".
+// PromptVersion is, e.g. "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=4".
 // The split configuration matters even more to an audit, where something
 // missing from a set that fits one request is a violation that a part may
 // not report. The provider audits every request whose Files are set
@@ -321,8 +321,9 @@ func (p *Provider) CheckConflict(ctx context.Context, req ruleeval.ConflictReque
 // planVersion counts changes to how planRules and the planners after it
 // split the same configuration, so that a verdict planned the old way is not
 // reused. 2 counts the verdict schema against a diff's budget; 3 budgets
-// each rule's detail request too.
-const planVersion = 3
+// each rule's detail request too; 4 groups rules on their verdict request
+// alone and checks each rule's detail request on its own.
+const planVersion = 4
 
 // splitIdentity renders the configuration that decides how a request is
 // split into parts, and the version of the planner applying it.
@@ -482,36 +483,32 @@ type rulePlan struct {
 // planRules groups inputs for requests under the given system prompt and
 // response schema. Tokens left once the system prompt and framing are paid
 // for are shared between the rules, with their part of the schema, and the
-// diff or files. Rules get at most half, so that a token-heavy group can
+// diff or files. Rules are grouped on what they cost in the verdict
+// request, and a group gets at most half, so that a token-heavy group can
 // never starve the code of its budget. The API turns the schema into a
 // prompt of its own, which grows with every rule; a nil schema is left to
 // requestOverheadTokens. detail, when set, is what a rule's detail request
-// costs beside the diff or files: the budget leaves room for the larger of
-// a group's request and its rules' detail requests, so that a diff or file
-// set that fits the one fits the others too.
+// costs beside the diff or files. A detail request carries one rule, so it
+// does not count against its group; a rule whose detail request would leave
+// the code less than plan.DetailShare of the tokens is not sent. The budget
+// leaves room for the larger of a group's request and its rules' detail
+// requests, so that a diff or file set that fits the one fits the others
+// too.
 func (p *Provider) planRules(system string, schema func(ids []string) map[string]any, detail func(ruleeval.RuleInput) int, inputs []ruleeval.RuleInput) rulePlan {
 	available := p.cfg.MaxInputTokens - plan.EstimateTokens(system) - requestOverheadTokens
-	rulesBudget := available / 2
 	schemaCost := func(ids []string) int {
 		if schema == nil {
 			return 0
 		}
 		return schemaTokens(schema(ids))
 	}
-	cost := func(in ruleeval.RuleInput) int {
-		n := ruleTokens(in) + schemaCost([]string{in.Rule.ID})
-		if detail != nil {
-			n = max(n, detail(in))
-		}
-		return n
+	verdictCost := func(in ruleeval.RuleInput) int {
+		return ruleTokens(in) + schemaCost([]string{in.Rule.ID})
 	}
-	groups, tooLarge := plan.GroupRules(inputs, p.cfg.MaxRulesPerRequest, rulesBudget, cost)
-	rp := rulePlan{groups: groups, blocks: make([]string, len(groups))}
-	for _, in := range tooLarge {
-		rp.errs = append(rp.errs, fmt.Errorf(
-			"rule %s (~%d tokens with notes) exceeds the rules budget of ~%d tokens and was not evaluated",
-			in.Rule.ID, cost(in), rulesBudget))
-	}
+	var rp rulePlan
+	var groups [][]ruleeval.RuleInput
+	groups, rp.errs = plan.GroupRulesWithDetail(inputs, p.cfg.MaxRulesPerRequest, available, verdictCost, detail)
+	rp.groups, rp.blocks = groups, make([]string, len(groups))
 	maxRulesTokens := 0
 	for i, g := range groups {
 		rp.blocks[i] = prompt.RulesBlock(g)

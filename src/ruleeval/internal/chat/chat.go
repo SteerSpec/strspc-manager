@@ -151,7 +151,7 @@ func (p *Provider) MaxRulesPerRequest() int { return p.cfg.MaxRulesPerRequest }
 
 // PromptVersion returns the prompt revision qualified by the engine version,
 // the identity and the split configuration, e.g.
-// "v9/chat=1/effort=medium/split=100000,40,2/1,plan=3". As for claude, a
+// "v9/chat=1/effort=medium/split=100000,40,2/1,plan=4". As for claude, a
 // verdict judged in parts must not be reused where the diff fits one
 // request.
 func (p *Provider) PromptVersion() string {
@@ -162,11 +162,12 @@ func (p *Provider) PromptVersion() string {
 // planVersion counts changes to how planRules, and the judge plan of an
 // audit in parts, split the same configuration. 2 budgets each rule's
 // detail request too; 3 counts the judgement schema of an audit in parts
-// twice, as a request carries it.
-const planVersion = 3
+// twice, as a request carries it; 4 groups rules on their verdict request
+// alone and checks each rule's detail request on its own.
+const planVersion = 4
 
 // AuditPromptVersion returns the audit prompt revision with the prompt
-// version, e.g. "audit-a3+v9/chat=1/effort=medium/split=100000,40,2/1,plan=3"
+// version, e.g. "audit-a3+v9/chat=1/effort=medium/split=100000,40,2/1,plan=4"
 // (ruleeval.Auditor). The split configuration matters even more to an
 // audit, where a file set too large for one request is audited in parts.
 func (p *Provider) AuditPromptVersion() string {
@@ -295,7 +296,7 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 		return out, nil
 	}
 	m := modeFor(req)
-	groups, blocks, budget, errs := p.planRules(m.system, prompt.VerdictSchema, m.detailTokens, req.Inputs)
+	groups, blocks, budget, errs := p.planRules(m.system, prompt.VerdictSchema, m.detailTokens, verdictReaskTokens, req.Inputs)
 	var (
 		chunks   []string
 		block    func(string) string
@@ -367,35 +368,33 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 // planRules groups inputs for requests under the given system prompt and
 // response schema, and returns the rules block of each group, the token
 // budget left per request for the diff or files, and the rules too large to
-// send. Rules get at most half of what the system prompt and framing leave;
-// the response schema of a rule counts twice, as it is sent with the
-// request and quoted in the JSON instruction. detail, when set, is what a
-// rule's detail request costs beside the diff or files: the budget leaves
-// room for the larger of a group's request and its rules' detail requests,
-// so that an audit that fits one request fits its details too.
-func (p *Provider) planRules(system string, schema func(ids []string) map[string]any, detail func(ruleeval.RuleInput) int, inputs []ruleeval.RuleInput) (groups [][]ruleeval.RuleInput, blocks []string, budget int, errs []error) {
+// send. Rules are grouped on what they cost in the verdict request, and a
+// group gets at most half of what the system prompt and framing leave; the
+// response schema of a rule counts twice, as it is sent with the request
+// and quoted in the JSON instruction. detail, when set, is what a rule's
+// detail request costs beside the diff or files. A detail request carries
+// one rule, so it does not count against its group; a rule whose detail
+// request would leave the code less than plan.DetailShare of the tokens is
+// not sent. reask, when set, is what asking a group's request again adds
+// to it. The budget leaves room for the larger of a group's request, asked
+// again, and its rules' detail requests, so that a diff or file set that
+// fits the one fits the others too.
+func (p *Provider) planRules(system string, schema func(ids []string) map[string]any, detail func(ruleeval.RuleInput) int, reask func(ids []string) int, inputs []ruleeval.RuleInput) (groups [][]ruleeval.RuleInput, blocks []string, budget int, errs []error) {
 	available := p.cfg.MaxInputTokens - plan.EstimateTokens(system) - requestOverheadTokens
-	rulesBudget := available / 2
-	cost := func(in ruleeval.RuleInput) int {
-		n := plan.EstimateTokens(prompt.RulesBlock([]ruleeval.RuleInput{in})) + 2*schemaTokens(schema([]string{in.Rule.ID}))
-		if detail != nil {
-			n = max(n, detail(in))
-		}
-		return n
+	verdictCost := func(in ruleeval.RuleInput) int {
+		return plan.EstimateTokens(prompt.RulesBlock([]ruleeval.RuleInput{in})) + 2*schemaTokens(schema([]string{in.Rule.ID}))
 	}
-	groups, tooLarge := plan.GroupRules(inputs, p.cfg.MaxRulesPerRequest, rulesBudget, cost)
-	for _, in := range tooLarge {
-		errs = append(errs, fmt.Errorf(
-			"rule %s (~%d tokens with notes) exceeds the rules budget of ~%d tokens and was not evaluated",
-			in.Rule.ID, cost(in), rulesBudget))
-	}
+	groups, errs = plan.GroupRulesWithDetail(inputs, p.cfg.MaxRulesPerRequest, available, verdictCost, detail)
 	maxRulesTokens := 0
 	blocks = make([]string, len(groups))
 	for i, g := range groups {
 		blocks[i] = prompt.RulesBlock(g)
-		if n := plan.EstimateTokens(blocks[i]) + 2*schemaTokens(schema(ruleIDs(g))); n > maxRulesTokens {
-			maxRulesTokens = n
+		ids := ruleIDs(g)
+		n := plan.EstimateTokens(blocks[i]) + 2*schemaTokens(schema(ids))
+		if reask != nil {
+			n += reask(ids)
 		}
+		maxRulesTokens = max(maxRulesTokens, n)
 		for _, in := range g {
 			if detail != nil {
 				maxRulesTokens = max(maxRulesTokens, detail(in))
@@ -403,6 +402,28 @@ func (p *Provider) planRules(system string, schema func(ids []string) map[string
 		}
 	}
 	return groups, blocks, available - maxRulesTokens, errs
+}
+
+// missingVerdicts is the check failure of a verdict reply that leaves out
+// the rules named by ids.
+func missingVerdicts(ids []string) error {
+	return fmt.Errorf("%w: no verdict for rule(s) %s", ErrMalformed, strings.Join(ids, ", "))
+}
+
+// verdictReaskTokens estimates what asking a verdict request for ids again
+// adds to it: the reply, with the longest verdict for every rule, and the
+// re-ask naming every rule as left out.
+func verdictReaskTokens(ids []string) int {
+	reply := make(map[string]ruleeval.Verdict, len(ids))
+	for _, id := range ids {
+		reply[id] = ruleeval.NotApplicable
+	}
+	b, err := json.Marshal(reply)
+	if err != nil {
+		// A map of strings always marshals.
+		return 0
+	}
+	return plan.EstimateTokens(string(b)) + plan.EstimateTokens(reask(missingVerdicts(ids)))
 }
 
 func ruleIDs(group []ruleeval.RuleInput) []string {
@@ -470,7 +491,7 @@ func (p *Provider) call(ctx context.Context, m mode, diffBlock string, group []r
 				}
 			}
 			if len(missing) > 0 {
-				return fmt.Errorf("%w: no verdict for rule(s) %s", ErrMalformed, strings.Join(missing, ", "))
+				return missingVerdicts(missing)
 			}
 		}
 		return nil
@@ -593,7 +614,7 @@ func (p *Provider) auditConfig() audit.Config {
 			return p.ask(ctx, system, shared+"\n"+rules, name, schema, func(text string, _ bool) error { return parse(unfence(text)) })
 		},
 		PlanRules: func(system string, schema func(ids []string) map[string]any, inputs []ruleeval.RuleInput) audit.RulePlan {
-			groups, _, budget, errs := p.planRules(system, schema, nil, inputs)
+			groups, _, budget, errs := p.planRules(system, schema, nil, nil, inputs)
 			return audit.RulePlan{Groups: groups, Budget: budget, Errs: errs}
 		},
 		RunAll: func(ctx context.Context, n int, fn func(ctx context.Context, i int) error) error {
@@ -614,7 +635,9 @@ func valid(v string) bool {
 
 // ask sends one request and checks its reply with check. A reply that
 // fails the check is asked again once, with the reason, and the second
-// reply is checked with final set; check stores what it decodes.
+// reply is checked with final set; check stores what it decodes. The
+// re-ask carries the reply: when that would take it over MaxInputTokens,
+// it is not sent and the first reply is checked with final set instead.
 func (p *Provider) ask(ctx context.Context, system, user, schemaName string, schema map[string]any, check func(text string, final bool) error) error {
 	req := Request{
 		Messages: []Message{
@@ -635,6 +658,12 @@ func (p *Provider) ask(ctx context.Context, system, user, schemaName string, sch
 	req.Messages = append(req.Messages,
 		Message{Role: "assistant", Content: text},
 		Message{Role: "user", Content: reask(cerr)})
+	if n := sentTokens(req); n > p.cfg.MaxInputTokens {
+		if cerr := check(text, true); cerr != nil {
+			return p.errorf("%w (not asked again: the re-ask, ~%d tokens, would exceed MaxInputTokens %d)", cerr, n, p.cfg.MaxInputTokens)
+		}
+		return nil
+	}
 	if text, err = p.send(ctx, req); err != nil {
 		return err
 	}
@@ -665,6 +694,17 @@ func (p *Provider) send(ctx context.Context, req Request) (string, error) {
 // for a model or endpoint that does not constrain its output to the schema.
 func jsonInstruction(schema map[string]any) string {
 	return "Reply with one JSON object and nothing else: no prose before or after it, no Markdown code fence. It must conform to this JSON Schema:\n" + schemaJSON(schema)
+}
+
+// sentTokens estimates what req sends: its messages and its schema, sent
+// as the request's. The planner's requestOverheadTokens covers the JSON
+// instruction's own text and the framing.
+func sentTokens(req Request) int {
+	n := schemaTokens(req.Schema)
+	for _, m := range req.Messages {
+		n += plan.EstimateTokens(m.Content)
+	}
+	return n
 }
 
 // reask is the user turn that asks again after a reply failed its check.
