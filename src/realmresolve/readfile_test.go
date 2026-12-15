@@ -196,6 +196,24 @@ func TestWithReadFile_Error(t *testing.T) {
 	}
 }
 
+// A reader that returns no bytes and no error served an empty file: it fails
+// to parse, as an empty file on disk does, and is not a read error.
+func TestWithReadFile_NilData(t *testing.T) {
+	read := WithReadFile(func(path string) ([]byte, error) {
+		if strings.HasSuffix(filepath.ToSlash(path), "extended/root/ROOT.json") {
+			return nil, nil
+		}
+		return entity.ReadFile(path)
+	})
+	_, res := New(read).Resolve(context.Background(), loadTestRealm(t, "extended/root"), absTestdata(t, "extended/root"))
+	if d := diagsFor(res, "RR002", "accessing path"); len(d) != 0 {
+		t.Errorf("want no read error, got %v", d)
+	}
+	if d := diagsFor(res, "RR002", "parsing entity"); len(d) != 1 || !strings.HasSuffix(filepath.ToSlash(d[0].Path), "extended/root/ROOT.json") {
+		t.Errorf("want one RR002 parse error on ROOT.json, got %v", res.Diagnostics)
+	}
+}
+
 // The files of a github:// dependency are read through the reader, from the
 // directory the fetcher extracted them to, and its bytes are what resolve.
 func TestWithReadFile_RemoteDependency(t *testing.T) {

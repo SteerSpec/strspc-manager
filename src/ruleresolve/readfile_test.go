@@ -91,3 +91,29 @@ func TestWithReadFile_GitHub(t *testing.T) {
 		}
 	}
 }
+
+// A reader that returns no bytes and no error served an empty file: it fails
+// to parse, RSV003, as an empty file on disk does, and is not a read error.
+func TestWithReadFile_NilData(t *testing.T) {
+	r, err := New([]SourceEntry{{Source: testdataPath("valid"), Scope: ScopeGlobal}}, WithReadFile(func(path string) ([]byte, error) {
+		if filepath.Base(path) == "RUL.json" {
+			return nil, nil
+		}
+		return entity.ReadFile(path)
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, res := r.Resolve(context.Background())
+	for _, d := range res.Diagnostics {
+		if d.Code == "RSV002" {
+			t.Errorf("RSV002 = %+v, want none", d)
+		}
+	}
+	if d := diagnostic(t, res, "RSV003"); filepath.Base(d.Path) != "RUL.json" {
+		t.Errorf("RSV003 = %+v, want it on RUL.json", d)
+	}
+	if len(files) != 1 || files[0].File.Entity.ID != "NTE" {
+		t.Errorf("files = %v, want only NTE", files)
+	}
+}

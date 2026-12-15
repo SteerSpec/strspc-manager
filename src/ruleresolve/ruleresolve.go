@@ -135,7 +135,8 @@ func WithBaseDir(dir string) Option {
 // validates each file in read and returns the bytes it validated knows nothing
 // else is resolved. read gets the path the resolver opens, which
 // ResolvedFile.Path reports, and may be asked for one manifest more than once:
-// return the same bytes each time for one view of the file. Its error is a read
+// return the same bytes each time for one view of the file. Nil bytes with no
+// error are an empty file, which doesn't parse: RSV003. Its error is a read
 // error: RSV002 for an entity file; for a manifest read for a Realm's kind it
 // is silent, and the Realm counts as a code Realm's. A caller that must fail
 // on every refusal records them in read. Wrap entity.ReadFile to keep its

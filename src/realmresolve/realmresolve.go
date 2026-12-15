@@ -135,7 +135,8 @@ func WithOrigin(ref remote.Ref) Option {
 // and returns the bytes it validated knows nothing else is resolved.
 // read gets the path the resolver opens, which is relative when baseDir is,
 // and may be asked for one path more than once: return the same bytes each
-// time for one view of the file. Its error is treated as a read error from
+// time for one view of the file. Nil bytes with no error are an empty file,
+// which doesn't parse. Its error is treated as a read error from
 // disk would be: reported, mostly as RR002 or RR008, except where such an
 // error is silent and leaves out what the file would give (an extends target
 // in a dependency first loaded for it, a dependency's sub-realm manifest, a
