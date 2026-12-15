@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.74.1](https://github.com/SteerSpec/strspc-manager/compare/v1.74.0...v1.74.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **realmresolve:** report an override whose target an ancestor already overrides as a warning ([#561](https://github.com/SteerSpec/strspc-manager/issues/561)) ([f90548d](https://github.com/SteerSpec/strspc-manager/commit/f90548d9c547f9706889b401c5f30a6393a62af6))
+* **rulediff:** take RD037's contributor list from the base Realm that holds the file ([#560](https://github.com/SteerSpec/strspc-manager/issues/560)) ([8a1e97f](https://github.com/SteerSpec/strspc-manager/commit/8a1e97f6068f96930e05e47e4257b9ce08ec835d))
+* **ruleeval:** group rules on verdict cost and check the detail cost per rule ([#562](https://github.com/SteerSpec/strspc-manager/issues/562)) ([88c9b77](https://github.com/SteerSpec/strspc-manager/commit/88c9b779371a1faa994989358ae1de1d987a8737))
+* small fixes from the v1.74.0 review (RD037 new value, nil reader, docs) ([#564](https://github.com/SteerSpec/strspc-manager/issues/564)) ([221d722](https://github.com/SteerSpec/strspc-manager/commit/221d72219b2c17b44b2d6a801e49916aa91637d1))
+
 ## [1.74.0](https://github.com/SteerSpec/strspc-manager/compare/v1.73.0...v1.74.0) (2026-12-15)
 
 
