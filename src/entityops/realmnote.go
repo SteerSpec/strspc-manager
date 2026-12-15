@@ -38,7 +38,7 @@ var realmNoteIDRe = regexp.MustCompile(`^REALM/(\d{3})$`)
 // pin it resolves. When the tree pins that Realm more than once, put first
 // the pin realm-lint resolves for the manifest's Realm: its parent's for a
 // sub-realm, which inherits its parent's dependencies (RLM-014), else its
-// own. A pin whose clause list couldn't be read is given as a StandardRealm
+// own, else that of another Realm of the tree. A pin whose clause list couldn't be read is given as a StandardRealm
 // with that ID and nil Clauses, so that a later pin isn't read in its place.
 //
 // The Realm's version is left as is, and so is its hash: the caller recomputes
