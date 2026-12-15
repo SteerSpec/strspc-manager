@@ -27,6 +27,8 @@ func (p *Provider) auditConfig() audit.Config {
 		MaxInputTokens:        p.cfg.MaxInputTokens,
 		MaxRulesPerRequest:    p.cfg.MaxRulesPerRequest,
 		RequestOverheadTokens: requestOverheadTokens,
+		// send carries the schema once, as the output format.
+		SchemaCopies: 1,
 		Send: func(ctx context.Context, system, shared, rules string, schema map[string]any, parse func(string) error) error {
 			text, err := p.send(ctx, system, shared, []anthropic.ContentBlockParamUnion{anthropic.NewTextBlock(rules)}, schema)
 			if err != nil {

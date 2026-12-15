@@ -580,6 +580,9 @@ func (p *Provider) auditConfig() audit.Config {
 		MaxInputTokens:        p.cfg.MaxInputTokens,
 		MaxRulesPerRequest:    p.cfg.MaxRulesPerRequest,
 		RequestOverheadTokens: requestOverheadTokens,
+		// ask sends the schema as the request's and quotes it in the JSON
+		// instruction.
+		SchemaCopies: 2,
 		Send: func(ctx context.Context, system, shared, rules string, schema map[string]any, parse func(string) error) error {
 			name := "judgement"
 			if system == prompt.AuditExtractSystem() {
