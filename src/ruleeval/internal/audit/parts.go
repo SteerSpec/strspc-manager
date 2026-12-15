@@ -58,7 +58,9 @@ func InParts(ctx context.Context, cfg Config, req ruleeval.BatchRequest, out *ru
 	for g, group := range rp.Groups {
 		files := cache.toExtract(group)
 		gp := groupParts{files: files}
-		// Lines too large to send were reported with the whole set.
+		// Lines too large to send were reported with the whole set: Plan
+		// cut it to the same budget, rp.Budget less the files block's tags,
+		// taken from rp.Budget once, here as there.
 		gp.parts, gp.shown, _ = chunkFileParts(files, plan.BytesForTokens(slicesBudget(rp.Budget)))
 		plans[g] = gp
 		for c := range gp.parts {
