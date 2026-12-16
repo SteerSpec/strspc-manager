@@ -67,8 +67,8 @@ func AddRealmNote(rf *entity.RealmFile, noteType, content, ref, addedBy string, 
 			if sr == nil || sr.ID != realmID {
 				continue
 			}
-			if sr.Clauses != nil && !sr.HasClause(clause) {
-				return "", fmt.Errorf("exclusion names clause %q, which is not in the clause list of %s, the clauses of its live rules, so it would exclude nothing (STDREF-031)", clause, realmID)
+			if err := checkExcludedClause(sr, clause); err != nil {
+				return "", err
 			}
 			break
 		}
@@ -108,18 +108,20 @@ type StandardRealmLoader func(r entity.TreeRealm, dep entity.RealmDep) *entity.S
 // The pin is the nearest declaration of that Realm in entity.DependencyScope
 // of the Realm's tree, entity.RealmTree(dir, rf): its parent's for a
 // sub-realm, which inherits its parent's dependencies (RLM-014), else its own,
-// else that of another Realm of the tree. load is asked for that one pin
-// only, and only for an exclusion whose ref entity.CheckExclusionRef accepts.
-// When no Realm of the tree pins it (RM026), the Realm that pins it is a
-// sub-realm that is a link (RM008, whose pins realm-lint doesn't fetch), load
-// is nil or load returns nil, the clause isn't checked here; realm-lint checks it (RM035) once the
-// list can be read.
+// else that of another Realm of the tree. load is asked for that pin, and
+// only for an exclusion whose ref entity.CheckExclusionRef accepts. When no
+// Realm of the tree pins it (RM026), the Realm that pins it is a sub-realm
+// that is a link (RM008, whose pins realm-lint doesn't fetch), load is nil or
+// load returns nil, the clause isn't checked here; realm-lint checks it
+// (RM035) once the list can be read.
 //
 // For a sub-realm that is the pin realm-lint resolves when run on the tree's
 // root, which checks every Realm of the tree. Run on such a sub-realm alone,
 // realm-lint doesn't fetch the parent, so it reads the sub-realm's own pin
 // instead. The two differ only when a sub-realm repeats a dependency its
-// parent declares, which it MUST NOT (RLM-027), and RM032 reports that.
+// parent declares, which it MUST NOT (RLM-027), and RM032 reports that. Then
+// load is asked for the sub-realm's own pin too, and the clause must be in
+// each list that can be read, so that neither run reports the exclusion.
 //
 // rf stands for the manifest at dir, which isn't read again, so a caller may
 // pass the one it is changing. The other manifests of the tree are read from
@@ -127,7 +129,7 @@ type StandardRealmLoader func(r entity.TreeRealm, dep entity.RealmDep) *entity.S
 func AddRealmNoteAt(dir string, rf *entity.RealmFile, noteType, content, ref, addedBy string, contributors []entity.Contributor, load StandardRealmLoader) (string, error) {
 	var linked []*entity.StandardRealm
 	if rf != nil && load != nil && noteType == entity.NoteTypeExclusion && entity.CheckExclusionRef(ref, rf.Realm.Standards) == nil {
-		id, _, _ := strings.Cut(ref, ":")
+		id, clause, _ := strings.Cut(ref, ":")
 		realmID := entity.FindStandard(rf.Realm.Standards, id).Realm
 		tree, self := entity.RealmTree(dir, rf)
 		r, dep, ok := entity.NearestDeclaration(entity.DependencyScope(tree, self), realmID)
@@ -137,8 +139,29 @@ func AddRealmNoteAt(dir string, rf *entity.RealmFile, noteType, content, ref, ad
 				linked = append(linked, sr)
 			}
 		}
+		// Run on a sub-realm alone, realm-lint reads the sub-realm's own pin
+		// first, as it doesn't fetch the parent. When that isn't the pin
+		// above, the sub-realm repeats its parent's (RLM-027), and the clause
+		// must be in both lists for neither run to report it (RM035).
+		if own, d, mine := entity.NearestDeclaration(tree[self:self+1], realmID); mine && self != 0 && r.Dir != own.Dir {
+			if sr := load(own, d); sr != nil && sr.ID == realmID {
+				if err := checkExcludedClause(sr, clause); err != nil {
+					return "", err
+				}
+			}
+		}
 	}
 	return AddRealmNote(rf, noteType, content, ref, addedBy, contributors, linked...)
+}
+
+// checkExcludedClause reports whether clause, the <clause> of an exclusion's
+// ref, is in the clause list of sr, the Standard Realm its Standard Reference
+// names (STDREF-031). A list that wasn't read accepts any clause.
+func checkExcludedClause(sr *entity.StandardRealm, clause string) error {
+	if sr.Clauses != nil && !sr.HasClause(clause) {
+		return fmt.Errorf("exclusion names clause %q, which is not in the clause list of %s, the clauses of its live rules, so it would exclude nothing (STDREF-031)", clause, sr.ID)
+	}
+	return nil
 }
 
 // UpdateRealmNote revises the content and/or type of a Realm Note in place and

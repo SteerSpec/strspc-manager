@@ -300,7 +300,8 @@ func writeManifest(t *testing.T, dir string, rf *entity.RealmFile) {
 // AddRealmNoteAt reads the pin of the Standard Realm that RM035 resolves for
 // the manifest: a sub-realm's parent's (RLM-014), else its own, else another
 // Realm's of the tree. Which pins the loader holds, and in what order, doesn't
-// change it.
+// change it. A sub-realm that repeats its parent's pin is
+// TestAddRealmNoteAt_SubRealmRepeatsParentPin's.
 func TestAddRealmNoteAt_ResolvesPinAsRM035(t *testing.T) {
 	const asvsID = "dev.steerspec.std.owasp.asvs.v5"
 	pin := func(version string) []entity.RealmDep {
@@ -331,7 +332,6 @@ func TestAddRealmNoteAt_ResolvesPinAsRM035(t *testing.T) {
 		accepted, refused string
 	}{
 		{"root reads its own pin", root, "V1.1.1", "V2.2.2"},
-		{"sub-realm reads its parent's pin, not its own repeat", filepath.Join(root, "api"), "V1.1.1", "V2.2.2"},
 		{"sub-realm without a pin reads its parent's", filepath.Join(root, "web"), "V1.1.1", "V2.2.2"},
 		{"Realm without a pin reads its sub-realm's", lone, "V2.2.2", "V1.1.1"},
 	}
@@ -438,5 +438,69 @@ func TestAddRealmNoteAt_LinkedSubRealmPinNotRead(t *testing.T) {
 	}
 	if _, err := AddRealmNoteAt(root, rf, "exclusion", "No UI.", "owasp.asvs:V9.9.9", "github:alice", nil, load); err != nil {
 		t.Errorf("err = %v, want the exclusion added unchecked", err)
+	}
+}
+
+// A sub-realm that repeats its parent's pin (RLM-027, RM032) is judged against
+// the parent's pin when realm-lint runs on the tree's root, and against its
+// own when realm-lint runs on the sub-realm alone, as the parent isn't
+// fetched. AddRealmNoteAt refuses a clause that either list lacks, so that
+// neither run reports the exclusion (RM035).
+func TestAddRealmNoteAt_SubRealmRepeatsParentPin(t *testing.T) {
+	const asvsID = "dev.steerspec.std.owasp.asvs.v5"
+	pin := func(version string) []entity.RealmDep {
+		return []entity.RealmDep{{RealmID: asvsID, Version: version, Source: "../asvs-" + version}}
+	}
+	link := []entity.StandardRef{{ID: "owasp.asvs", Relation: entity.RelationImplements, Realm: asvsID}}
+	root := filepath.Join(t.TempDir(), "root")
+	writeManifest(t, root, &entity.RealmFile{Realm: entity.RealmMeta{ID: "dev.test", Version: "1.0.0", Standards: link}, Dependencies: pin("1.0.0"), SubRealms: []string{"api"}})
+	api := filepath.Join(root, "api")
+	writeManifest(t, api, &entity.RealmFile{Realm: entity.RealmMeta{ID: "dev.test.api", Version: "1.0.0", Standards: link}, Dependencies: pin("2.0.0")})
+	rf, err := entity.LoadRealm(filepath.Join(api, "realm.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// V3.3.3 is in both lists; each of the others is in one only.
+	v1 := &entity.StandardRealm{ID: asvsID, Clauses: map[string][]string{"V1.1.1": nil, "V3.3.3": nil}}
+	v2 := &entity.StandardRealm{ID: asvsID, Clauses: map[string][]string{"V2.2.2": nil, "V3.3.3": nil}}
+
+	tests := []struct {
+		name string
+		// ownRead is whether the sub-realm's own pin can be read.
+		ownRead bool
+		clause  string
+		wantErr bool
+	}{
+		{"in both lists", true, "V3.3.3", false},
+		{"in the parent's list only", true, "V1.1.1", true},
+		{"in the sub-realm's list only", true, "V2.2.2", true},
+		{"own pin unread, in the parent's list", false, "V1.1.1", false},
+		{"own pin unread, not in the parent's list", false, "V2.2.2", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			read := map[string]bool{}
+			load := func(r entity.TreeRealm, dep entity.RealmDep) *entity.StandardRealm {
+				read[r.Dir] = true
+				switch {
+				case r.Dir == root && dep.Version == "1.0.0":
+					return v1
+				case r.Dir == api && dep.Version == "2.0.0" && tt.ownRead:
+					return v2
+				case r.Dir == api && dep.Version == "2.0.0":
+					return nil
+				}
+				t.Errorf("load asked for %s at %s", dep.Version, r.Dir)
+				return nil
+			}
+			c := *rf
+			_, err := AddRealmNoteAt(api, &c, "exclusion", "No API.", "owasp.asvs:"+tt.clause, "github:alice", nil, load)
+			if tt.wantErr != (err != nil && strings.Contains(err.Error(), "STDREF-031")) {
+				t.Errorf("err = %v, want STDREF-031 %v", err, tt.wantErr)
+			}
+			if !read[root] || !read[api] {
+				t.Errorf("pins read %v, want the parent's and the sub-realm's", read)
+			}
+		})
 	}
 }
