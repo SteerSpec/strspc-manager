@@ -243,7 +243,7 @@ func TestResolve_RemoteOrigin_SiblingDependencyOfRealmAndSubRealm(t *testing.T) 
 func TestResolve_RemoteOrigin_MissingOriginIsRR002(t *testing.T) {
 	fetcher, _, rf, dir := remoteCLIRealm(t)
 
-	_, res := New(WithRemoteFetcher(fetcher)).Resolve(context.Background(), rf, dir)
+	_, res := New(WithRemoteFetcher(fetcher), WithSourceRoot(fetcher.CacheDir)).Resolve(context.Background(), rf, dir)
 	if res.OK() {
 		t.Fatal("expected RR002 without an origin")
 	}
@@ -253,6 +253,18 @@ func TestResolve_RemoteOrigin_MissingOriginIsRR002(t *testing.T) {
 		}
 	}
 	t.Errorf("expected an RR002 diagnostic, got %v", res.Diagnostics)
+}
+
+// Without the origin or a named root, the realm's sources are held to its own
+// directory in the cache, which holds no repository: the sibling is RR030.
+func TestResolve_RemoteOrigin_MissingOriginAndRootIsRR030(t *testing.T) {
+	fetcher, _, rf, dir := remoteCLIRealm(t)
+	homeAt(t, fetcher.CacheDir)
+
+	_, res := New(WithRemoteFetcher(fetcher)).Resolve(context.Background(), rf, dir)
+	if len(diagsFor(res, "RR030", `"dev.remote.core"`)) != 1 {
+		t.Errorf("expected an RR030 diagnostic for dev.remote.core, got %v", res.Diagnostics)
+	}
 }
 
 func TestResolve_RemoteOrigin_EscapingSourceIsRR001(t *testing.T) {

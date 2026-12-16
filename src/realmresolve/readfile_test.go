@@ -34,7 +34,7 @@ func sortedDiags(res *result.Result) []string {
 // demand, sub-realms, a parent manifest, a dependency's sub-realm manifests,
 // manifests read for a Realm's kind), bypasses the reader.
 func TestWithReadFile_EveryParsedFileFromTheReader(t *testing.T) {
-	tmp := t.TempDir()
+	tmp := gitRepo(t, t.TempDir())
 	if err := os.CopyFS(tmp, os.DirFS("testdata")); err != nil {
 		t.Fatal(err)
 	}

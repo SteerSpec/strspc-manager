@@ -114,7 +114,7 @@ func TestRealmKindLayouts(t *testing.T) {
 	}
 	var inTree, inDep int
 	for _, l := range layouts {
-		tree, app := l.write(t, t.TempDir())
+		tree, app := l.write(t, gitRepo(t, t.TempDir()))
 		want := ""
 		if l.standard() {
 			want = entity.KindStandard

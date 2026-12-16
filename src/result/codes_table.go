@@ -1305,6 +1305,14 @@ var codeTable = []CodeInfo{
 		Fix:      "Keep the requirement in a rule that declares no `overrides`: a Draft override can drop it; past Draft, supersede the override with such a rule, then retire an Implemented override or terminate a Published one once the successor is Published. Only the target's own entity can change the target, by superseding it (RUL-026).",
 	},
 	{
+		Code:     "RR030",
+		Module:   "realm-resolve",
+		Severity: "Error",
+		Title:    "Local dependency source not inside its root",
+		Summary:  "A local dependency `source` names a directory that is not inside its root: the innermost git repository holding the realm that declares it, searched below the home directory only, or the root the caller names (`WithSourceRoot`); with no repository, the realm's own directory. A sub-realm, or a dependency for its own sources, is held to the innermost repository holding it inside that root, or to that root: a root only narrows. A named root that does not hold the realm is reported too, and then nothing is resolved.",
+		Fix:      "Keep the dependency inside the root, reference it as `github://<owner>/<repo>@<ref>[/<path>]`, or name a root that holds both (`WithSourceRoot`).",
+	},
+	{
 		Code:     "RSV000",
 		Module:   "rule-resolve",
 		Severity: "Error",

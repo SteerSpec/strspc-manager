@@ -70,7 +70,7 @@ func TestResolveInheritance_RealmKind(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			root := t.TempDir()
+			root := gitRepo(t, t.TempDir())
 			for name, content := range tc.files {
 				path := filepath.Join(root, filepath.FromSlash(name))
 				if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {

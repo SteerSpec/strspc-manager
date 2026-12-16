@@ -5,7 +5,8 @@
 // entities across Realms, loading dependencies of dependencies on demand
 // (RR013–RR016, RR027–RR029), checks the realm-qualified references in their relation notes
 // and bodies (RR017–RR021), and checks both against entity visibility
-// (RR022–RR025).
+// (RR022–RR025). A local dependency source must stay inside its root
+// (RR030, WithSourceRoot).
 package realmresolve
 
 import (
@@ -72,6 +73,10 @@ type ResolvedRealm struct {
 	// local realm. Relative dependencies of the realm, loaded on demand for
 	// inheritance chains, are rebased against it.
 	origin *remote.Ref
+	// root is the directory, with its links evaluated, that the realm's own
+	// local dependency sources must stay inside; "" when it is unknown, and
+	// then none is resolved.
+	root string
 }
 
 // Config holds options for the RealmResolver.
@@ -107,6 +112,19 @@ type Config struct {
 	// not. Directories are still listed and checked on disk, and the root
 	// manifest is the one passed to Resolve. Nil reads with entity.ReadFile.
 	ReadFile entity.ReadFileFunc
+
+	// SourceRoot is the directory that the local dependency sources of the
+	// realm passed to Resolve, and of its sub-realms, must stay inside; it
+	// must hold that realm. When empty, the root is the innermost git
+	// repository holding the realm (a directory whose .git is a directory
+	// holding HEAD, or a file naming a gitdir that exists), searched no
+	// higher than below the home directory; with none, it is the realm's
+	// own directory, and with Origin the materialised subtree. A sub-realm,
+	// or a dependency reached inside a root, holds its own sources to the
+	// innermost repository holding it inside that root, or to that root: a
+	// root only narrows. A source that names a directory not inside its root
+	// is RR030.
+	SourceRoot string
 }
 
 // Option configures the RealmResolver.
@@ -149,6 +167,15 @@ func WithOrigin(ref remote.Ref) Option {
 // its refusal of links.
 func WithReadFile(read entity.ReadFileFunc) Option {
 	return func(c *Config) { c.ReadFile = read }
+}
+
+// WithSourceRoot sets the directory that the local dependency sources of the
+// realm passed to Resolve, and of its sub-realms, must stay inside
+// (Config.SourceRoot). It replaces the default, the innermost git repository
+// holding the realm, and may be wider or narrower than that; it must hold the
+// realm, or Resolve reports RR030 and resolves nothing.
+func WithSourceRoot(dir string) Option {
+	return func(c *Config) { c.SourceRoot = dir }
 }
 
 // WithRemoteFetcher supplies the fetcher used for github:// dependency
@@ -208,6 +235,13 @@ func (r *RealmResolver) Resolve(ctx context.Context, rf *entity.RealmFile, baseD
 		rootDir = baseDir
 	}
 
+	// RR030: the root the tree's local dependency sources must stay inside.
+	srcRoot, err := r.treeSourceRoot(rootDir)
+	if err != nil {
+		res.Add(result.Diagnostic{Module: module, Code: "RR030", Severity: result.Error, Message: err.Error(), Path: baseDir})
+		return out, res
+	}
+
 	// Collect parent realm EUIDs. When sub-realms are declared, exclude
 	// their directories so their entities don't appear in the parent's
 	// EUID set (they are checked separately).
@@ -246,7 +280,7 @@ func (r *RealmResolver) Resolve(ctx context.Context, rf *entity.RealmFile, baseD
 			continue
 		}
 
-		resolved := r.resolveDep(ctx, dep, baseDir, rootDir, res)
+		resolved := r.resolveDep(ctx, dep, baseDir, rootDir, srcRoot, res)
 		if resolved == nil {
 			continue
 		}
@@ -426,7 +460,12 @@ func (r *RealmResolver) Resolve(ctx context.Context, rf *entity.RealmFile, baseD
 			}
 		}
 		subRF.Dependencies = mergeDepLists(rf.Dependencies, subRF.Dependencies)
-		subDeps := r.resolveSubRealmDeps(ctx, subRF, subDir, rootDir, ownIDs, parentResolved, res)
+		// A sub-realm that is a repository of its own narrows the root.
+		subRoot := srcRoot
+		if real, err := realDir(subDir); err == nil && srcRoot != "" {
+			subRoot = narrowRoot(srcRoot, real)
+		}
+		subDeps := r.resolveSubRealmDeps(ctx, subRF, subDir, rootDir, subRoot, ownIDs, parentResolved, res)
 
 		// RR011: EUID collision — sub-realm vs its effective dependencies.
 		for _, dep := range subDeps {
@@ -449,6 +488,7 @@ func (r *RealmResolver) Resolve(ctx context.Context, rf *entity.RealmFile, baseD
 			EUIDs:        subEUIDs,
 			Entities:     subEntities,
 			Dependencies: subDeps,
+			root:         subRoot,
 		})
 	}
 
@@ -459,6 +499,7 @@ func (r *RealmResolver) Resolve(ctx context.Context, rf *entity.RealmFile, baseD
 		Entities:     parentEntities,
 		Dependencies: out.Dependencies,
 		origin:       r.cfg.Origin,
+		root:         srcRoot,
 	}
 	out.Inheritance = r.resolveInheritance(ctx, root, out.SubRealms, res)
 	out.Entities = treeChains(root, out.SubRealms, out.Inheritance, r.cfg.ReadFile)
@@ -475,7 +516,8 @@ func (r *RealmResolver) Resolve(ctx context.Context, rf *entity.RealmFile, baseD
 // declares itself, none of which its parent declares (mergeDepLists), are
 // resolved against subDir and checked for EUID collisions with the dependencies already collected
 // (RR005); parent-only collisions are reported once by the parent loop.
-func (r *RealmResolver) resolveSubRealmDeps(ctx context.Context, subRF *entity.RealmFile, subDir, rootDir string, ownIDs map[string]struct{}, parentResolved map[string]*ResolvedRealm, res *result.Result) []*ResolvedRealm {
+// Their local sources must stay inside srcRoot, the root of the sub-realm.
+func (r *RealmResolver) resolveSubRealmDeps(ctx context.Context, subRF *entity.RealmFile, subDir, rootDir, srcRoot string, ownIDs map[string]struct{}, parentResolved map[string]*ResolvedRealm, res *result.Result) []*ResolvedRealm {
 	var deps []*ResolvedRealm
 	for _, dep := range subRF.Dependencies {
 		if err := ctx.Err(); err != nil {
@@ -504,7 +546,7 @@ func (r *RealmResolver) resolveSubRealmDeps(ctx context.Context, subRF *entity.R
 			})
 			continue
 		}
-		resolved := r.resolveDep(ctx, dep, subDir, rootDir, res)
+		resolved := r.resolveDep(ctx, dep, subDir, rootDir, srcRoot, res)
 		if resolved == nil {
 			continue
 		}
@@ -532,9 +574,10 @@ func (r *RealmResolver) resolveSubRealmDeps(ctx context.Context, subRF *entity.R
 // resolveDep validates a dependency's source and resolves it, locally or
 // through the remote fetcher. Relative paths are taken against baseDir;
 // when the resolver has an Origin, relative paths that leave the fetched
-// subtree (rootDir) are rebased onto the origin repository first.
+// subtree (rootDir) are rebased onto the origin repository first. A local
+// path must stay inside srcRoot, the root of the realm declaring it (RR030).
 // Returns nil when the dependency cannot be resolved (diagnostics added).
-func (r *RealmResolver) resolveDep(ctx context.Context, dep entity.RealmDep, baseDir, rootDir string, res *result.Result) *ResolvedRealm {
+func (r *RealmResolver) resolveDep(ctx context.Context, dep entity.RealmDep, baseDir, rootDir, srcRoot string, res *result.Result) *ResolvedRealm {
 	// RR001: empty source.
 	if dep.Source == "" {
 		res.Add(result.Diagnostic{
@@ -608,8 +651,30 @@ func (r *RealmResolver) resolveDep(ctx context.Context, dep entity.RealmDep, bas
 		resolved := resolveLocalDep(ctx, dep, dir, r.cfg.ReadFile, res)
 		if resolved != nil {
 			resolved.origin = &ref
+			// Its own local sources stay inside the subtree fetched; those
+			// that leave it are rebased on its repository.
+			resolved.root, _ = realDir(dir)
 		}
 		return resolved
+	}
+
+	// RR030: the directory the source names must be inside the root.
+	target, err := "", errors.New("the root of the realm declaring it is unknown")
+	if srcRoot != "" {
+		target, err = sourceTarget(baseDir, dep.Source)
+	}
+	if err == nil && !within(srcRoot, target) {
+		err = fmt.Errorf("it names %s, which is not inside the root %s: a local source must stay inside its root", target, srcRoot)
+	}
+	if err != nil {
+		res.Add(result.Diagnostic{
+			Module:   module,
+			Code:     "RR030",
+			Severity: result.Error,
+			Message:  fmt.Sprintf("dependency %q: source %q: %v", dep.RealmID, dep.Source, err),
+			Path:     baseDir,
+		})
+		return nil
 	}
 
 	// Resolve local path, through real directories only: a link on the way
@@ -629,6 +694,7 @@ func (r *RealmResolver) resolveDep(ctx context.Context, dep entity.RealmDep, bas
 	resolved := resolveLocalDep(ctx, dep, resolvedDir, r.cfg.ReadFile, res)
 	if resolved != nil {
 		resolved.origin = originWithin(r.cfg.Origin, rootDir, resolvedDir)
+		resolved.root = narrowRoot(srcRoot, target)
 	}
 	return resolved
 }
