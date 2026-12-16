@@ -941,8 +941,8 @@ var codeTable = []CodeInfo{
 		Module:   "realm-lint",
 		Severity: "Error",
 		Title:    "Manifest hash mismatch",
-		Summary:  "`realm.json` declares a `hash` other than the Blake3 hash of the manifest without its `hash` field (RLMMNFST-013). A manifest without a `hash` is not reported.",
-		Fix:      "Recompute the `hash` after every change to the manifest (RLMMNFST-014), as `entity.ComputeRealmHash` does, or leave it out: it stays optional until the CLI recomputes it on every write.",
+		Summary:  "`realm.json` declares a `hash` other than the Blake3 hash of the manifest without its `hash` field (RLMMNFST-013). A manifest without a `hash` is RM037.",
+		Fix:      "Recompute the `hash` after every change to the manifest (RLMMNFST-014), as `entity.ComputeRealmHash` does, or write the manifest with `entityops.MarshalRealmManifest`, which computes it.",
 	},
 	{
 		Code:     "RM026",
@@ -1031,6 +1031,14 @@ var codeTable = []CodeInfo{
 		Title:    "Contributors share a GitHub ID",
 		Summary:  "Two entries of `realm.contributors` hold the same positive `github_id`, so rule-diff takes their logins for one contributor and lets an `added_by` move from one to the other (CTRB-008, CTRB-011, RD037). A rename at GitHub lists the new login with the old one's `github_id`, so it is Info, not a Warning: `--strict`, which the org's lint workflow and `strspc ci init` turn on, promotes a Warning to an Error and would fail the rename's first step. Each later entry is named with the first that holds its `github_id`. An entry that RM019 reports, one whose `id` is not a contributor identifier or repeats an earlier `id`, is not compared.",
 		Fix:      "If a login was renamed at GitHub, keep both entries until the new one is in the base branch, rewrite each `added_by` to the new login (`strspc realm rewrite-added-by`), then remove the old entry. Otherwise correct the `github_id` of the entry that holds another account's.",
+	},
+	{
+		Code:     "RM037",
+		Module:   "realm-lint",
+		Severity: "Info",
+		Title:    "Manifest has no hash",
+		Summary:  "A `realm.json`, the Realm's or a sub-realm's, declares no `hash` (RLMMNFST-013). Info, also under `--strict`, until the CLI writes a hash on every manifest write: strict mode would otherwise fail each Realm written without one. `strspc realm rehash` adds it.",
+		Fix:      "Write the manifest with `entityops.MarshalRealmManifest`, which sets `hash` to the Blake3 hash of the manifest without it, or add the hash `entity.ComputeRealmHash` gives for the manifest.",
 	},
 	{
 		Code:     "RR000",

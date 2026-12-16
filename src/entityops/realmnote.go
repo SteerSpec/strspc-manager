@@ -42,8 +42,8 @@ var realmNoteIDRe = regexp.MustCompile(`^REALM/(\d{3})$`)
 // couldn't be read is given as a StandardRealm with that ID and nil Clauses,
 // so that a later pin isn't read in its place.
 //
-// The Realm's version is left as is, and so is its hash: the caller recomputes
-// the hash when it writes the manifest (RLMMNFST-014).
+// The Realm's version is left as is, and so is its hash: the caller writes the
+// manifest with MarshalRealmManifest, which recomputes it (RLMMNFST-014).
 //
 // Deprecated: Use AddRealmNoteAt, which resolves the pin itself, as RM035
 // does, so the result doesn't depend on the order of linked.

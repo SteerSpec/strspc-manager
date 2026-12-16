@@ -185,6 +185,7 @@ RM032 active sub-realm-repeats-parent-dependency
 RM033 active manifest-number-not-digits
 RM034 active realm-missing-core-dependency
 RM035 active exclusion-clause-unknown
+RM037 active manifest-hash-missing
 RD031 active dependency-source-changed
 RD032 active override-published-unacknowledged
 RD033 active override-ack-changed
