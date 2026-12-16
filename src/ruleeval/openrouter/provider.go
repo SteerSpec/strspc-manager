@@ -21,9 +21,11 @@
 // Retry-After. Bad credentials (401), missing credits (402), an unknown
 // model or route (404) and a 403 that refuses the key or the account are
 // reported as ruleeval.ErrUnavailable. A 403 that flags the input, by
-// moderation or a guardrail's content check, fails that request only, with
-// ErrFlagged, as does a 403 of a kind not recognised: the requests of other
-// rules go on.
+// moderation or a guardrail's content check, is rejected with ErrFlagged,
+// and so is a 403 of a kind not recognised, without ErrFlagged: the rules
+// of that request get no verdict and an error in BatchResponse.Errors,
+// while the batch's other requests go on (chat.ErrRequestRejected). In an
+// audit too large for one request, it fails the batch.
 package openrouter
 
 import (
@@ -88,7 +90,7 @@ var (
 	ErrContextExceeded = chat.ErrContextExceeded
 	// ErrFlagged is returned for a request whose input OpenRouter refused
 	// with a 403, by moderation or a guardrail's content check. It fails
-	// that request only.
+	// the rules of that request only (chat.ErrRequestRejected).
 	ErrFlagged = errors.New("input flagged by OpenRouter")
 )
 
@@ -469,8 +471,9 @@ func (e *responseError) Unwrap() error { return e.se }
 // or from the error object of a 200 response (se nil): bad credentials, no
 // credits, an unknown model or route and a 403 that refuses the account
 // become ruleeval.ErrUnavailable; a 403 that flags the input ErrFlagged; a
-// context overflow ErrContextExceeded. Any other error, a 403 of unknown
-// kind included, fails its request only.
+// context overflow ErrContextExceeded. A 403 of unknown kind is rejected
+// as a flagged one is, without ErrFlagged. Any other error fails the batch,
+// but not the evaluation of other entities.
 func failure(status int, e *apiError, se *chat.StatusError) error {
 	msg := ""
 	if e != nil {
@@ -485,10 +488,14 @@ func failure(status int, e *apiError, se *chat.StatusError) error {
 	}
 	switch {
 	case status == http.StatusForbidden && kindOf(e) == forbiddenInput:
-		return fmt.Errorf("%s: %w: %w", name, ErrFlagged, cause)
+		return chat.Rejected(fmt.Errorf("%s: %w: %w", name, ErrFlagged, cause))
 	case status == http.StatusUnauthorized, status == http.StatusPaymentRequired, status == http.StatusNotFound,
 		status == http.StatusForbidden && kindOf(e) == forbiddenAccount:
 		return fmt.Errorf("%w: %s: %w", ruleeval.ErrUnavailable, name, cause)
+	case status == http.StatusForbidden:
+		// Of a kind not recognised: taken as about this input, not the
+		// account, so it does not stop every rule.
+		return chat.Rejected(fmt.Errorf("%s: %w", name, cause))
 	case status == http.StatusBadRequest && strings.Contains(strings.ToLower(msg), "context length"):
 		return fmt.Errorf("%s: %w: %w", name, ErrContextExceeded, cause)
 	}

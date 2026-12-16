@@ -1043,3 +1043,71 @@ func TestEditedRules_SentWithTheDiff(t *testing.T) {
 		}
 	}
 }
+
+// errFlagged is the error of a transport whose server refused one request's
+// input, such as a moderation flag.
+var errFlagged = Rejected(errors.New("input flagged"))
+
+func TestEvaluateBatch_RejectedRequestFailsItsRulesOnly(t *testing.T) {
+	s := &script{reply: func(req Request, _ int) (*Reply, error) {
+		if strings.Contains(req.Messages[1].Content, "CMD-002") {
+			return nil, errFlagged
+		}
+		return text(verdicts("CMD-001", "compliant")), nil
+	}}
+	p := New(Config{Name: "test", Model: "m", MaxInputTokens: 100000, MaxRulesPerRequest: 1, Concurrency: 1}, s)
+	resp, err := batch(t, p, ruleeval.DetailViolated, rule("CMD-001"), rule("CMD-002"))
+	if err != nil {
+		t.Fatalf("a rejected request must not abort the batch: %v", err)
+	}
+	if v := resp.Verdicts["CMD-001"]; v == nil || v.Verdict != ruleeval.Compliant {
+		t.Errorf("CMD-001 = %+v, want its verdict kept", v)
+	}
+	if v, ok := resp.Verdicts["CMD-002"]; ok {
+		t.Errorf("CMD-002 = %+v, want no verdict", v)
+	}
+	var found bool
+	for _, e := range resp.Errors {
+		if errors.Is(e, ErrRequestRejected) && strings.Contains(e.Error(), "CMD-002") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("errors = %v, want the rejection naming CMD-002", resp.Errors)
+	}
+}
+
+// A rule judged on a split diff gets no verdict when one part's request is
+// rejected: that part was never judged, so the other parts' compliance
+// does not stand.
+func TestEvaluateBatch_RejectedPartDropsTheVerdict(t *testing.T) {
+	var b strings.Builder
+	for i := range 4 {
+		fmt.Fprintf(&b, "diff --git a/f%d.go b/f%d.go\n--- a/f%d.go\n+++ b/f%d.go\n@@ -0,0 +1,1 @@\n+%s\n", i, i, i, i, strings.Repeat("y", 3000))
+	}
+	s := &script{reply: func(req Request, _ int) (*Reply, error) {
+		if strings.Contains(req.Messages[1].Content, "f2.go\n---") {
+			return nil, errFlagged
+		}
+		return text(verdicts("CMD-001", "compliant")), nil
+	}}
+	p := New(Config{Name: "test", Model: "m", MaxInputTokens: 6400, MaxRulesPerRequest: 40, Concurrency: 1}, s)
+	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{Inputs: []ruleeval.RuleInput{rule("CMD-001")}, Diff: b.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := resp.Verdicts["CMD-001"]; ok {
+		t.Errorf("CMD-001 = %+v, want no verdict", v)
+	}
+	if len(resp.Errors) == 0 || !errors.Is(resp.Errors[0], ErrRequestRejected) {
+		t.Errorf("errors = %v", resp.Errors)
+	}
+}
+
+// Any other request failure still aborts the batch.
+func TestEvaluateBatch_OtherFailureAborts(t *testing.T) {
+	s := &script{reply: func(Request, int) (*Reply, error) { return nil, errors.New("connection reset") }}
+	if _, err := batch(t, newProvider(s), ruleeval.DetailViolated, rule("CMD-001")); err == nil {
+		t.Fatal("want the batch to fail")
+	}
+}

@@ -195,6 +195,35 @@ func wantRequestFailure(flag error) func(t *testing.T, _ *ruleeval.BatchResponse
 	}
 }
 
+// wantRejected checks that the request was rejected without failing the
+// batch: the rule gets no verdict, and an error in resp.Errors that wraps
+// chat.ErrRequestRejected, and flag when set, and is not
+// ruleeval.ErrUnavailable.
+func wantRejected(flag error) func(t *testing.T, resp *ruleeval.BatchResponse, err error, _ *openrouter.Provider, _ *replay.Transport) {
+	return func(t *testing.T, resp *ruleeval.BatchResponse, err error, _ *openrouter.Provider, _ *replay.Transport) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("err = %v, want the batch to go on", err)
+		}
+		if v, ok := resp.Verdicts["CMD-001"]; ok {
+			t.Errorf("verdict = %+v, want none", v)
+		}
+		if len(resp.Errors) != 1 {
+			t.Fatalf("errors = %v, want one", resp.Errors)
+		}
+		e := resp.Errors[0]
+		if !errors.Is(e, chat.ErrRequestRejected) || errors.Is(e, ruleeval.ErrUnavailable) {
+			t.Errorf("error = %v, want a rejection", e)
+		}
+		if flag != nil && !errors.Is(e, flag) {
+			t.Errorf("error = %v, want %v", e, flag)
+		}
+		if flag == nil && errors.Is(e, openrouter.ErrFlagged) {
+			t.Errorf("error = %v, not a flag", e)
+		}
+	}
+}
+
 func wantVerdict(v ruleeval.Verdict, requests int) func(t *testing.T, resp *ruleeval.BatchResponse, err error, p *openrouter.Provider, _ *replay.Transport) {
 	return func(t *testing.T, resp *ruleeval.BatchResponse, err error, p *openrouter.Provider, _ *replay.Transport) {
 		t.Helper()
@@ -301,13 +330,13 @@ func scenarios() []scenario {
 			name:   "moderation_flagged",
 			script: fail(403, apiError(403, "anthropic/claude-x requires moderation on Synthetic. Your input was flagged for \"violence\".", moderation)),
 			check: func(t *testing.T, resp *ruleeval.BatchResponse, err error, p *openrouter.Provider, rt *replay.Transport) {
-				wantRequestFailure(openrouter.ErrFlagged)(t, resp, err, p, rt)
+				wantRejected(openrouter.ErrFlagged)(t, resp, err, p, rt)
 				if n := rt.Requests(); n != 1 {
 					t.Errorf("sent %d requests, want 1", n)
 				}
 				var se *chat.StatusError
-				if !errors.As(err, &se) || se.Status != http.StatusForbidden {
-					t.Errorf("err = %v does not wrap the 403", err)
+				if len(resp.Errors) == 0 || !errors.As(resp.Errors[0], &se) || se.Status != http.StatusForbidden {
+					t.Errorf("errors = %v do not wrap the 403", resp.Errors)
 				}
 			},
 		},
@@ -317,14 +346,14 @@ func scenarios() []scenario {
 			name: "guardrail_content_blocked",
 			script: fail(403, apiError(403, "Request blocked: prompt injection patterns detected",
 				map[string]any{"patterns": []string{"ignore all previous instructions"}})),
-			check: wantRequestFailure(openrouter.ErrFlagged),
+			check: wantRejected(openrouter.ErrFlagged),
 		},
 		{
 			// A content filter's block that happens to quote account words
 			// is still about the input.
 			name:   "content_filter_blocked",
 			script: fail(403, apiError(403, "Request blocked: content not allowed (matched keyword list, limit 0)", nil)),
-			check:  wantRequestFailure(openrouter.ErrFlagged),
+			check:  wantRejected(openrouter.ErrFlagged),
 		},
 		{
 			// A 403 that names neither the input nor the account fails its
@@ -332,7 +361,7 @@ func scenarios() []scenario {
 			// rule on what may be one flagged input.
 			name:   "forbidden_unknown",
 			script: fail(403, apiError(403, "Forbidden", nil)),
-			check:  wantRequestFailure(nil),
+			check:  wantRejected(nil),
 		},
 		{
 			// A failure after the backend accepted the request comes in a
@@ -349,7 +378,7 @@ func scenarios() []scenario {
 		{
 			name:   "moderation_in_200",
 			script: fail(200, apiError(403, "Your input was flagged.", moderation)),
-			check:  wantRequestFailure(openrouter.ErrFlagged),
+			check:  wantRejected(openrouter.ErrFlagged),
 		},
 		{
 			name: "choice_error",
@@ -714,13 +743,20 @@ func TestEvaluator_ModerationFailsOneEntity(t *testing.T) {
 			re002 = append(re002, d.Message)
 		}
 	}
-	if len(re002) != 1 || !strings.Contains(re002[0], "FLAG-001") || !strings.Contains(re002[0], openrouter.ErrFlagged.Error()) {
-		t.Fatalf("RE002 = %q, want one for FLAG-001, flagged", re002)
+	var flagged bool
+	for _, m := range re002 {
+		if !strings.Contains(m, "FLAG") {
+			t.Errorf("RE002 %q is not about FLAG-001", m)
+		}
+		flagged = flagged || strings.Contains(m, openrouter.ErrFlagged.Error())
+	}
+	if !flagged {
+		t.Fatalf("RE002 = %q, want FLAG-001 reported flagged", re002)
 	}
 	// A caller stops evaluating on ruleeval.ErrUnavailable, as its doc
-	// says: a flag must not read as one.
-	if err := callErrs["FLAG"]; !errors.Is(err, openrouter.ErrFlagged) || errors.Is(err, ruleeval.ErrUnavailable) {
-		t.Errorf("FLAG call error = %v, want ErrFlagged and not ErrUnavailable", err)
+	// says: a flag fails its rules, not the call.
+	if err := callErrs["FLAG"]; err != nil {
+		t.Errorf("FLAG call error = %v", err)
 	}
 	if err := callErrs["CMD"]; err != nil {
 		t.Errorf("CMD call error = %v", err)

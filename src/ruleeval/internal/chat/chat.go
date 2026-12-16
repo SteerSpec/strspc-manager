@@ -63,7 +63,20 @@ var (
 	// ErrContextExceeded is returned when the request did not fit the
 	// model's context window despite chunking.
 	ErrContextExceeded = errors.New("request exceeded the model context window")
+	// ErrRequestRejected, wrapped by a Transport's error (see Rejected),
+	// says the server refused this request's input, as a moderation flag
+	// does, while other requests may still succeed. EvaluateBatch then
+	// fails the rules of that request only, instead of the batch.
+	ErrRequestRejected = errors.New("request rejected")
 )
+
+// Rejected marks err as ErrRequestRejected, keeping its message.
+func Rejected(err error) error { return rejected{err} }
+
+type rejected struct{ err error }
+
+func (r rejected) Error() string   { return r.err.Error() }
+func (r rejected) Unwrap() []error { return []error{r.err, ErrRequestRejected} }
 
 // Message is one turn of a conversation.
 type Message struct {
@@ -97,7 +110,8 @@ type Reply struct {
 // (a truncated reply, a refusal), so that its usage is counted. Errors are
 // classified: credentials, a missing model or an unreachable local server
 // wrap ruleeval.ErrUnavailable; a refusal, a truncated reply or a context
-// overflow wrap the sentinels of this package.
+// overflow wrap the sentinels of this package; an input the server refused
+// is marked with Rejected.
 type Transport interface {
 	Send(ctx context.Context, req Request) (*Reply, error)
 }
@@ -310,10 +324,14 @@ func modeFor(req ruleeval.BatchRequest) mode {
 // EvaluateBatch evaluates all rules in req against req.Diff, or when
 // req.Files is set audits them against those files. Rules are split into
 // groups of MaxRulesPerRequest and the diff into chunks that fit the input
-// budget; every chunk×group pair is one request. Any request failure aborts
-// the batch (the evaluator reports it per rule). Hunks too large to send
-// are skipped and reported in BatchResponse.Errors. A file set too large
-// for one request is audited in parts (audit.InParts).
+// budget; every chunk×group pair is one request. A request failure aborts
+// the batch (the evaluator reports it per rule), except one the server
+// rejected (ErrRequestRejected): the rules of that request get no verdict,
+// from any chunk, and an error in BatchResponse.Errors, while the other
+// rules keep theirs. A multi-part audit (audit.InParts) aborts on any
+// failure. Hunks too large to send are skipped and reported in
+// BatchResponse.Errors. A file set too large for one request is audited in
+// parts (audit.InParts).
 func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest) (*ruleeval.BatchResponse, error) {
 	out := &ruleeval.BatchResponse{Verdicts: map[string]*ruleeval.EvalResponse{}}
 	if len(req.Inputs) == 0 {
@@ -357,12 +375,27 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 		var err error
 		it := items[i]
 		results[i], err = p.call(ctx, m, block(chunks[it.chunk]), groups[it.group], blocks[it.group], req.Detail)
+		if err != nil && errors.Is(err, ErrRequestRejected) && !errors.Is(err, ruleeval.ErrUnavailable) && ctx.Err() == nil {
+			results[i], err = &groupResult{rejected: err}, nil
+		}
 		return err
 	}); err != nil {
 		return nil, err
 	}
 
+	// A rule whose request was rejected in any chunk was not judged on that
+	// chunk, so what the other chunks found does not stand.
+	rejected := map[string]bool{}
 	for i, it := range items {
+		if r := results[i].rejected; r != nil {
+			ids := ruleIDs(groups[it.group])
+			for _, id := range ids {
+				rejected[id] = true
+			}
+			out.Errors = append(out.Errors, fmt.Errorf("rules %s got no verdict: the request for %s %d of %d failed: %w",
+				strings.Join(ids, ", "), m.part, it.chunk+1, len(chunks), r))
+			continue
+		}
 		out.Errors = append(out.Errors, results[i].errors...)
 		requested := map[string]bool{}
 		for _, in := range groups[it.group] {
@@ -385,6 +418,9 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 					"provider returned no verdict for rule %s in %s %d of %d", in.Rule.ID, m.part, it.chunk+1, len(chunks)))
 			}
 		}
+	}
+	for id := range rejected {
+		delete(out.Verdicts, id)
 	}
 	return out, nil
 }
@@ -520,6 +556,9 @@ type verdict struct {
 type groupResult struct {
 	verdicts []verdict
 	errors   []error
+	// rejected is the error of a verdict request the server rejected
+	// (ErrRequestRejected); verdicts and errors are then empty.
+	rejected error
 }
 
 // call evaluates one rendered diff or files block against one group of
