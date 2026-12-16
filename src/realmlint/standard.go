@@ -196,8 +196,9 @@ func checkRealmNoteRefs(rf *entity.RealmFile, realmPath string, res *result.Resu
 // checkManifestHash runs RM025 and RM037: a manifest has a hash (RLMMNFST-013),
 // the one ComputeRealmHash gives for it. A manifest without one is RM037, Info
 // so that strict mode doesn't fail the Realms written before their writers
-// hashed (entityops.MarshalRealmManifest does); it becomes an Error once they
-// carry one.
+// hashed (entityops.MarshalRealmManifest does). Its severity is to be raised
+// once the CLI hashes every manifest it writes. A manifest with a hash gets no
+// RM037; a wrong one is RM025.
 func checkManifestHash(rf *entity.RealmFile, data []byte, realmPath string, res *result.Result) {
 	if rf.Hash == "" {
 		res.Add(result.Diagnostic{
