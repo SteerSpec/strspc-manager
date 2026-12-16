@@ -196,6 +196,7 @@ RD034 active unchanged-text-cites-changed-rule
 RD035 active realm-version-lowered
 RD036 active applies-to-note-changed-after-draft
 RD037 active added-by-changed-contributor
+RD038 active note-too-long
 RE008 active run-stopped-rule-unjudged
 RR027 active override-target-already-overridden
 RM036 active contributors-share-github-id
