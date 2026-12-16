@@ -242,6 +242,12 @@ const (
 	// of a Standard Realm (STDRLM-011), whatever its state; EntityID and RuleID
 	// are set.
 	EventStandardRule
+	// EventOutOfScope reports a rule judged not_applicable by the Evaluator
+	// itself, with no cache lookup and no request: its source has scope
+	// local, and the diff, or the file set of an audit, touches no file
+	// under the source's directory (SPCFGSRC-005). EntityID, RuleID and
+	// Response are set.
+	EventOutOfScope
 )
 
 // Event describes something the Evaluator did.
@@ -256,6 +262,10 @@ type Event struct {
 	RuleIDs []string
 	// Err is the failure, if any.
 	Err error
+	// Response is the verdict the Evaluator decided without the provider,
+	// for EventOutOfScope, so that a caller recording the provider's
+	// verdicts records it too.
+	Response *EvalResponse
 }
 
 // Observer receives Events as evaluation progresses. Implementations must
