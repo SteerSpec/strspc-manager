@@ -19,7 +19,7 @@
       "added_by": "t",
       "added_at": "2026-10-29",
       "supersedes": null,
-      "overrides": "dev.y:ACCT-001"
+      "overrides": "dev.z:BASE-003"
     },
     {
       "id": "SAV-002",

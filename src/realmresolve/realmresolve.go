@@ -3,7 +3,7 @@
 // caches results, and detects EUID collisions across dependent Realms
 // (RR001–RR012). It also resolves the inheritance chains of the Realm's
 // entities across Realms, loading dependencies of dependencies on demand
-// (RR013–RR016, RR027, RR028), checks the realm-qualified references in their relation notes
+// (RR013–RR016, RR027–RR029), checks the realm-qualified references in their relation notes
 // and bodies (RR017–RR021), and checks both against entity visibility
 // (RR022–RR025). A local dependency source must stay inside its root
 // (RR030, WithSourceRoot).
