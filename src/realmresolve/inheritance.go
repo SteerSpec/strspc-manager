@@ -559,7 +559,7 @@ func (s *chainState) dependency(n *node, realmID string) (dep *ResolvedRealm, de
 		}
 		sub := &RealmResolver{cfg: s.r.cfg}
 		sub.cfg.Origin = n.realm.origin
-		d := sub.resolveDep(s.ctx, decl, n.realm.Dir, n.realm.Dir, s.res)
+		d := sub.resolveDep(s.ctx, decl, n.realm.Dir, n.realm.Dir, n.realm.root, s.res)
 		s.loaded[key] = d
 		return d, true
 	}
@@ -605,13 +605,23 @@ func (s *chainState) depNode(dep *ResolvedRealm) *node {
 	}
 	n := &node{
 		realm: dep, ns: dep.Realm.Realm.ID, subRealmIDs: subRealmIDs(dep.Realm), entities: dep.Entities,
-		parent: entity.ParentRealmUsing(dep.Dir, dep.Realm.Realm.ID, s.r.cfg.ReadFile), subManifests: dependencySubManifests(dep, s.r.cfg.ReadFile),
+		parent: s.dependencyParent(dep), subManifests: dependencySubManifests(dep, s.r.cfg.ReadFile),
 		kindRoot: dep.Dir, read: s.r.cfg.ReadFile,
 	}
 	n.known = map[string]*entity.RealmFile{dep.Dir: dep.Realm}
 	maps.Copy(n.known, n.subManifests)
 	s.nodes[dep] = n
 	return n
+}
+
+// dependencyParent returns the manifest of the Realm that lists dep as a
+// sub-realm (entity.ParentRealmUsing), read only when its directory is inside
+// dep's root.
+func (s *chainState) dependencyParent(dep *ResolvedRealm) *entity.RealmFile {
+	if parent, err := realDir(filepath.Dir(dep.Dir)); err != nil || dep.root == "" || !within(dep.root, parent) {
+		return nil
+	}
+	return entity.ParentRealmUsing(dep.Dir, dep.Realm.Realm.ID, s.r.cfg.ReadFile)
 }
 
 // depVersion returns the version deps declares for realmID.

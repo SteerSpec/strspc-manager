@@ -665,6 +665,15 @@ var goCases = []goCase{
 		},
 	},
 	{
+		name: "realm-resolve reports a local source not inside its root",
+		want: []string{"RR030 error"},
+		run: func(t *testing.T) *result.Result {
+			rf := manifestWith(entity.RealmDep{RealmID: "dev.steerspec.qa.far", Version: "1.0.0", Source: "../"})
+			_, res := realmresolve.New(realmresolve.WithSourceRoot(soundRealm)).Resolve(t.Context(), rf, soundRealm)
+			return res
+		},
+	},
+	{
 		name: "realm-resolve reports an unreadable entity file",
 		want: []string{"RR002 error"},
 		run: func(t *testing.T) *result.Result {
