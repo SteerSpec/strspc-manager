@@ -185,6 +185,11 @@ type Usage struct {
 	// the diff with the single rule in focus: violations, and with
 	// DetailCompliant compliant verdicts too.
 	Withdrawn int
+	// Cost is what the provider reported charging for the calls, in US
+	// dollars (OpenRouter's usage.cost, whose credits are denominated in
+	// USD). It is zero from a provider that reports none, which is every
+	// provider but openrouter.
+	Cost float64 `json:",omitempty"`
 }
 
 // Add accumulates o into u.
@@ -195,6 +200,7 @@ func (u *Usage) Add(o Usage) {
 	u.CacheReadTokens += o.CacheReadTokens
 	u.CacheWriteTokens += o.CacheWriteTokens
 	u.Requests += o.Requests
+	u.Cost += o.Cost
 }
 
 // UsageReporter is an optional capability of a Provider that tracks usage.
@@ -295,7 +301,8 @@ var DefaultEvaluateStates = []string{"D", "P", "I"}
 // are bookkeeping: they are omitted from the rules block and from CacheKey, so
 // adding a mapping to a standard (NTE-018) keeps a rule's cached verdicts. A
 // Rule the diff edits is sent apart, as an EditedRule, with every Note of any
-// type.
+// type; a `reference` or `structured` Note there is context, and the
+// evaluator does not judge code against it (NTE-019/01, NTE-039/01).
 var PromptNoteTypes = []string{"applies_to", "rationale", "example", "counter_example", "clarification", "extends"}
 
 // CacheKey derives the cache key for one rule evaluated against one diff.

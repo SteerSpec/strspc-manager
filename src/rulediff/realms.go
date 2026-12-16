@@ -31,8 +31,8 @@ const manifestName = "realm.json"
 //   - RD028: the kind of a Realm changed, by its field or by the manifests
 //     around a file that was already there. A Standard Realm's rules aren't
 //     evaluated (STDRLM-011), so this is how evaluation would be switched off.
-//   - RD029, and RD011, RD013, RD014 and RD015: Realm Notes (NTE-035, NTE-008,
-//     NTE-009).
+//   - RD029, and RD011, RD013, RD014, RD015 and RD038: Realm Notes (NTE-035,
+//     NTE-008, NTE-009, NTE-050).
 //   - RD030: a Draft rule of a Standard Realm came to supersede a rule that is
 //     not Published after the change, or a rule left Draft superseding one
 //     that was not Published before it (STDRLM-017).
@@ -1187,9 +1187,10 @@ func checkSupersedesPublished(base, head *entity.File, res *result.Result, path,
 // checkRealmNotes runs the note checks on the Realm Notes of one manifest:
 // none is removed (RD014), each change moves the revision by one (RD013), a new
 // one starts at 0 with an author (RD015, RD011), an author changes only to
-// another identifier of the same contributor (RD037), and the only change of
-// type or ref is an exclusion's withdrawal to reference, which keeps ref and
-// content (RD029, NTE-035). RD023 reads contributors and RD037 addedBy.
+// another identifier of the same contributor (RD037), one added or changed in
+// content or type holds at most 800 code points (RD038, NTE-050), and the only
+// change of type or ref is an exclusion's withdrawal to reference, which keeps
+// ref and content (RD029, NTE-035). RD023 reads contributors and RD037 addedBy.
 func checkRealmNotes(baseNotes, headNotes []entity.RealmNote, contributors, addedBy []entity.Contributor, res *result.Result, path string) {
 	before := make(map[string]entity.RealmNote, len(baseNotes))
 	for _, n := range baseNotes {
@@ -1199,11 +1200,14 @@ func checkRealmNotes(baseNotes, headNotes []entity.RealmNote, contributors, adde
 	for _, h := range headNotes {
 		kept[h.ID] = true
 		notePath := path + "/notes/" + h.ID
-		asNote := entity.Note{Type: h.Type, Content: h.Content, AddedBy: h.AddedBy, Revision: h.Revision}
+		asNote := entity.Note{ID: h.ID, Type: h.Type, Content: h.Content, AddedBy: h.AddedBy, Revision: h.Revision}
 		var msg string
 		if b, ok := before[h.ID]; ok {
 			checkNoteRevision(entity.Note{Type: b.Type, Content: b.Content, Revision: b.Revision}, asNote, res, notePath)
 			checkAddedByChange("Realm Note", b.AddedBy, h.AddedBy, addedBy, res, notePath)
+			if h.Content != b.Content || h.Type != b.Type {
+				checkNoteLength("Realm Note", h.ID, h.Type, h.Content, res, notePath)
+			}
 			withdrawn := b.Type == entity.NoteTypeExclusion && h.Type == entity.NoteTypeReference
 			switch {
 			case h.Ref != b.Ref:

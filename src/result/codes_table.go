@@ -140,7 +140,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-lint",
 		Severity: "Warning",
 		Title:    "Inheritance target not found",
-		Summary:  "An unqualified `inherits` target is not an entity in the scanned files, or an `overrides` target, bare or qualified with a Realm of those files, is not a rule in them.",
+		Summary:  "An `inherits` target is not an entity in the scanned files, or an `overrides` target not a rule in them, where the target is bare or qualified with a Realm of those files.",
 		Fix:      "Correct the target, or qualify it with its Realm, as in `<realm-id>:<EUID>-NNN`, if it lives in a dependency.",
 	},
 	{
@@ -156,7 +156,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-lint",
 		Severity: "Error",
 		Title:    "Inheritance chain invalid",
-		Summary:  "An `inherits` chain followed through the scanned files (or, for a single file, through its own entities) is cyclic or longer than three hops.",
+		Summary:  "An `inherits` chain followed through the scanned files (or, for a single file, through its own entities), reading a target qualified with a Realm of those files as its bare EUID, is cyclic or longer than three hops.",
 		Fix:      "Change `inherits` so the chain visits no entity twice and ends within three hops.",
 	},
 	{
@@ -767,6 +767,14 @@ var codeTable = []CodeInfo{
 		Title:    "Author changed to another contributor",
 		Summary:  "The `added_by` of a rule, note or Realm Note present in the base changed from a contributor identifier to a value that is not another identifier of the same contributor (CTRB-011): the same GitHub login in another case, or one that an entry of the Realm's contributors holding the same `github_id` names, an entry with the old one's `github_id` naming the old (CTRB-008). Where the Realm declares no contributors, only a change of case passes. The contributors are those of the Realm that holds the file or manifest in base, its parent's for a sub-realm its parent lists there (CTRB-006), or, where no Realm holds it in base, the `WithAddedByContributors` list, else the `WithContributors` one; head's manifests and realm IDs don't change which list is read. `Compare` and `Diff` read the `WithAddedByContributors` list when given, else the `WithContributors` one. An old value that is not a contributor identifier changes only to one, as RL032 asks; an `override_ack` note is RD033's.",
 		Fix:      "Restore the `added_by`. To follow a rename at the provider, first list the new identifier in the Realm's contributors as an entry with the same `github_id` as the old one's, then rewrite `added_by` in a later change.",
+	},
+	{
+		Code:     "RD038",
+		Module:   "rule-diff",
+		Severity: "Error",
+		Title:    "Note too long",
+		Summary:  "A note or Realm Note of a type other than `structured` holds more than 800 Unicode code points after a change that added it or changed its content or type (NTE-050). A long note the change leaves as it is, or only moves to another rule or reattributes, is not reported; one retyped with its content as it was is, a `standard` note withdrawn to `reference` included.",
+		Fix:      "Shorten the note to 800 code points or fewer, or split what it says across several notes.",
 	},
 	{
 		Code:     "RM001",
