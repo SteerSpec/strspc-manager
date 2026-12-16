@@ -188,7 +188,7 @@ func TestResolveInheritance_TargetAlreadyReplaced(t *testing.T) {
 // that is not Abandoned, Retired or Terminated, a Draft and a superseded one
 // included, fails when its target declares `overrides` (RR029), whatever the
 // target's state, and on top of what the target's state already reports
-// (RR016, RR028). A target that declares no `overrides` passes.
+// (RR016, RR027, RR028). A target that declares no `overrides` passes.
 func TestResolveInheritance_OverrideOfOverride(t *testing.T) {
 	_, res := New().Resolve(context.Background(), loadTestRealm(t, "inherit-chained"), absTestdata(t, "inherit-chained"))
 
@@ -197,6 +197,10 @@ func TestResolveInheritance_OverrideOfOverride(t *testing.T) {
 		code, msg string
 		sev       result.Severity
 	}{
+		// WTOP inherits XTOP, whose Published and Implemented overrides
+		// already replace YMID-001 (RUL-040).
+		{"RR029", `rule WTOP-001 overrides "YMID-001": dev.c:YMID-001 in YMID ` + fmt.Sprintf(why, "ZBASE-001"), result.Error},
+		{"RR027", `rule WTOP-001 overrides "YMID-001": dev.c:YMID-001 is already replaced by dev.c:XTOP-002 in XTOP, dev.c:XTOP-003 in XTOP, dev.c:XTOP-010 in XTOP, dev.c:XTOP-011 in XTOP, so this override replaces nothing (RUL-040)`, result.Warning},
 		{"RR029", `rule XTOP-001 overrides "YMID-001": dev.c:YMID-001 in YMID ` + fmt.Sprintf(why, "ZBASE-001"), result.Error},
 		{"RR029", `rule XTOP-002 overrides "YMID-001": dev.c:YMID-001 in YMID ` + fmt.Sprintf(why, "ZBASE-001"), result.Error},
 		{"RR029", `rule XTOP-003 overrides "YMID-001": dev.c:YMID-001 in YMID ` + fmt.Sprintf(why, "ZBASE-001"), result.Error},
