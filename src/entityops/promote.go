@@ -30,7 +30,7 @@ type PromoteOptions struct {
 	// its `supersedes` chain loops, directly or through other rules (RUL-034),
 	// or it names a rule of its entity that is missing or isn't Published. In a Standard Realm a superseding fix terminates the
 	// rule it supersedes with or without it (STDRLM-013), and it still refuses
-	// a rule that supersedes none.
+	// a rule that supersedes none or whose chain loops.
 	TerminateSuperseded bool
 }
 
@@ -110,6 +110,11 @@ func promote(f *entity.File, ruleID string, standard, terminate bool) error {
 // later in the change, so it meets the condition RULST-012 puts on that move.
 func supersededToTerminate(f *entity.File, r *entity.Rule, standard, terminate bool) (*entity.Rule, error) {
 	supersedes := r.Supersedes != nil && *r.Supersedes != ""
+	if terminate {
+		if loop := supersedesLoop(f, r); loop != "" {
+			return nil, fmt.Errorf("rule %q: its supersedes chain loops (RUL-034): %s", r.ID, loop)
+		}
+	}
 	if standard && supersedes {
 		old, err := findRule(f, *r.Supersedes)
 		if err != nil {
@@ -125,9 +130,6 @@ func supersededToTerminate(f *entity.File, r *entity.Rule, standard, terminate b
 	}
 	if !supersedes {
 		return nil, fmt.Errorf("rule %q supersedes no rule: there is no superseded rule to terminate", r.ID)
-	}
-	if loop := supersedesLoop(f, r); loop != "" {
-		return nil, fmt.Errorf("rule %q: its supersedes chain loops (RUL-034): %s", r.ID, loop)
 	}
 	old, err := findRule(f, *r.Supersedes)
 	if err != nil {

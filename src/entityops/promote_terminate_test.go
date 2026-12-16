@@ -238,8 +238,8 @@ func TestPromoteRuleWith_TerminateSupersededOff(t *testing.T) {
 // In a Standard Realm TerminateSuperseded changes nothing for a fix: one
 // entering Published terminates the rule it supersedes either way
 // (STDRLM-013), and any other state of that rule is refused with the same
-// error (STDRLM-017). A rule that supersedes none is refused with the option,
-// as elsewhere (TestPromoteRuleWith_TerminateSuperseded).
+// error (STDRLM-017). A rule that supersedes none, or whose chain loops, is
+// refused with the option, as elsewhere (TestPromoteRuleWith_TerminateSuperseded).
 func TestPromoteRuleWith_TerminateSupersededStandard(t *testing.T) {
 	for _, old := range []string{entity.StatePublished, entity.StateImplemented, entity.StateRetired, entity.StateTerminated} {
 		t.Run(old, func(t *testing.T) {
@@ -266,5 +266,23 @@ func TestPromoteRuleWith_TerminateSupersededStandard(t *testing.T) {
 				t.Errorf("version %q without the option, %q with it", a, b)
 			}
 		})
+	}
+}
+
+// The option refuses a `supersedes` loop in a Standard Realm too (RUL-034):
+// a fix whose Published predecessor supersedes it back is not promoted.
+func TestPromoteRuleWith_TerminateSupersededStandardLoop(t *testing.T) {
+	f := publishedWith(t)
+	if _, err := SupersedeRuleWith(f, "V01S01-001", "The system MUST encode all output.", "github:alice", SupersedeOptions{Realm: asvs()}); err != nil {
+		t.Fatal(err)
+	}
+	back := "V01S01-002"
+	f.Rules[0].Supersedes = &back
+	err := PromoteRuleWith(f, "V01S01-002", PromoteOptions{Realm: asvs(), TerminateSuperseded: true})
+	if err == nil || !strings.Contains(err.Error(), "RUL-034") {
+		t.Fatalf("err = %v, want a RUL-034 refusal", err)
+	}
+	if f.Rules[0].State != entity.StatePublished || f.Rules[1].State != entity.StateDraft {
+		t.Errorf("states %q, %q, want P, D", f.Rules[0].State, f.Rules[1].State)
 	}
 }
