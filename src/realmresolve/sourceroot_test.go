@@ -236,6 +236,15 @@ func TestResolve_NamedSourceRootMustHoldTheRealm(t *testing.T) {
 	}
 }
 
+// A named root does not hold a realm directory that does not resolve.
+func TestTreeSourceRoot_NamedRootAndUnresolvedRealmDir(t *testing.T) {
+	dir := t.TempDir()
+	r := New(WithSourceRoot(dir))
+	if root, err := r.treeSourceRoot(filepath.Join(dir, "missing")); err == nil {
+		t.Fatalf("got root %q, want an error", root)
+	}
+}
+
 // A directory is a repository when its .git is a directory holding HEAD, or
 // a file naming a gitdir that exists.
 func TestResolve_LocalSourceRootRepositoryMarkers(t *testing.T) {

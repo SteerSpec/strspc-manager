@@ -25,9 +25,10 @@ func realDir(dir string) (string, error) {
 // rootDir; with none named, the materialised subtree itself for a Realm with
 // an origin, whose sources that leave it are rebased on the origin repository
 // instead; otherwise the innermost git repository holding rootDir (repoTop),
-// or rootDir itself when no repository holds it. The result has its links evaluated. It is "" with no error
-// when rootDir does not resolve: no local source can be checked then, so
-// none is resolved.
+// or rootDir itself when no repository holds it. The result has its links
+// evaluated. A named root does not hold a rootDir that does not resolve. With
+// none named, the result is "" with no error when rootDir does not resolve:
+// no local source can be checked then, so none is resolved.
 func (r *RealmResolver) treeSourceRoot(rootDir string) (string, error) {
 	d, dirErr := realDir(rootDir)
 	if r.cfg.SourceRoot != "" {
@@ -35,7 +36,10 @@ func (r *RealmResolver) treeSourceRoot(rootDir string) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("source root %q: %w", r.cfg.SourceRoot, err)
 		}
-		if dirErr == nil && !within(root, d) {
+		if dirErr != nil {
+			return "", fmt.Errorf("source root %q: realm directory %q: %w", r.cfg.SourceRoot, rootDir, dirErr)
+		}
+		if !within(root, d) {
 			return "", fmt.Errorf("source root %q does not hold the realm directory %q", r.cfg.SourceRoot, rootDir)
 		}
 		return root, nil
