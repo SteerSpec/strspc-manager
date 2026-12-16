@@ -91,3 +91,25 @@ func TestCreatedDeleted(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitFileDiffs(t *testing.T) {
+	gitA, gitB := fileDiff("a.go", hunk(1, "x")), fileDiff("b.go", hunk(1, "y"))
+	plainA := "--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n--- not a header\n+++ nor this\n"
+	plainB := "--- a/b.go\t2026-01-01\n+++ b/b.go\t2026-01-02\n@@ -1 +1 @@\n-y\n+z\n\\ No newline at end of file\n"
+	for name, tc := range map[string]struct {
+		diff string
+		want []string
+	}{
+		"git":          {gitA + gitB, []string{gitA, gitB}},
+		"plain":        {plainA + plainB, []string{plainA, plainB}},
+		"preamble":     {"note\n" + gitA, []string{"note\n", gitA}},
+		"empty":        {"", nil},
+		"one plain":    {plainB, []string{plainB}},
+		"short hunk":   {"--- a/a.go\n+++ b/a.go\n@@ -1,5 +1,5 @@\n-a\n+b\n" + gitB, []string{"--- a/a.go\n+++ b/a.go\n@@ -1,5 +1,5 @@\n-a\n+b\n", gitB}},
+		"unread count": {"--- a/a.go\n+++ b/a.go\n@@ -1,x +1 @@\n-a\n" + plainB, []string{"--- a/a.go\n+++ b/a.go\n@@ -1,x +1 @@\n-a\n", plainB}},
+	} {
+		if got := SplitFileDiffs(tc.diff); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: SplitFileDiffs = %q, want %q", name, got, tc.want)
+		}
+	}
+}

@@ -281,6 +281,29 @@ func TestEditedRules_Renamed(t *testing.T) {
 	}
 }
 
+// A plain unified diff has no "diff --git" lines: each of its files starts
+// at its "---" line, and a hunk belongs to its own file.
+func TestEditedRules_PlainDiff(t *testing.T) {
+	one := lineOf(t, `"body": "Body one."`, 1)
+	version := lineOf(t, `"version": "1.0.0"`, 1)
+	plain := func(path string, hunks ...string) string {
+		return "--- a/" + path + "\n+++ b/" + path + "\n" + strings.Join(hunks, "")
+	}
+	other := "rules/core/RUL.json"
+	cases := map[string]struct {
+		diff string
+		want []string
+	}{
+		"rule file second": {plain(other, "@@ -1 +1 @@\n-a\n+b\n") + plain(editedPath, replaceHunk(one, "x")), []string{"NTE:NTE-001"}},
+		"rule file first":  {plain(editedPath, replaceHunk(version, `    "version": "0.9.0"`)) + plain(other, replaceHunk(one, "x")), []string{}},
+	}
+	for name, tc := range cases {
+		if got := ruleeval.EditedRules(tc.diff, ruleFiles); !reflect.DeepEqual(editedIDs(got), tc.want) {
+			t.Errorf("%s: EditedRules = %v, want %v", name, editedIDs(got), tc.want)
+		}
+	}
+}
+
 // compliantA is a batch provider that judges A-001 compliant.
 func compliantA() *batchProvider {
 	return &batchProvider{responses: map[string]*ruleeval.EvalResponse{"A-001": {Verdict: ruleeval.Compliant}}}

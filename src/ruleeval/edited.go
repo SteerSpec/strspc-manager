@@ -66,7 +66,7 @@ func EditedRules(diff string, files []RuleFile) []EditedRule {
 	}
 	var out []EditedRule
 	seen := map[string]bool{}
-	for _, fd := range gitdiff.SplitFiles(diff) {
+	for _, fd := range gitdiff.SplitFileDiffs(diff) {
 		path := gitdiff.Path(fd)
 		content, ok := byPath[path]
 		if !ok || seen[path] || gitdiff.Created(fd) || gitdiff.Deleted(fd) {

@@ -108,3 +108,66 @@ func hasHeaderLine(header, prefix string) bool {
 	}
 	return false
 }
+
+// SplitFileDiffs splits a unified diff into its file diffs, as SplitFiles
+// does, and also splits a plain unified diff, which has no "diff --git"
+// lines: there a file starts at a "---" line that follows the "+++" line of
+// the file before. Hunks are skipped by their line counts, so a removed or
+// added line that reads like a header ("--- a/x") stays in its hunk. Any
+// preamble before the first file becomes its own element.
+func SplitFileDiffs(diff string) []string {
+	var files []string
+	var cur strings.Builder
+	var oldLeft, newLeft int
+	inHunk, newSide := false, false
+	flush := func() {
+		if cur.Len() > 0 {
+			files = append(files, cur.String())
+			cur.Reset()
+		}
+		newSide = false
+	}
+	for _, raw := range strings.SplitAfter(diff, "\n") {
+		if raw == "" {
+			continue // after the final newline
+		}
+		line := strings.TrimRight(raw, "\r\n")
+		if inHunk {
+			switch {
+			case line == "" || line[0] == ' ':
+				oldLeft--
+				newLeft--
+			case line[0] == '-':
+				oldLeft--
+			case line[0] == '+':
+				newLeft--
+			case line[0] == '\\': // "\ No newline at end of file"
+			default:
+				inHunk = false // the counts were wrong: read it as a header line
+			}
+			if inHunk {
+				inHunk = oldLeft > 0 || newLeft > 0
+				cur.WriteString(raw)
+				continue
+			}
+		}
+		switch {
+		case strings.HasPrefix(line, "diff --git "):
+			flush()
+		case strings.HasPrefix(line, "--- "):
+			if newSide {
+				flush()
+			}
+		case strings.HasPrefix(line, "+++ "):
+			newSide = true
+		case strings.HasPrefix(line, "@@"):
+			if m := hunkHeader.FindStringSubmatch(line); m != nil {
+				oldLeft, newLeft = hunkCount(m[1]), hunkCount(m[2])
+				inHunk = oldLeft > 0 || newLeft > 0
+			}
+		}
+		cur.WriteString(raw)
+	}
+	flush()
+	return files
+}
