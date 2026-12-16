@@ -301,7 +301,8 @@ var DefaultEvaluateStates = []string{"D", "P", "I"}
 // are bookkeeping: they are omitted from the rules block and from CacheKey, so
 // adding a mapping to a standard (NTE-018) keeps a rule's cached verdicts. A
 // Rule the diff edits is sent apart, as an EditedRule, with every Note of any
-// type.
+// type; a `reference` or `structured` Note there is context, and the
+// evaluator does not judge code against it (NTE-019/01, NTE-039/01).
 var PromptNoteTypes = []string{"applies_to", "rationale", "example", "counter_example", "clarification", "extends"}
 
 // CacheKey derives the cache key for one rule evaluated against one diff.

@@ -160,7 +160,7 @@ Notes are stored in the same entity file as the rules they reference and are edi
 - A `standard` note changes type only to or from `reference`. A withdrawal to `reference` keeps the content (NTE-017, NTE-019).
 - Note IDs under a rule are sequential from `01`. Since no note is ever removed, an ID is never reused.
 
-The evaluator receives the note types listed in `ruleeval.PromptNoteTypes`, every note of those types; there is no latest-wins selection. The other types are bookkeeping: they stay out of the rules block and out of the cache key of the rule judged. A Rule that the diff under review edits is also sent as context, with every Note of any type, since a rule about Notes is judged on all of them (§8.3 step 5). Those Notes, bookkeeping types included, are part of the diff hash in the cache key of every rule judged against that diff.
+The evaluator receives the note types listed in `ruleeval.PromptNoteTypes`, every note of those types; there is no latest-wins selection. The other types are bookkeeping: they stay out of the rules block and out of the cache key of the rule judged. A Rule that the diff under review edits is also sent as context, with every Note of any type, since a rule about Notes is judged on all of them (§8.3 step 5). A `reference` or `structured` Note among them is context only: the evaluator does not judge code against it (NTE-019/01, NTE-039/01). Those Notes, bookkeeping types included, are part of the diff hash in the cache key of every rule judged against that diff.
 
 ### 2.6 Note Types (Closed Enum)
 
