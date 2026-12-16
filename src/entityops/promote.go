@@ -3,6 +3,7 @@ package entityops
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/SteerSpec/strspc-manager/src/entity"
 )
@@ -26,8 +27,8 @@ type PromoteOptions struct {
 	// Published to Terminated in the same change (RULST-012), so that no
 	// superseded rule is left Published (RULST-014). The promotion is
 	// refused, and nothing changes, when the promoted rule supersedes no rule,
-	// names itself (RUL-034), or names a rule of its entity that is missing or
-	// isn't Published. In a Standard Realm a superseding fix terminates the
+	// its `supersedes` chain loops, directly or through other rules (RUL-034),
+	// or it names a rule of its entity that is missing or isn't Published. In a Standard Realm a superseding fix terminates the
 	// rule it supersedes with or without it (STDRLM-013), and it still refuses
 	// a rule that supersedes none.
 	TerminateSuperseded bool
@@ -125,8 +126,8 @@ func supersededToTerminate(f *entity.File, r *entity.Rule, standard, terminate b
 	if !supersedes {
 		return nil, fmt.Errorf("rule %q supersedes no rule: there is no superseded rule to terminate", r.ID)
 	}
-	if *r.Supersedes == r.ID {
-		return nil, fmt.Errorf("rule %q supersedes itself (RUL-034): there is no superseded rule to terminate", r.ID)
+	if loop := supersedesLoop(f, r); loop != "" {
+		return nil, fmt.Errorf("rule %q: its supersedes chain loops (RUL-034): %s", r.ID, loop)
 	}
 	old, err := findRule(f, *r.Supersedes)
 	if err != nil {
@@ -136,6 +137,29 @@ func supersededToTerminate(f *entity.File, r *entity.Rule, standard, terminate b
 		return nil, fmt.Errorf("rule %q supersedes %q, which is in state %q: only a Published superseded rule goes to Terminated with its successor's promotion (RULST-012)", r.ID, old.ID, old.State)
 	}
 	return old, nil
+}
+
+// supersedesLoop follows the `supersedes` chain from r through the rules of f
+// and returns it, as "A → B → A", when it comes back to a rule it has passed,
+// r or one further down (RUL-034); "" when it ends. A target that isn't a rule
+// of f ends the chain.
+func supersedesLoop(f *entity.File, r *entity.Rule) string {
+	seen := map[string]bool{}
+	chain := []string{r.ID}
+	for cur := r; cur.Supersedes != nil && *cur.Supersedes != ""; {
+		seen[cur.ID] = true
+		next := *cur.Supersedes
+		chain = append(chain, next)
+		if seen[next] {
+			return strings.Join(chain, " → ")
+		}
+		nr, err := findRule(f, next)
+		if err != nil {
+			return ""
+		}
+		cur = nr
+	}
+	return ""
 }
 
 // RetireRule advances a rule: I→R or R→T.

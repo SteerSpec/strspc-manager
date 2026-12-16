@@ -102,6 +102,30 @@ func TestPromoteRuleWith_TerminateSuperseded(t *testing.T) {
 			wantState: map[string]string{"TST-001": entity.StatePublished},
 		},
 		{
+			name: "a rule that supersedes itself through another is refused, and nothing changes",
+			file: func(t *testing.T) *entity.File {
+				f := supersededFile(t, entity.StatePublished)
+				back := "TST-002"
+				f.Rules[0].Supersedes = &back // TST-001 → TST-002 → TST-001
+				return f
+			},
+			rule:      "TST-002",
+			wantErr:   "RUL-034",
+			wantState: map[string]string{"TST-001": entity.StatePublished, "TST-002": entity.StateDraft},
+		},
+		{
+			name: "a loop further down the chain is refused, and nothing changes",
+			file: func(t *testing.T) *entity.File {
+				f := supersededFile(t, entity.StatePublished)
+				self := "TST-001"
+				f.Rules[0].Supersedes = &self // TST-002 → TST-001 → TST-001
+				return f
+			},
+			rule:      "TST-002",
+			wantErr:   "RUL-034",
+			wantState: map[string]string{"TST-001": entity.StatePublished, "TST-002": entity.StateDraft},
+		},
+		{
 			name: "an Implemented superseded rule is refused, and nothing changes",
 			file: func(t *testing.T) *entity.File { return supersededFile(t, entity.StateImplemented) },
 			rule: "TST-002", realm: code,

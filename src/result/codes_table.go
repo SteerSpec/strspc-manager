@@ -461,7 +461,7 @@ var codeTable = []CodeInfo{
 		Severity: "Error",
 		Title:    "Superseded rule still Published",
 		Summary:  "A Published rule is superseded (RULST-014): a Published, Implemented, Retired or Terminated rule names it in `supersedes` (RUL-032). A Published rule named only by a Draft or Abandoned rule is not superseded.",
-		Fix:      "Move the superseded rule to Terminated (RULST-012), in the change that publishes the rule that supersedes it, or to Implemented. `entityops.PromoteRuleWith` with `TerminateSuperseded` publishes the successor and terminates the superseded rule in one change.",
+		Fix:      "Move the superseded rule to Terminated (RULST-012), in the change that publishes the rule that supersedes it, or to Implemented. `entityops.PromoteRuleWith` with `TerminateSuperseded` promotes the successor, Draft to Published or Published to Implemented, and terminates the superseded rule in the same change.",
 	},
 	{
 		Code:     "RD000",
