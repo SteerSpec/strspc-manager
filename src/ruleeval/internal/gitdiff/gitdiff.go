@@ -74,12 +74,11 @@ func Path(file string) string {
 // names no path at all: a caller must then not rely on the list being
 // complete.
 //
-// A "rename", "copy" or header path is exact, but a ---/+++ side is given
-// as the diff names it, prefix kept: git's configuration chooses it (a/ and
-// b/ by default, i/, w/, c/ or o/ with diff.mnemonicPrefix, none with
-// diff.noprefix), and a plain unified diff may carry any. Stripping a/ would
-// cut a real top-level directory a/ under diff.noprefix, so a caller allows
-// for a prefix instead.
+// A ---/+++ side is read only with git's default prefix, a/ for the old
+// side and b/ for the new one, or as /dev/null. Under diff.mnemonicPrefix
+// (i/, w/, …) or diff.noprefix, or in a plain `diff -u`, a side can't tell
+// its prefix from a real directory, so such a diff is reported unreadable
+// (ok false) rather than read with a guess.
 //
 // Hunks are skipped by their line counts, so a removed or added line that
 // reads like a file header ("--- a/x") is never taken for one, and the
@@ -155,17 +154,19 @@ func sectionPaths(section string) (paths []string, ok bool) {
 			}
 			inHunk = oldLeft > 0 || newLeft > 0
 		case strings.HasPrefix(line, "--- "):
-			if oldSide {
+			p, sideOK := prefixedSide(strings.TrimPrefix(line, "--- "), "a/")
+			if oldSide || !sideOK {
 				return paths, false
 			}
 			oldSide = true
-			paths = appendPath(paths, sidePath(strings.TrimPrefix(line, "--- "), ""))
+			paths = appendPath(paths, p)
 		case strings.HasPrefix(line, "+++ "):
-			if !oldSide {
+			p, sideOK := prefixedSide(strings.TrimPrefix(line, "+++ "), "b/")
+			if !oldSide || !sideOK {
 				return paths, false
 			}
 			oldSide = false
-			paths = appendPath(paths, sidePath(strings.TrimPrefix(line, "+++ "), ""))
+			paths = appendPath(paths, p)
 		default:
 			for _, prefix := range []string{"rename from ", "rename to ", "copy from ", "copy to "} {
 				if strings.HasPrefix(line, prefix) {
@@ -225,6 +226,24 @@ func sameSides(header, p string) bool {
 	}
 	oldSide, newSide := unquote(header[:i]), unquote(header[i+1:])
 	return (oldSide == "a/"+p && newSide == "b/"+p) || (oldSide == p && newSide == p)
+}
+
+// prefixedSide decodes one side of a ---/+++ line that must carry prefix,
+// git's default for that side: it returns the path without it, or "" for
+// /dev/null. ok is false for an empty side or one without the prefix.
+func prefixedSide(side, prefix string) (p string, ok bool) {
+	side = strings.TrimSpace(side)
+	if i := strings.Index(side, "\t"); i >= 0 {
+		side = side[:i] // optional timestamp after a tab
+	}
+	if side == "/dev/null" {
+		return "", true
+	}
+	side = unquote(side)
+	if len(side) <= len(prefix) || !strings.HasPrefix(side, prefix) {
+		return "", false
+	}
+	return side[len(prefix):], true
 }
 
 // sidePath decodes one side of a ---/+++ line. It returns "" for /dev/null

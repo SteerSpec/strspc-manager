@@ -132,13 +132,15 @@ func TestEvaluate_LocalScopePaths(t *testing.T) {
 		{"source with ./ and no slash", "./services/billing", "local", gitFileDiff("services/billing/pay.go"), true},
 		{"source with ./, file outside", "./services/billing", "local", gitFileDiff("services/api/x.go"), false},
 		{"diff path with ./", svc, "local", "--- ./services/billing/x.go\n+++ ./services/billing/x.go\n@@ -1 +1 @@\n-a\n+b\n", true},
-		// A ---/+++ side keeps the prefix git's configuration chose, which may
-		// be none: a path reaches the directory as given or past its first
-		// segment, so reading a prefix the wrong way only sends the rule.
+		// A ---/+++ side is read only with git's default a/ and b/ prefixes:
+		// another prefix can't be told from a real directory, so the rule is
+		// left to the provider.
 		{"mnemonic prefixes", svc, "local", "diff --git i/services/billing/x.go w/services/billing/x.go\n--- i/services/billing/x.go\n+++ w/services/billing/x.go\n@@ -1 +1 @@\n-a\n+b\n", true},
-		{"mnemonic prefixes, file outside", svc, "local", "diff --git i/services/api/x.go w/services/api/x.go\n--- i/services/api/x.go\n+++ w/services/api/x.go\n@@ -1 +1 @@\n-a\n+b\n", false},
+		{"mnemonic prefixes, file outside", svc, "local", "diff --git i/services/api/x.go w/services/api/x.go\n--- i/services/api/x.go\n+++ w/services/api/x.go\n@@ -1 +1 @@\n-a\n+b\n", true},
 		{"no prefix", svc, "local", "diff --git services/billing/x.go services/billing/x.go\n--- services/billing/x.go\n+++ services/billing/x.go\n@@ -1 +1 @@\n-a\n+b\n", true},
 		{"no prefix, top-level a/", "a/services/", "local", "diff --git a/services/x.go a/services/x.go\n--- a/services/x.go\n+++ a/services/x.go\n@@ -1 +1 @@\n-a\n+b\n", true},
+		{"default prefixes, top-level a/", "a/", "local", gitFileDiff("x.go"), false},
+		{"default prefixes, source b/a/", "b/a/", "local", gitFileDiff("a/x.go"), false},
 		{"mnemonic binary", svc, "local", "diff --git i/lib/x.png w/lib/x.png\nBinary files i/lib/x.png and w/lib/x.png differ\n", true},
 		{"no prefix binary outside", svc, "local", "diff --git lib/x.png lib/x.png\nBinary files lib/x.png and lib/x.png differ\n", false},
 		{"no prefix binary under it", svc, "local", "diff --git services/billing/x.png services/billing/x.png\nBinary files differ\n", true},

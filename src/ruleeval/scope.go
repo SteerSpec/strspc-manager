@@ -39,20 +39,6 @@ func under(p, dir string) bool {
 	return p == dir || strings.HasPrefix(p, dir+"/")
 }
 
-// reaches reports whether p, a path as a diff names it, may lie in the
-// directory tree of dir. Its first segment may be the prefix of a ---/+++
-// side (a/, b/, or another one under git's diff.mnemonicPrefix) or a real
-// directory (under diff.noprefix), so p reaches dir when it does as given or
-// past that segment. Reading the prefix the wrong way only ever sends a rule
-// to the provider, never decides one.
-func reaches(p, dir string) bool {
-	if under(p, dir) {
-		return true
-	}
-	_, rest, found := strings.Cut(p, "/")
-	return found && under(rest, dir)
-}
-
 // scopePaths lists the paths of a subject, once: every path a diff names,
 // old and new, or the paths of an audit's files. ok is false when the diff
 // can't be read for sure, so no rule is decided on a partial list.
@@ -93,12 +79,8 @@ func outOfScope(in RuleInput, paths *scopePaths) *EvalResponse {
 	if !ok {
 		return nil
 	}
-	match := reaches
-	if paths.sub.audit() {
-		match = under // an audit's paths have no prefix
-	}
 	for _, p := range ps {
-		if match(p, dir) {
+		if under(p, dir) {
 			return nil
 		}
 	}
