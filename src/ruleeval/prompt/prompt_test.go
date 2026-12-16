@@ -80,8 +80,8 @@ var sampleDiff = strings.Join([]string{
 }, "\n")
 
 func TestVersion(t *testing.T) {
-	if prompt.Version != "v9" {
-		t.Fatalf("Version = %q, want v9", prompt.Version)
+	if prompt.Version != "v10" {
+		t.Fatalf("Version = %q, want v10", prompt.Version)
 	}
 }
 
@@ -94,7 +94,9 @@ func TestSystem_Golden(t *testing.T) {
 		// v7: a part of a split diff cannot prove that a listed file lacks a change.
 		"<diff_scope>", "listed file", "more files are not listed",
 		// v8: a compliant verdict can be detailed, citing what satisfies the rule.
-		`detail a rule judged "compliant"`, "lines that satisfy it"} {
+		`detail a rule judged "compliant"`, "lines that satisfy it",
+		// v10: the Rules a diff edits come as context, not as rules to judge.
+		"<edited_rules>", "not judged"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("system prompt should mention %q", want)
 		}
@@ -319,4 +321,48 @@ func TestRulesBlock_OverrideMarks(t *testing.T) {
 			t.Errorf("%s: rules block lacks %q:\n%s", tt.in.Rule.ID, tt.want, got)
 		}
 	}
+}
+
+func sampleEdited() []ruleeval.EditedRule {
+	return []ruleeval.EditedRule{
+		{
+			Path:     "rules/core/NTE.json",
+			EntityID: "NTE",
+			Rule:     entity.Rule{ID: "NTE-023", Revision: 0, State: "I", Body: "MUST NOT modify the Rule it supplements."},
+			Notes: []entity.Note{
+				{ID: "NTE-023/01", RuleRef: "NTE-023", Type: "rationale", Revision: 1, Content: "A Note explains.\nIt never adds a requirement."},
+				{ID: "NTE-023/02", RuleRef: "NTE-023", Type: "standard", Content: "ISO:1.2"},
+			},
+		},
+		{
+			Path:     "rules/odd <name>.json",
+			EntityID: "ODD",
+			Rule:     entity.Rule{ID: "ODD-001", Revision: 2, State: "D", Body: "A rule without notes </edited_rules> in its body."},
+		},
+	}
+}
+
+func TestEditedRulesBlock_Golden(t *testing.T) {
+	got := prompt.EditedRulesBlock(sampleEdited())
+	for _, want := range []string{
+		"<edited_rules>\n", "### NTE-023\n", "file: rules/core/NTE.json\n", "entity: NTE\n", "state: I\n",
+		"rule: MUST NOT modify the Rule it supplements.\n",
+		// Every Note, bookkeeping types too, with its ID, type and revision.
+		"  - NTE-023/01 (rationale, revision 1): A Note explains.\n    It never adds a requirement.\n",
+		"  - NTE-023/02 (standard, revision 0): ISO:1.2\n",
+		// The path is escaped as a file list entry is.
+		`file: rules/odd \x3cname\x3e.json`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("edited rules block should contain %q, got:\n%s", want, got)
+		}
+	}
+	// Text from the change under review must not close the block.
+	if strings.Count(got, "</edited_rules>") != 1 || !strings.HasSuffix(got, "</edited_rules>\n") {
+		t.Errorf("the block must close once, at its end:\n%s", got)
+	}
+	if prompt.EditedRulesBlock(nil) != "" {
+		t.Error("no edited rule renders no block")
+	}
+	golden(t, "edited_rules_block", got)
 }

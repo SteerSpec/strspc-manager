@@ -57,31 +57,6 @@ type OversizeHunk struct {
 	Bytes int
 }
 
-// splitHunks separates a single file's diff into its header (everything
-// before the first "@@") and its hunks.
-func splitHunks(file string) (header string, hunks []string) {
-	var cur strings.Builder
-	inHunk := false
-	for _, line := range strings.SplitAfter(file, "\n") {
-		if strings.HasPrefix(line, "@@") {
-			if inHunk {
-				hunks = append(hunks, cur.String())
-			} else {
-				header = cur.String()
-				inHunk = true
-			}
-			cur.Reset()
-		}
-		cur.WriteString(line)
-	}
-	if inHunk {
-		hunks = append(hunks, cur.String())
-	} else {
-		header = cur.String()
-	}
-	return header, hunks
-}
-
 // ChangedFiles returns the path of every file in a diff, in diff order.
 func ChangedFiles(diff string) []string {
 	var files []string
@@ -133,7 +108,7 @@ func ChunkDiff(diff string, budget int) (chunks []string, oversize []OversizeHun
 			curHeader = ""
 			continue
 		}
-		header, hunks := splitHunks(f)
+		header, hunks := gitdiff.SplitHunks(f)
 		if len(hunks) == 0 {
 			oversize = append(oversize, OversizeHunk{File: gitdiff.Path(f), Bytes: len(f)})
 			continue
@@ -228,7 +203,7 @@ func SplitDiff(diff string) []DiffFile {
 		if !strings.HasPrefix(f, "diff --git ") && !strings.Contains(f, "\n+++ ") && !strings.HasPrefix(f, "--- ") {
 			continue
 		}
-		_, hunks := splitHunks(f)
+		_, hunks := gitdiff.SplitHunks(f)
 		out = append(out, DiffFile{Path: gitdiff.Path(f), Hunks: hunks})
 	}
 	return out

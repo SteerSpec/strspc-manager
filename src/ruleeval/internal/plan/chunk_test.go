@@ -10,6 +10,7 @@ import (
 
 	"github.com/SteerSpec/strspc-manager/src/entity"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/internal/gitdiff"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/prompt"
 )
 
@@ -34,21 +35,6 @@ func hunk(start int, lines ...string) string {
 
 func itoa(i int) string { return strconv.Itoa(i) }
 
-func TestSplitHunks(t *testing.T) {
-	h1, h2 := hunk(1, "y"), hunk(5, "z")
-	header, hunks := splitHunks(fileDiff("b.go", h1, h2))
-	if header != "diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n" {
-		t.Errorf("header = %q", header)
-	}
-	if len(hunks) != 2 || hunks[0] != h1 || hunks[1] != h2 {
-		t.Errorf("hunks = %q", hunks)
-	}
-	header, hunks = splitHunks("Binary files differ\n")
-	if header != "Binary files differ\n" || len(hunks) != 0 {
-		t.Errorf("no-hunk file: header=%q hunks=%q", header, hunks)
-	}
-}
-
 func TestChunkDiff_PacksWholeFiles(t *testing.T) {
 	a := fileDiff("a.go", hunk(1, "aaaa"))
 	b := fileDiff("b.go", hunk(1, "bbbb"))
@@ -72,7 +58,7 @@ func TestChunkDiff_SplitsLargeFileOnHunks(t *testing.T) {
 	h2 := hunk(9, strings.Repeat("b", 40))
 	h3 := hunk(9, strings.Repeat("c", 40))
 	f := fileDiff("big.go", h1, h2, h3)
-	header, _ := splitHunks(f)
+	header, _ := gitdiff.SplitHunks(f)
 	budget := len(header) + len(h1) + len(h2) + 1 // two hunks per chunk
 	chunks, oversize := ChunkDiff(f, budget)
 	if len(oversize) != 0 {

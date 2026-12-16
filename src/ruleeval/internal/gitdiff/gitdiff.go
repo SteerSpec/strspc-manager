@@ -1,7 +1,8 @@
 // Package gitdiff reads the files of a unified diff, as git prints it or as
-// `diff -u` does: where each file starts and which paths it names. The
-// request planner splits a diff on it, and the Evaluator reads from it which
-// files a diff touches.
+// `diff -u` does: where each file starts, which paths it names, its hunks,
+// and the lines a hunk changes. The request planner splits a diff on it, and
+// the Evaluator reads from it which files a diff touches and which rule files
+// it edits.
 package gitdiff
 
 import (

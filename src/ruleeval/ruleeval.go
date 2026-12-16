@@ -283,6 +283,9 @@ type EvalRequest struct {
 	Extended []inherit.Extended
 	// Detail says which verdicts the provider details.
 	Detail Detail
+	// Edited lists the Rules the diff edits, sent as context and not judged
+	// (see EditedRule); nil in an audit.
+	Edited []EditedRule
 }
 
 // Input returns the RuleInput equivalent of the request.
@@ -331,6 +334,9 @@ type Config struct {
 	// Detail says which verdicts the provider details (default
 	// DetailViolated).
 	Detail Detail
+	// RuleFiles are the entity files of the loaded rule sources, as the diff
+	// leaves them (see WithRuleFiles).
+	RuleFiles []RuleFile
 }
 
 // Option configures the Evaluator.
@@ -567,7 +573,7 @@ func (e *Evaluator) Evaluate(ctx context.Context, inputs []RuleInput, diff strin
 		})
 		return res
 	}
-	e.evaluate(ctx, res, inputs, subject{diff: diff})
+	e.evaluate(ctx, res, inputs, subject{diff: diff, edited: EditedRules(diff, e.cfg.RuleFiles)})
 	return res
 }
 
@@ -625,11 +631,12 @@ func (e *Evaluator) Audit(ctx context.Context, inputs []RuleInput, files []File)
 	return res, nil
 }
 
-// subject is what rules are judged against: a diff, or in an audit a file
-// set.
+// subject is what rules are judged against: a diff, with the Rules it
+// edits, or in an audit a file set.
 type subject struct {
-	diff  string
-	files []File
+	diff   string
+	edited []EditedRule
+	files  []File
 }
 
 // audit reports whether the subject is a file set.
@@ -727,7 +734,7 @@ func (e *Evaluator) plan(inputs []RuleInput, sub subject, outcomes []outcome, ke
 			// The default adds nothing, so its keys don't depend on the option.
 			promptVersion += "/detail=" + e.cfg.Detail.String()
 		}
-		diffHash = DiffHash(sub.diff)
+		diffHash = editedDiffHash(sub.diff, sub.edited)
 		if sub.audit() {
 			diffHash = "files:" + FilesHash(sub.files)
 		}
@@ -835,7 +842,7 @@ func (e *Evaluator) runGroup(ctx context.Context, g group, inputs []RuleInput, s
 				EntityID: in.EntityID, Source: in.Source, Scope: in.Scope,
 				Owner: in.Owner, InheritedBy: in.InheritedBy, Overrides: in.Overrides, OverriddenBy: in.OverriddenBy, Extended: in.Extended,
 				Overridden: in.Overridden, OverriddenReplaced: in.OverriddenReplaced, Enforced: in.Enforced,
-				Detail: e.cfg.Detail,
+				Detail: e.cfg.Detail, Edited: sub.edited,
 			})
 			e.observe(Event{Kind: EventProviderCall, EntityID: g.entityID, RuleIDs: []string{in.Rule.ID}, Err: err})
 			outcomes[i] = outcome{resp: resp, err: err, fresh: err == nil, done: true}
@@ -846,7 +853,7 @@ func (e *Evaluator) runGroup(ctx context.Context, g group, inputs []RuleInput, s
 	if ctx.Err() != nil {
 		return nil
 	}
-	req := BatchRequest{EntityID: g.entityID, Diff: sub.diff, Files: sub.files, Detail: e.cfg.Detail, Inputs: make([]RuleInput, 0, len(g.idx))}
+	req := BatchRequest{EntityID: g.entityID, Diff: sub.diff, Edited: sub.edited, Files: sub.files, Detail: e.cfg.Detail, Inputs: make([]RuleInput, 0, len(g.idx))}
 	if bs, ok := e.cfg.Cache.(BlobStore); ok && sub.audit() {
 		req.Store = observedStore{store: bs, e: e, entityID: g.entityID}
 	}
