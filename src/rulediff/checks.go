@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/SteerSpec/strspc-manager/src/entity"
 	"github.com/SteerSpec/strspc-manager/src/result"
@@ -17,7 +18,7 @@ import (
 // ruleNumRe extracts the numeric suffix from a rule ID (e.g. "FOO-042" → "042").
 var ruleNumRe = regexp.MustCompile(`-(\d{3})$`)
 
-// checkRules runs RD001–RD006, RD010–RD016, RD018, RD021, RD022, RD024–RD027, RD032, RD033 and RD036 for one entity's rules and notes.
+// checkRules runs RD001–RD006, RD010–RD016, RD018, RD021, RD022, RD024–RD027, RD032, RD033, RD036 and RD038 for one entity's rules and notes.
 // RD017 (entity inherits) is run by checkInherits. standard reports that the
 // entity is a Standard Realm's (see validateTransition).
 func checkRules(base, head *entity.File, standard bool, res *result.Result, path string) {
@@ -366,11 +367,12 @@ func checkAddedBy(kind, addedBy string, res *result.Result, path string) {
 	}
 }
 
-// checkNotes runs RD011–RD016 and RD033 for the notes of one entity: notes are
-// never removed (NTE-009), append-only notes never change (NTE-010), an
-// `override_ack` note never changes in any field (NTE-044), and every other
+// checkNotes runs RD011–RD016, RD033 and RD038 for the notes of one entity:
+// notes are never removed (NTE-009), append-only notes never change (NTE-010),
+// an `override_ack` note never changes in any field (NTE-044), every other
 // change to a note's content or type increments its revision by one, which
-// starts at 0 (NTE-008).
+// starts at 0 (NTE-008), and a note added or changed in content or type holds
+// at most 800 code points unless it is `structured` (NTE-050).
 func checkNotes(baseNotes, headNotes []entity.Note, res *result.Result, path string) {
 	headByID := make(map[string]entity.Note, len(headNotes))
 	for _, n := range headNotes {
@@ -426,6 +428,11 @@ func checkNotes(baseNotes, headNotes []entity.Note, res *result.Result, path str
 		default:
 			checkNoteRevision(b, h, res, notePath)
 			checkStandardRetype(b, h, res, notePath)
+		}
+		// RD038 apart from the switch, whose earlier arms an append-only or
+		// override_ack note takes.
+		if ok && (h.Content != b.Content || h.Type != b.Type) {
+			checkNoteLength("note", h.ID, h.Type, h.Content, res, notePath)
 		}
 	}
 
@@ -508,9 +515,37 @@ func checkNoteRevision(b, h entity.Note, res *result.Result, path string) {
 	})
 }
 
-// checkNewNote runs RD011 and RD015 for a note that appears only in head.
+// maxNoteCodePoints is the most Unicode code points a note other than
+// `structured` holds after a change that adds it or changes its content or
+// type (NTE-050).
+const maxNoteCodePoints = 800
+
+// checkNoteLength runs RD038 for a note, or Realm Note, that a change added or
+// whose content or type it changed: one of a type other than `structured`
+// holds at most maxNoteCodePoints code points (NTE-050). kind names it in the
+// message.
+func checkNoteLength(kind, id, typ, content string, res *result.Result, path string) {
+	if typ == entity.NoteTypeStructured {
+		return
+	}
+	n := utf8.RuneCountInString(content)
+	if n <= maxNoteCodePoints {
+		return
+	}
+	res.Add(result.Diagnostic{
+		Module:   module,
+		Code:     "RD038",
+		Severity: result.Error,
+		Message: fmt.Sprintf("%s %s (type %q) holds %d code points after this change, more than %d: shorten it (NTE-050)",
+			kind, id, typ, n, maxNoteCodePoints),
+		Path: path,
+	})
+}
+
+// checkNewNote runs RD011, RD015 and RD038 for a note that appears only in head.
 func checkNewNote(n entity.Note, res *result.Result, path string) {
 	checkAddedBy("note", n.AddedBy, res, path)
+	checkNoteLength("note", n.ID, n.Type, n.Content, res, path)
 	if n.Revision != 0 {
 		res.Add(result.Diagnostic{
 			Module:   module,

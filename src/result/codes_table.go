@@ -769,6 +769,14 @@ var codeTable = []CodeInfo{
 		Fix:      "Restore the `added_by`. To follow a rename at the provider, first list the new identifier in the Realm's contributors as an entry with the same `github_id` as the old one's, then rewrite `added_by` in a later change.",
 	},
 	{
+		Code:     "RD038",
+		Module:   "rule-diff",
+		Severity: "Error",
+		Title:    "Note too long",
+		Summary:  "A note or Realm Note of a type other than `structured` holds more than 800 Unicode code points after a change that added it or changed its content or type (NTE-050). A long note the change leaves as it is, or only moves to another rule or reattributes, is not reported; one retyped with its content as it was is, a `standard` note withdrawn to `reference` included.",
+		Fix:      "Shorten the note to 800 code points or fewer, or split what it says across several notes.",
+	},
+	{
 		Code:     "RM001",
 		Module:   "realm-lint",
 		Severity: "Error",
