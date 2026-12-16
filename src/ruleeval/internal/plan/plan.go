@@ -16,8 +16,11 @@ const FileListShare = 4
 
 // Diff splits diff into chunks that fit budgetTokens and returns them with
 // the function that renders a chunk as its diff block, and the recoverable
-// errors: a file list too long to give whole, hunks too large to send.
+// errors: a file list too long to give whole, hunks too large to send. A
+// chunk fits once its block is rendered: the block's own tags, and a
+// partial diff's list of files, take part of budgetTokens.
 func Diff(diff string, budgetTokens int) (chunks []string, block func(string) string, errs []error) {
+	budgetTokens -= EstimateTokens(prompt.DiffBlock(""))
 	chunks, oversize := ChunkDiff(diff, BytesForTokens(budgetTokens))
 	block = prompt.DiffBlock
 	if len(chunks) > 1 || len(oversize) > 0 {

@@ -21,6 +21,24 @@ func TestDiff_FitsOneRequest(t *testing.T) {
 	}
 }
 
+// Every chunk fits the budget once rendered as its block, tags included,
+// whether the diff fits whole or is split (strspc-manager-vho8).
+func TestDiff_BlockFitsTheBudget(t *testing.T) {
+	var lines []string
+	for i := range 40 {
+		lines = append(lines, strings.Repeat("x", i))
+	}
+	diff := fileDiff("a.go", hunk(1, lines...)) + fileDiff("b.go", hunk(1, lines[:20]...))
+	for budget := 50; budget <= EstimateTokens(diff)+20; budget++ {
+		chunks, block, _ := Diff(diff, budget)
+		for _, c := range chunks {
+			if n := EstimateTokens(block(c)); n > budget {
+				t.Fatalf("budget %d: a block of ~%d tokens", budget, n)
+			}
+		}
+	}
+}
+
 func TestDiff_SplitListsEveryFile(t *testing.T) {
 	a := fileDiff("a.go", hunk(1, strings.Repeat("a", 300)))
 	b := fileDiff("b.go", hunk(1, strings.Repeat("b", 300)))

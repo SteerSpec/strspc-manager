@@ -168,14 +168,16 @@ func fill(diff string) string {
 }
 
 // twoChunks leaves chunkRoom bytes for the diff past the system prompt, the
-// overhead of 256 tokens and the costlier request of a scenario's rule: its
-// detail request, the rule with the detail schema and instruction. The
+// overhead of 256 tokens, the tags of the diff block and the costlier
+// request of a scenario's rule: its detail request, the rule with the
+// detail schema and instruction. The
 // detail request of MOD-006, the longest rule the scenarios using twoChunks
 // evaluate, is counted; a shorter rule leaves a few bytes more. It follows
 // the prompts' sizes and the provider's own estimate, so neither rewording
 // a prompt nor retuning the estimate moves the split.
 func twoChunks(c *claude.Config) {
-	c.MaxInputTokens = claude.EstimateTokens(prompt.System()) + 256 + detailRequestTokens + claude.EstimateTokens(strings.Repeat("x", chunkRoom))
+	c.MaxInputTokens = claude.EstimateTokens(prompt.System()) + 256 + claude.EstimateTokens(prompt.DiffBlock("")) +
+		detailRequestTokens + claude.EstimateTokens(strings.Repeat("x", chunkRoom))
 }
 
 // detailRequestTokens estimates what the detail request of MOD-006 costs

@@ -426,14 +426,29 @@ func requestTokens(t *testing.T, body string) int {
 }
 
 // checkFits fails unless every request the server answered or refused
-// fits maxInput.
+// fits maxInput, counted as the planner counts it: its text, its schema
+// and the framing (requestOverheadTokens).
 func checkFits(t *testing.T, g *grammarServer, maxInput int) {
 	t.Helper()
 	for i, body := range g.bodies {
-		if n := requestTokens(t, body); n > maxInput {
-			t.Errorf("request %d: ~%d tokens, over MaxInputTokens %d", i+1, n, maxInput)
+		if n := requestTokens(t, body) + claude.RequestOverheadTokens; n > maxInput {
+			t.Errorf("request %d (%s): ~%d tokens, over MaxInputTokens %d", i+1, requestKind(body), n, maxInput)
 		}
 	}
+}
+
+// requestKind names the kind of a recorded request, for the errors of
+// checkFits.
+func requestKind(body string) string {
+	switch {
+	case isExtractRequest(body):
+		return "findings"
+	case isJudgeRequest(body):
+		return "judgement"
+	case isDetailRequest(body):
+		return "detail"
+	}
+	return "verdicts"
 }
 
 // lineDiff returns a one-file diff adding n short lines.
@@ -546,42 +561,140 @@ func TestEvaluateBatch_RuleWhoseDetailRequestIsTooLarge(t *testing.T) {
 	}
 }
 
-// Whatever the rules, notes, diff or files, no request exceeds
-// MaxInputTokens: verdicts, details, extractions and judgements alike.
-// Notes reach past the rules budget at the smaller limits, so rules near
-// both refusal thresholds are planned too.
-func TestEvaluateBatch_RequestsFitMaxInput(t *testing.T) {
-	for seed := range int64(8) {
-		rng := rand.New(rand.NewSource(seed))
-		for range 12 {
-			maxInput := []int{6000, 8000, 15000, 30000}[rng.Intn(4)]
-			n := 1 + rng.Intn(3)
-			if rng.Intn(2) == 0 {
-				n = 1 + rng.Intn(45)
-			}
+// A diff or file set that fills a request to the last byte its budget
+// leaves still fits every request it is sent in, the framing counted: the
+// tags of its block are counted with the rest (strspc-manager-vho8). One
+// rule, detailed, makes its detail request the largest; forty rules, not
+// detailed, their verdict request. Rule bodies of both parities have the
+// estimates round both ways.
+func TestEvaluateBatch_FilledBudgetFits(t *testing.T) {
+	for _, n := range []int{1, 40} {
+		maxInput, level := 8000, ruleeval.DetailCompliant
+		if n > 1 {
+			// Forty rules take one request at 20000 tokens.
+			maxInput, level = 20000, ruleeval.DetailViolated
+		}
+		for pad := range 2 {
 			inputs := make([]ruleeval.RuleInput, n)
 			for i := range inputs {
-				inputs[i] = rule(fmt.Sprintf("CMD-%03d", i+1), "every command must have a test")
-				if rng.Intn(2) == 0 {
-					inputs[i].Notes = []entity.Note{{ID: inputs[i].Rule.ID + "/01", RuleRef: inputs[i].Rule.ID, Type: "rationale", Content: strings.Repeat("why ", rng.Intn(1500))}}
-				}
+				inputs[i] = rule(fmt.Sprintf("CMD-%03d", i+1), "every command must have a test"+strings.Repeat("!", pad))
 			}
-			req := ruleeval.BatchRequest{EntityID: "CMD", Inputs: inputs, Detail: ruleeval.DetailCompliant}
-			if rng.Intn(2) == 0 {
-				for f := range 1 + rng.Intn(4) {
-					req.Diff += lineDiff(fmt.Sprintf("src/f%d.go", f), rng.Intn(400))
-				}
-			} else {
-				for f := range 1 + rng.Intn(4) {
-					req.Files = append(req.Files, ruleeval.File{Path: fmt.Sprintf("src/f%d.go", f), Content: strings.Repeat("x := someFunctionCall(argument)\n", rng.Intn(1200))})
-				}
+			for _, files := range []bool{false, true} {
+				t.Run(fmt.Sprintf("rules=%d/pad=%d/files=%v", n, pad, files), func(t *testing.T) {
+					run := func(size int) (*grammarServer, bool) {
+						req := ruleeval.BatchRequest{EntityID: "CMD", Inputs: inputs, Detail: level}
+						if files {
+							req.Files = []ruleeval.File{{Path: "src/a.go", Content: filler(size)}}
+						} else {
+							req.Diff = fillerDiff("src/a.go", size)
+						}
+						g := &grammarServer{limit: 1000}
+						p := g.provider(t, func(c *claude.Config) { c.MaxInputTokens = maxInput; c.MaxRulesPerRequest = n })
+						resp, err := p.EvaluateBatch(context.Background(), req)
+						if err != nil {
+							t.Fatal(err)
+						}
+						verdicts := 0
+						for _, body := range g.bodies {
+							if requestKind(body) == "verdicts" {
+								verdicts++
+							}
+						}
+						return g, len(resp.Errors) == 0 && verdicts == 1
+					}
+					size := largest(func(size int) bool { _, ok := run(size); return ok })
+					// Both the largest fill and the one before it, which
+					// rounds the other way.
+					for _, size := range []int{size, size - 1} {
+						g, _ := run(size)
+						checkFits(t, g, maxInput)
+					}
+				})
 			}
-			g := &grammarServer{limit: 1000}
-			p := g.provider(t, func(c *claude.Config) { c.MaxInputTokens = maxInput; c.MaxRulesPerRequest = 40 })
-			if _, err := p.EvaluateBatch(context.Background(), req); err != nil {
-				t.Fatalf("seed %d: %v", seed, err)
-			}
-			checkFits(t, g, maxInput)
 		}
+	}
+}
+
+// largest returns the largest size, from 1, for which fits holds; fits
+// holds for every size below one it holds for.
+func largest(fits func(size int) bool) int {
+	lo, hi := 1, 2
+	for fits(hi) {
+		lo, hi = hi, 2*hi
+	}
+	for hi-lo > 1 {
+		if mid := (lo + hi) / 2; fits(mid) {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	return lo
+}
+
+// filler returns about size bytes of code, in lines of up to 60 bytes.
+func filler(size int) string {
+	var b strings.Builder
+	for b.Len() < size {
+		b.WriteString(strings.Repeat("x", min(59, max(size-b.Len()-1, 0))) + "\n")
+	}
+	return b.String()
+}
+
+// fillerDiff returns a one-file diff that adds filler(size).
+func fillerDiff(path string, size int) string {
+	lines := strings.Split(strings.TrimSuffix(filler(size), "\n"), "\n")
+	var b strings.Builder
+	fmt.Fprintf(&b, "diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1,1 +1,%d @@\n", path, path, path, path, len(lines))
+	for _, l := range lines {
+		b.WriteString("+" + l + "\n")
+	}
+	return b.String()
+}
+
+// Whatever the rules, notes, diff or files, no request exceeds
+// MaxInputTokens, its framing counted: verdicts, details, extractions and
+// judgements alike. Notes reach past the rules budget at the smaller
+// limits, so rules near both refusal thresholds are planned too.
+func TestEvaluateBatch_RequestsFitMaxInput(t *testing.T) {
+	for seed := range int64(8) {
+		requestsFit(t, seed)
+	}
+}
+
+// requestsFit plans and runs the random batches of seed and checks that
+// every request fits.
+func requestsFit(t *testing.T, seed int64) {
+	t.Helper()
+	rng := rand.New(rand.NewSource(seed))
+	for range 12 {
+		maxInput := []int{6000, 8000, 15000, 30000}[rng.Intn(4)]
+		n := 1 + rng.Intn(3)
+		if rng.Intn(2) == 0 {
+			n = 1 + rng.Intn(45)
+		}
+		inputs := make([]ruleeval.RuleInput, n)
+		for i := range inputs {
+			inputs[i] = rule(fmt.Sprintf("CMD-%03d", i+1), "every command must have a test")
+			if rng.Intn(2) == 0 {
+				inputs[i].Notes = []entity.Note{{ID: inputs[i].Rule.ID + "/01", RuleRef: inputs[i].Rule.ID, Type: "rationale", Content: strings.Repeat("why ", rng.Intn(1500))}}
+			}
+		}
+		req := ruleeval.BatchRequest{EntityID: "CMD", Inputs: inputs, Detail: ruleeval.DetailCompliant}
+		if rng.Intn(2) == 0 {
+			for f := range 1 + rng.Intn(4) {
+				req.Diff += lineDiff(fmt.Sprintf("src/f%d.go", f), rng.Intn(400))
+			}
+		} else {
+			for f := range 1 + rng.Intn(4) {
+				req.Files = append(req.Files, ruleeval.File{Path: fmt.Sprintf("src/f%d.go", f), Content: strings.Repeat("x := someFunctionCall(argument)\n", rng.Intn(1200))})
+			}
+		}
+		g := &grammarServer{limit: 1000}
+		p := g.provider(t, func(c *claude.Config) { c.MaxInputTokens = maxInput; c.MaxRulesPerRequest = 40 })
+		if _, err := p.EvaluateBatch(context.Background(), req); err != nil {
+			t.Fatalf("seed %d: %v", seed, err)
+		}
+		checkFits(t, g, maxInput)
 	}
 }
