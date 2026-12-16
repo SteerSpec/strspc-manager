@@ -64,5 +64,11 @@
     "code": "RL017",
     "severity": "error",
     "path": "realm/CHILD.json"
+  },
+  {
+    "module": "rule-lint",
+    "code": "RL057",
+    "severity": "error",
+    "path": "realm/GRAND.json"
   }
 ]

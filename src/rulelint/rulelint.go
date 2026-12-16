@@ -124,9 +124,9 @@ func WithRealmKind(kind string) Option {
 // Realm's own and, to read them as one, those of its top-level Realm and the
 // other sub-realms of the tree. An `overrides` or `inherits` target
 // qualified with one of them names the same rule or entity as the bare ID,
-// as realm-resolve reads it (see targetKey): RL016 looks it up, RL017
-// compares it, and RL018 follows the chain through it. Without them, such a
-// target is left to realm-resolve.
+// as realm-resolve reads it (see targetKey): RL016 and RL057 look it up,
+// RL017 compares it, and RL018 follows the chain through it. Without them,
+// such a target is left to realm-resolve.
 func WithRealmIDs(ids ...string) Option {
 	return func(c *Config) { c.RealmIDs = ids }
 }
@@ -215,7 +215,8 @@ type FileInput struct {
 // one realm directory scanned by realm-lint, and returns one result per
 // input in order. Each file gets the checks LintBytes runs, except that RL017
 // follows `supersedes` across the whole set, so two overrides joined by a
-// supersession chain through another file are not reported. The other cross-file reference
+// supersession chain through another file are not reported, and RL057 looks
+// an `overrides` target up across the whole set. The other cross-file reference
 // checks (RL012, RL014, RL016, RL019, RL020) stay with LintDir and LintRealm.
 func (l *Linter) LintFiles(ctx context.Context, files []FileInput) []*result.Result {
 	return l.LintRealmFiles(ctx, l.cfg.RealmKind, files)
@@ -237,11 +238,12 @@ func (l *Linter) LintRealmFilesIn(ctx context.Context, kind string, realmIDs []s
 		scope[i] = dirEntry{file: f.File}
 	}
 	supersedes := collectSupersedes(scope)
+	overrides := collectOverrides(scope)
 	realms := realmSet(realmIDs)
 	out := make([]*result.Result, len(files))
 	for i, f := range files {
 		res := l.lintParsed(ctx, f.File, f.Data, standard)
-		checkFileInheritanceWith(f.File, supersedes, realms, res)
+		checkFileInheritanceWith(f.File, supersedes, overrides, realms, res)
 		out[i] = res
 	}
 	return out
@@ -386,14 +388,15 @@ func (l *Linter) lintRealmWithSubs(ctx context.Context, dir string, rf *entity.R
 	}
 
 	// Cross-file supersedes/relation/inheritance/body references (RL012,
-	// RL014, RL016, RL018–RL020) across entire realm tree.
+	// RL014, RL016, RL018–RL020, RL057) across entire realm tree.
 	inherits := collectInherits(allParsed)
 	supersedes := collectSupersedes(allParsed)
+	overrides := collectOverrides(allParsed)
 	states := collectRuleStates(allParsed)
 	scope := treeScope(dir, rf)
 	realms := realmSet(TreeRealmIDs(rf))
 	for _, de := range allParsed {
-		checkCrossRefs(de.file, de.path, allRuleIDs, inherits, supersedes, states, realms, res, l.cfg.Strict)
+		checkCrossRefs(de.file, de.path, allRuleIDs, crossIndex{inherits, supersedes, overrides, states}, realms, res, l.cfg.Strict)
 		checkDraftCitations(de.file, de.path, states, scope, res)
 		checkDraftNoteCitations(de.file, de.path, states, scope, res)
 	}
@@ -486,13 +489,14 @@ func (l *Linter) lintDir(ctx context.Context, dir, kind string, scope citeScope,
 	l.lintDirCollect(ctx, dir, kind == entity.KindStandard, res, allRuleIDs, &parsed, walkOpts...)
 
 	// Second pass: cross-file supersedes/relation/inheritance/body references
-	// (RL012, RL014, RL016, RL018–RL020).
+	// (RL012, RL014, RL016, RL018–RL020, RL057).
 	inherits := collectInherits(parsed)
 	supersedes := collectSupersedes(parsed)
+	overrides := collectOverrides(parsed)
 	states := collectRuleStates(parsed)
 	realms := realmSet(realmIDs)
 	for _, de := range parsed {
-		checkCrossRefs(de.file, de.path, allRuleIDs, inherits, supersedes, states, realms, res, l.cfg.Strict)
+		checkCrossRefs(de.file, de.path, allRuleIDs, crossIndex{inherits, supersedes, overrides, states}, realms, res, l.cfg.Strict)
 		checkDraftCitations(de.file, de.path, states, scope, res)
 		checkDraftNoteCitations(de.file, de.path, states, scope, res)
 	}
@@ -1345,7 +1349,8 @@ func supersedesThrough(from, to string, supersedes map[string]string) bool {
 // RL018: Inheritance chains within the scanned files.
 // RL019: Rule references in live rule bodies.
 // RL020: References to Abandoned rules from live rules.
-func checkCrossRefs(ef *entity.File, fpath string, allRuleIDs, inherits, supersedes, states map[string]string, realms map[string]bool, res *result.Result, strict bool) {
+// RL057: Overrides of a rule that declares `overrides`.
+func checkCrossRefs(ef *entity.File, fpath string, allRuleIDs map[string]string, idx crossIndex, realms map[string]bool, res *result.Result, strict bool) {
 	sev := result.Warning
 	if strict {
 		sev = result.Error
@@ -1368,14 +1373,54 @@ func checkCrossRefs(ef *entity.File, fpath string, allRuleIDs, inherits, superse
 	}
 
 	checkNoteCrossRefs(ef, fpath, allRuleIDs, res, sev)
-	checkBodyCrossRefs(ef, fpath, allRuleIDs, states, res, sev)
-	checkNoteAbandonedRefs(ef, fpath, states, res, sev)
-	checkInheritRefs(ef, fpath, allRuleIDs, inherits, realms, res, sev)
-	checkInheritChain(ef, fpath, inherits, realms, res)
-	checkOverrideConflicts(ef, supersedes, realms, res, fpath)
+	checkBodyCrossRefs(ef, fpath, allRuleIDs, idx.states, res, sev)
+	checkNoteAbandonedRefs(ef, fpath, idx.states, res, sev)
+	checkInheritRefs(ef, fpath, allRuleIDs, idx.inherits, realms, res, sev)
+	checkInheritChain(ef, fpath, idx.inherits, realms, res)
+	checkOverrideConflicts(ef, idx.supersedes, realms, res, fpath)
+	checkOverrideOfOverride(ef, idx.overrides, realms, res, fpath)
 
 	for i := range ef.SubEntities {
-		checkCrossRefs(&ef.SubEntities[i], fpath, allRuleIDs, inherits, supersedes, states, realms, res, strict)
+		checkCrossRefs(&ef.SubEntities[i], fpath, allRuleIDs, idx, realms, res, strict)
+	}
+}
+
+// crossIndex holds the indexes of the scanned files that the cross-file
+// checks read: collectInherits, collectSupersedes, collectOverrides and
+// collectRuleStates.
+type crossIndex struct {
+	inherits, supersedes, overrides, states map[string]string
+}
+
+// checkOverrideOfOverride runs RL057: the `overrides` of a rule that is not
+// Abandoned, Retired or Terminated names no rule that itself declares
+// `overrides`, whatever that rule's state (RUL-026), as realm-resolve's RR029
+// does. overrides maps each scanned rule that declares `overrides` to its
+// target (collectOverrides). Only a target in the scanned files is looked up,
+// bare or qualified with a Realm of realms (targetKey), as RL016 does. A
+// target qualified with another Realm, such as a dependency, or not in the
+// scanned files, is left to RR029.
+func checkOverrideOfOverride(ef *entity.File, overrides map[string]string, realms map[string]bool, res *result.Result, path string) {
+	for _, r := range ef.Rules {
+		if r.Overrides == nil || !isLiveState(r.State) {
+			continue
+		}
+		key := targetKey(*r.Overrides, realms)
+		if strings.Contains(key, ":") {
+			continue
+		}
+		next, ok := overrides[key]
+		if !ok {
+			continue
+		}
+		res.Add(result.Diagnostic{
+			Module:   module,
+			Code:     "RL057",
+			Severity: result.Error,
+			Message: fmt.Sprintf("rule %s overrides %q, which itself overrides %q: an override cannot name a rule that declares `overrides` (RUL-026)",
+				r.ID, *r.Overrides, next),
+			Path: path,
+		})
 	}
 }
 
@@ -1417,24 +1462,27 @@ func checkInheritRefs(ef *entity.File, fpath string, allRuleIDs, inherits map[st
 	}
 }
 
-// checkFileInheritance runs RL017 and RL018 over the entities of a single
-// file, for the single-file entry points (LintFile, LintBytes) that have no
-// directory pass. Directory and realm scans skip it and run both checks in
-// checkCrossRefs with indexes built across all scanned files, so a
-// supersession or inheritance link in another file is seen and diagnostics
-// are not doubled.
+// checkFileInheritance runs RL017, RL018 and RL057 over the entities of a
+// single file, for the single-file entry points (LintFile, LintBytes) that
+// have no directory pass. Directory and realm scans skip it and run these
+// checks in checkCrossRefs with indexes built across all scanned files, so a
+// supersession, inheritance or override link in another file is seen and
+// diagnostics are not doubled.
 func checkFileInheritance(ef *entity.File, realms map[string]bool, res *result.Result) {
-	checkFileInheritanceWith(ef, collectSupersedes([]dirEntry{{file: ef}}), realms, res)
+	scope := []dirEntry{{file: ef}}
+	checkFileInheritanceWith(ef, collectSupersedes(scope), collectOverrides(scope), realms, res)
 }
 
-// checkFileInheritanceWith is checkFileInheritance with a supersession index
-// supplied by the caller, which LintFiles builds across all its files.
-func checkFileInheritanceWith(ef *entity.File, supersedes map[string]string, realms map[string]bool, res *result.Result) {
+// checkFileInheritanceWith is checkFileInheritance with the supersession and
+// override indexes supplied by the caller, which LintFiles builds across all
+// its files.
+func checkFileInheritanceWith(ef *entity.File, supersedes, overrides map[string]string, realms map[string]bool, res *result.Result) {
 	inherits := collectInherits([]dirEntry{{file: ef}})
 	var walk func(f *entity.File, path string)
 	walk = func(f *entity.File, path string) {
 		checkInheritChain(f, "", inherits, realms, res)
 		checkOverrideConflicts(f, supersedes, realms, res, path)
+		checkOverrideOfOverride(f, overrides, realms, res, path)
 		for i := range f.SubEntities {
 			sub := &f.SubEntities[i]
 			walk(sub, path+" > "+sub.Entity.ID)
@@ -1699,6 +1747,28 @@ func collectSupersedes(parsed []dirEntry) map[string]string {
 		for _, r := range ef.Rules {
 			if r.Supersedes != nil {
 				out[r.ID] = *r.Supersedes
+			}
+		}
+		for i := range ef.SubEntities {
+			walk(&ef.SubEntities[i])
+		}
+	}
+	for _, de := range parsed {
+		walk(de.file)
+	}
+	return out
+}
+
+// collectOverrides maps each rule of any scanned entity, sub-entities
+// included, that declares `overrides` to its target as written, whatever its
+// state: RUL-026 forbids naming such a rule whatever state it is in.
+func collectOverrides(parsed []dirEntry) map[string]string {
+	out := make(map[string]string)
+	var walk func(ef *entity.File)
+	walk = func(ef *entity.File) {
+		for _, r := range ef.Rules {
+			if r.Overrides != nil {
+				out[r.ID] = *r.Overrides
 			}
 		}
 		for i := range ef.SubEntities {
