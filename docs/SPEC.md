@@ -366,7 +366,7 @@ Transitions are forward-only. No backward transitions. Each state is applied at 
 
 When an Implemented rule needs to change, the author creates a new rule with a `supersedes` field pointing to the original. The new rule enters Draft and follows the normal lifecycle. When the new rule reaches Implemented, the superseded rule transitions to Retired.
 
-When the superseded rule is still Published, a Published text being fixed before it was ever in force, it goes straight to Terminated once the new rule is Published (§3.2, RULST-012), in the same PR or a later one.
+When the superseded rule is still Published, a Published text being fixed before it was ever in force, it goes straight to Terminated (§3.2, RULST-012), or to Implemented, in the change in which the new rule enters Published: a superseded rule can't stay Published (RULST-014, RL056). The new rule is superseding only once it is Published (RUL-032), so a Draft successor leaves the old rule Published.
 
 The PR validator enforces consistency: if a rule declares `supersedes` and reaches `I`, the superseded rule must be in `R` or `T` by then, or move there in the same PR or a subsequent linked PR (RD006). So the new rule can't reach `I` while the rule it supersedes is still Published.
 
@@ -594,6 +594,9 @@ RL031, RL033–RL041, RL045 and RL047 need the Realm's manifest, so they run in 
 | RL051 | Error | An Implemented rule is superseded, named in `supersedes` by a Published, Implemented, Retired or Terminated rule (RUL-032), but none of its successors, the rules that name it in `supersedes` directly or through other rules that are not Abandoned, is Draft or Published (RULST-015). |
 | RL052 | Error | A rule holds two or more notes of type `applies_to`; a rule holds at most one (NTE-047). |
 | RL053 | Error | The `rule_set.timestamp` of the file's Entity, or of a contained Entity at any depth, is not a valid UTC time written as `YYYY-MM-DDThh:mm:ssZ` (RSTVRS-006), such as one with an offset, a fraction of a second or text after the seconds. |
+| RL054 | Error | A rule's `supersedes`, whatever the rule's state, names a Draft or Abandoned rule of its entity (RUL-033). A rule naming itself is RL055. |
+| RL055 | Error | A rule, whatever its state, supersedes itself: following `supersedes` from it, directly or through other rules of its entity, leads back to it (RUL-034). A rule that only leads into such a loop is not reported. |
+| RL056 | Error | A Published rule is superseded (RULST-014): a Published, Implemented, Retired or Terminated rule names it in `supersedes` (RUL-032). A Published rule named only by a Draft or Abandoned rule is not superseded. |
 
 #### `rule-diff` (RD)
 
@@ -866,6 +869,11 @@ github://<owner>/<repo>@<ref>[/<path>]
 33. An `I` rule superseded by a `P`, `I`, `R` or `T` rule (RUL-032) has a successor, named in `supersedes` directly or through other rules that are not `A`, that is `D` or `P` (RULST-015, RL051). Once every successor is `I`, `A`, `R` or `T`, the superseded rule moves on to `R`.
 34. No rule holds more than one note of type `applies_to` (NTE-047, RL052).
 35. The `rule_set.timestamp` of every Entity, contained ones included, is a valid UTC time written exactly as `YYYY-MM-DDThh:mm:ssZ` (RSTVRS-006, RL053). The entity schema anchors only the start of the value, so an offset or text after the seconds passes RL002.
+36. No rule's `supersedes`, whatever the rule's state, names a `D` or `A` rule (RUL-033, RL054). A `D` rule may still change and an `A` rule never had a final text. An `R` or `T` rule may be named.
+37. No rule supersedes itself, directly or through other rules (RUL-034, RL055), whatever its state. A rule names at most one rule in `supersedes`, so only the rules on a loop are reported, not those that lead into it.
+38. No `P` rule is superseded by a `P`, `I`, `R` or `T` rule (RULST-014, RUL-032, RL056). A `D` successor does not supersede yet, so a successor is added as `D` and, in the change that makes it `P`, the rule it supersedes enters `T` (RULST-012) or `I`.
+
+Checks 36 to 38 read `supersedes` within the rule's entity, where RUL-012 keeps it (RL025). A target in another entity or Realm, qualified or not, is RL025's finding and is not followed, and a target not found is RL012's. In a Standard Realm, RL040 (STDRLM-017) and RL041 (STDRLM-013) also report some of the same trees: a Draft fix naming a Draft rule, and a Published fix beside the Published rule it supersedes.
 
 **Output:** GitHub Actions annotations inline on PR files, plus a summary check.
 

@@ -69,6 +69,9 @@ RL050 active number-not-digits
 RL051 active superseded-rule-implemented
 RL052 active applies-to-note-repeated
 RL053 active rule-set-timestamp-format
+RL054 active supersedes-draft-or-abandoned
+RL055 active supersedes-itself
+RL056 active superseded-rule-published
 RD000 active entity-unreadable
 RD001 active draft-body-edit-without-revision
 RD002 active non-draft-body-edited

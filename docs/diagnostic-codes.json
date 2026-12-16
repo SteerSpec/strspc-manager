@@ -981,6 +981,33 @@
     "retired": false
   },
   {
+    "code": "RL054",
+    "module": "rule-lint",
+    "severity": "Error",
+    "title": "Supersedes names a Draft or Abandoned rule",
+    "summary": "A rule's `supersedes`, whatever the rule's state, names a Draft or Abandoned rule of its entity (RUL-033). A rule naming itself is RL055.",
+    "fix": "While the rule is Draft, point `supersedes` at a rule that is Published or later, or clear it. Past Draft it can't change (RUL-007): publish the Draft rule it names, or supersede the rule.",
+    "retired": false
+  },
+  {
+    "code": "RL055",
+    "module": "rule-lint",
+    "severity": "Error",
+    "title": "Rule supersedes itself",
+    "summary": "A rule, whatever its state, supersedes itself: following `supersedes` from it, directly or through other rules of its entity, leads back to it (RUL-034). A rule that only leads into such a loop is not reported.",
+    "fix": "Clear or retarget the `supersedes` of a Draft rule on the loop. Past Draft `supersedes` can't change (RUL-007), so a loop of rules that have all left Draft can't be repaired in place.",
+    "retired": false
+  },
+  {
+    "code": "RL056",
+    "module": "rule-lint",
+    "severity": "Error",
+    "title": "Superseded rule still Published",
+    "summary": "A Published rule is superseded (RULST-014): a Published, Implemented, Retired or Terminated rule names it in `supersedes` (RUL-032). A Published rule named only by a Draft or Abandoned rule is not superseded.",
+    "fix": "Move the superseded rule to Terminated (RULST-012), in the change that publishes the rule that supersedes it, or to Implemented.",
+    "retired": false
+  },
+  {
     "code": "RM001",
     "module": "realm-lint",
     "severity": "Error",
