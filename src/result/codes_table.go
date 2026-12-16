@@ -140,7 +140,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-lint",
 		Severity: "Warning",
 		Title:    "Inheritance target not found",
-		Summary:  "An unqualified `inherits` target is not an entity in the scanned files, or an unqualified `overrides` target is not a rule in them.",
+		Summary:  "An unqualified `inherits` target is not an entity in the scanned files, or an `overrides` target, bare or qualified with a Realm of those files, is not a rule in them.",
 		Fix:      "Correct the target, or qualify it with its Realm, as in `<realm-id>:<EUID>-NNN`, if it lives in a dependency.",
 	},
 	{
@@ -148,7 +148,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-lint",
 		Severity: "Error",
 		Title:    "Duplicate override",
-		Summary:  "Two rules of one entity that are not `A`, `R` or `T` override the same target, and neither supersedes the other, directly or through other rules (RUL-035). A superseded rule still counts.",
+		Summary:  "Two rules of one entity that are not `A`, `R` or `T` override the same target, and neither supersedes the other, directly or through other rules (RUL-035). A superseded rule still counts. A target qualified with a Realm of the tree is read as the bare ID, as realm-resolve reads it.",
 		Fix:      "Abandon a Draft duplicate with `strspc rule abandon`, or replace one of the two with a rule that supersedes the other, directly or through other rules (`strspc rule supersede`). An Implemented override stops counting once it is Retired.",
 	},
 	{
@@ -1173,7 +1173,7 @@ var codeTable = []CodeInfo{
 		Module:   "realm-resolve",
 		Severity: "Warning",
 		Title:    "Override has no effect",
-		Summary:  "The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, exists in the chain but is not Published or Implemented, so it is not inherited and the override has no effect. For a Published or Implemented override of a Retired, Terminated or Abandoned target, this is the report RUL-040 asks for.",
+		Summary:  "The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, exists in the chain but is not Published or Implemented, so it is not inherited and the override has no effect. A Draft target named by a Published or Implemented override is RR028. For a Published or Implemented override of a Retired, Terminated or Abandoned target, this is the report RUL-040 asks for.",
 		Fix:      "Promote the target to Published, or override a rule that is Published or Implemented.",
 	},
 	{
@@ -1263,6 +1263,14 @@ var codeTable = []CodeInfo{
 		Title:    "Override target already overridden",
 		Summary:  "A Published or Implemented rule, a superseded one included, overrides a rule that is Published or Implemented in an inherited entity but that an override of an entity in between already replaces, so it is not in the rule set the entity inherits and the override replaces nothing (RUL-040). A Draft override is not reported.",
 		Fix:      "Supersede the override with a rule that declares no `overrides` and holds what the entity still needs: the rule that replaced the target cannot be overridden (RUL-026).",
+	},
+	{
+		Code:     "RR028",
+		Module:   "realm-resolve",
+		Severity: "Error",
+		Title:    "Override of a Draft rule",
+		Summary:  "A Published or Implemented rule, a superseded one included, overrides a rule that is Draft in an inherited entity (RUL-028). A Draft rule is not inherited and its text may still change. A Draft override of a Draft rule is RR016.",
+		Fix:      "Keep the override in Draft until its target is Published; inside one Realm tree both may be Published in the same change. Once the override is past Draft, publish the target or pin a dependency version where it is Published; failing that, retire an Implemented override, or supersede a Published one and terminate it once the successor is Published, which takes two changes.",
 	},
 	{
 		Code:     "RSV000",

@@ -68,6 +68,45 @@
       "added_at": "2026-12-15",
       "supersedes": null,
       "overrides": "BASE-002"
+    },
+    {
+      "id": "KID-007",
+      "revision": 0,
+      "state": "P",
+      "body": "Published, overriding a Draft rule.",
+      "added_by": "t",
+      "added_at": "2026-12-15",
+      "supersedes": null,
+      "overrides": "BASE-002"
+    },
+    {
+      "id": "KID-008",
+      "revision": 0,
+      "state": "I",
+      "body": "Superseded, overriding a Retired rule.",
+      "added_by": "t",
+      "added_at": "2026-12-15",
+      "supersedes": null,
+      "overrides": "BASE-003"
+    },
+    {
+      "id": "KID-009",
+      "revision": 0,
+      "state": "P",
+      "body": "Supersedes KID-008.",
+      "added_by": "t",
+      "added_at": "2026-12-15",
+      "supersedes": "KID-008"
+    },
+    {
+      "id": "KID-010",
+      "revision": 0,
+      "state": "D",
+      "body": "Draft, overriding a Draft rule.",
+      "added_by": "t",
+      "added_at": "2026-12-15",
+      "supersedes": null,
+      "overrides": "BASE-002"
     }
   ],
   "notes": []

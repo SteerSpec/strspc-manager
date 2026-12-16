@@ -27,6 +27,15 @@
       "added_by": "t",
       "added_at": "2026-12-15",
       "supersedes": null
+    },
+    {
+      "id": "BASE-003",
+      "revision": 0,
+      "state": "R",
+      "body": "Rule 3 of BASE.",
+      "added_by": "t",
+      "added_at": "2026-12-15",
+      "supersedes": null
     }
   ],
   "notes": []

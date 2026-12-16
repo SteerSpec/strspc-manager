@@ -1,7 +1,11 @@
 package entityops
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -269,5 +273,256 @@ func TestAddRealmNote_ExclusionClause(t *testing.T) {
 	// A note of another type is never checked against a clause list.
 	if _, err := AddRealmNote(noteRealm(), "rationale", "Why.", "", "github:alice", nil, asvs); err != nil {
 		t.Errorf("rationale: %v", err)
+	}
+}
+
+// pinnedRealm is a Standard Realm that one Realm of a tree pins.
+type pinnedRealm struct {
+	dir string
+	sr  *entity.StandardRealm
+}
+
+// writeManifest writes rf as the realm.json of dir.
+func writeManifest(t *testing.T, dir string, rf *entity.RealmFile) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(rf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "realm.json"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// AddRealmNoteAt reads the pin of the Standard Realm that RM035 resolves for
+// the manifest: a sub-realm's parent's (RLM-014), else its own, else another
+// Realm's of the tree. Which pins the loader holds, and in what order, doesn't
+// change it. A sub-realm that repeats its parent's pin is
+// TestAddRealmNoteAt_SubRealmRepeatsParentPin's.
+func TestAddRealmNoteAt_ResolvesPinAsRM035(t *testing.T) {
+	const asvsID = "dev.steerspec.std.owasp.asvs.v5"
+	pin := func(version string) []entity.RealmDep {
+		return []entity.RealmDep{{RealmID: asvsID, Version: version, Source: "../asvs-" + version}}
+	}
+	link := []entity.StandardRef{{ID: "owasp.asvs", Relation: entity.RelationImplements, Realm: asvsID}}
+	// The tree: the root pins 1.0.0, its sub-realm api repeats the pin at
+	// 2.0.0 (RM032), and web, linking without a pin of its own, finds the
+	// root's. lone pins nothing and has a sub-realm, ui, that pins 2.0.0.
+	tmp := t.TempDir()
+	root := filepath.Join(tmp, "root")
+	writeManifest(t, root, &entity.RealmFile{Realm: entity.RealmMeta{ID: "dev.test", Version: "1.0.0", Standards: link}, Dependencies: pin("1.0.0"), SubRealms: []string{"api", "web", "../bad"}})
+	writeManifest(t, filepath.Join(root, "api"), &entity.RealmFile{Realm: entity.RealmMeta{ID: "dev.test.api", Version: "1.0.0", Standards: link}, Dependencies: pin("2.0.0")})
+	writeManifest(t, filepath.Join(root, "web"), &entity.RealmFile{Realm: entity.RealmMeta{ID: "dev.test.web", Version: "1.0.0", Standards: link}})
+	lone := filepath.Join(tmp, "lone")
+	writeManifest(t, lone, &entity.RealmFile{Realm: entity.RealmMeta{ID: "dev.lone", Version: "1.0.0", Standards: link}, SubRealms: []string{"ui", "gone"}})
+	writeManifest(t, filepath.Join(lone, "ui"), &entity.RealmFile{Realm: entity.RealmMeta{ID: "dev.lone.ui", Version: "1.0.0"}, Dependencies: pin("2.0.0")})
+
+	// Each pin's clause list holds a clause the other lacks.
+	v1 := &entity.StandardRealm{ID: asvsID, Clauses: map[string][]string{"V1.1.1": nil}}
+	v2 := &entity.StandardRealm{ID: asvsID, Clauses: map[string][]string{"V2.2.2": nil}}
+	pins := []pinnedRealm{{root, v1}, {filepath.Join(root, "api"), v2}, {filepath.Join(lone, "ui"), v2}}
+
+	tests := []struct {
+		name, dir string
+		// accepted is the clause of the pin RM035 resolves; refused that
+		// of the other.
+		accepted, refused string
+	}{
+		{"root reads its own pin", root, "V1.1.1", "V2.2.2"},
+		{"sub-realm without a pin reads its parent's", filepath.Join(root, "web"), "V1.1.1", "V2.2.2"},
+		{"Realm without a pin reads its sub-realm's", lone, "V2.2.2", "V1.1.1"},
+	}
+	for _, tt := range tests {
+		for _, order := range []string{"forward", "reversed"} {
+			t.Run(tt.name+"/"+order, func(t *testing.T) {
+				held := slices.Clone(pins)
+				if order == "reversed" {
+					slices.Reverse(held)
+				}
+				calls := 0
+				load := func(r entity.TreeRealm, dep entity.RealmDep) *entity.StandardRealm {
+					calls++
+					if dep.RealmID != asvsID {
+						t.Errorf("load asked for %q", dep.RealmID)
+					}
+					for _, p := range held {
+						if p.dir == r.Dir {
+							return p.sr
+						}
+					}
+					t.Errorf("load asked for a pin of %s, which pins nothing", r.Dir)
+					return nil
+				}
+				rf, err := entity.LoadRealm(filepath.Join(tt.dir, "realm.json"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := AddRealmNoteAt(tt.dir, rf, "exclusion", "No UI.", "owasp.asvs:"+tt.accepted, "github:alice", nil, load); err != nil {
+					t.Errorf("%s: %v", tt.accepted, err)
+				}
+				if _, err := AddRealmNoteAt(tt.dir, rf, "exclusion", "No UI.", "owasp.asvs:"+tt.refused, "github:alice", nil, load); err == nil || !strings.Contains(err.Error(), "STDREF-031") {
+					t.Errorf("%s: err = %v, want STDREF-031", tt.refused, err)
+				}
+				if calls != 2 {
+					t.Errorf("load called %d times, want once per exclusion", calls)
+				}
+			})
+		}
+	}
+}
+
+// AddRealmNoteAt reads no pin when there is none to read, and adds what
+// AddRealmNote adds.
+func TestAddRealmNoteAt_NothingToRead(t *testing.T) {
+	dir := t.TempDir()
+	never := func(entity.TreeRealm, entity.RealmDep) *entity.StandardRealm {
+		t.Error("load called")
+		return nil
+	}
+	unread := func(entity.TreeRealm, entity.RealmDep) *entity.StandardRealm { return nil }
+	withPin := noteRealm()
+	withPin.Dependencies = []entity.RealmDep{{RealmID: "dev.steerspec.std.owasp.asvs.v5", Version: "1.0.0"}}
+	tests := []struct {
+		name     string
+		rf       *entity.RealmFile
+		typ, ref string
+		load     StandardRealmLoader
+		wantErr  bool
+	}{
+		{"not an exclusion", withPin, "rationale", "", never, false},
+		{"ref refused", withPin, "exclusion", "nope", never, true},
+		{"no Realm of the tree pins it", noteRealm(), "exclusion", "owasp.asvs:V9.9.9", never, false},
+		{"no loader", withPin, "exclusion", "owasp.asvs:V9.9.9", nil, false},
+		{"pin not read", withPin, "exclusion", "owasp.asvs:V9.9.9", unread, false},
+		{"nil realm file", nil, "rationale", "", never, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var rf *entity.RealmFile
+			if tt.rf != nil {
+				c := *tt.rf
+				rf = &c
+			}
+			_, err := AddRealmNoteAt(dir, rf, tt.typ, "x", tt.ref, "github:alice", nil, tt.load)
+			if (err != nil) != tt.wantErr {
+				t.Errorf("err = %v, want error %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+// A sub-realm that is a link is RM008's: realm-lint fetches none of its
+// pins, so RM035 checks no exclusion against them, and AddRealmNoteAt doesn't
+// read them either.
+func TestAddRealmNoteAt_LinkedSubRealmPinNotRead(t *testing.T) {
+	const asvsID = "dev.steerspec.std.owasp.asvs.v5"
+	link := []entity.StandardRef{{ID: "owasp.asvs", Relation: entity.RelationImplements, Realm: asvsID}}
+	tmp := t.TempDir()
+	root := filepath.Join(tmp, "root")
+	writeManifest(t, root, &entity.RealmFile{Realm: entity.RealmMeta{ID: "dev.test", Version: "1.0.0", Standards: link}, SubRealms: []string{"ui"}})
+	target := filepath.Join(tmp, "elsewhere")
+	writeManifest(t, target, &entity.RealmFile{Realm: entity.RealmMeta{ID: "dev.test.ui", Version: "1.0.0"}, Dependencies: []entity.RealmDep{{RealmID: asvsID, Version: "2.0.0"}}})
+	if err := os.Symlink(target, filepath.Join(root, "ui")); err != nil {
+		t.Skipf("symlink: %v", err)
+	}
+	rf, err := entity.LoadRealm(filepath.Join(root, "realm.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	load := func(entity.TreeRealm, entity.RealmDep) *entity.StandardRealm {
+		t.Error("load called for the pin of a linked sub-realm")
+		return nil
+	}
+	if _, err := AddRealmNoteAt(root, rf, "exclusion", "No UI.", "owasp.asvs:V9.9.9", "github:alice", nil, load); err != nil {
+		t.Errorf("err = %v, want the exclusion added unchecked", err)
+	}
+
+	// Linted on its own, the linked sub-realm's pins are fetched, so its own
+	// exclusion is checked against them.
+	ui := filepath.Join(root, "ui")
+	uiRF, err := entity.LoadRealm(filepath.Join(ui, "realm.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	uiRF.Realm.Standards = link
+	own := &entity.StandardRealm{ID: asvsID, Clauses: map[string][]string{"V1.1.1": nil}}
+	loadOwn := func(r entity.TreeRealm, _ entity.RealmDep) *entity.StandardRealm {
+		if r.Dir != ui {
+			t.Errorf("load asked for a pin of %s", r.Dir)
+		}
+		return own
+	}
+	if _, err := AddRealmNoteAt(ui, uiRF, "exclusion", "No UI.", "owasp.asvs:V9.9.9", "github:alice", nil, loadOwn); err == nil || !strings.Contains(err.Error(), "STDREF-031") {
+		t.Errorf("linked sub-realm's own exclusion: err = %v, want STDREF-031", err)
+	}
+	if _, err := AddRealmNoteAt(ui, uiRF, "exclusion", "No UI.", "owasp.asvs:V1.1.1", "github:alice", nil, loadOwn); err != nil {
+		t.Errorf("linked sub-realm's own exclusion in its list: %v", err)
+	}
+}
+
+// A sub-realm that repeats its parent's pin (RLM-027, RM032) is judged against
+// the parent's pin when realm-lint runs on the tree's root, and against its
+// own when realm-lint runs on the sub-realm alone, as the parent isn't
+// fetched. AddRealmNoteAt refuses a clause that either list lacks, so that
+// neither run reports the exclusion (RM035).
+func TestAddRealmNoteAt_SubRealmRepeatsParentPin(t *testing.T) {
+	const asvsID = "dev.steerspec.std.owasp.asvs.v5"
+	pin := func(version string) []entity.RealmDep {
+		return []entity.RealmDep{{RealmID: asvsID, Version: version, Source: "../asvs-" + version}}
+	}
+	link := []entity.StandardRef{{ID: "owasp.asvs", Relation: entity.RelationImplements, Realm: asvsID}}
+	root := filepath.Join(t.TempDir(), "root")
+	writeManifest(t, root, &entity.RealmFile{Realm: entity.RealmMeta{ID: "dev.test", Version: "1.0.0", Standards: link}, Dependencies: pin("1.0.0"), SubRealms: []string{"api"}})
+	api := filepath.Join(root, "api")
+	writeManifest(t, api, &entity.RealmFile{Realm: entity.RealmMeta{ID: "dev.test.api", Version: "1.0.0", Standards: link}, Dependencies: pin("2.0.0")})
+	rf, err := entity.LoadRealm(filepath.Join(api, "realm.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// V3.3.3 is in both lists; each of the others is in one only.
+	v1 := &entity.StandardRealm{ID: asvsID, Clauses: map[string][]string{"V1.1.1": nil, "V3.3.3": nil}}
+	v2 := &entity.StandardRealm{ID: asvsID, Clauses: map[string][]string{"V2.2.2": nil, "V3.3.3": nil}}
+
+	tests := []struct {
+		name string
+		// ownRead is whether the sub-realm's own pin can be read.
+		ownRead bool
+		clause  string
+		wantErr bool
+	}{
+		{"in both lists", true, "V3.3.3", false},
+		{"in the parent's list only", true, "V1.1.1", true},
+		{"in the sub-realm's list only", true, "V2.2.2", true},
+		{"own pin unread, in the parent's list", false, "V1.1.1", false},
+		{"own pin unread, not in the parent's list", false, "V2.2.2", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			read := map[string]bool{}
+			load := func(r entity.TreeRealm, dep entity.RealmDep) *entity.StandardRealm {
+				read[r.Dir] = true
+				switch {
+				case r.Dir == root && dep.Version == "1.0.0":
+					return v1
+				case r.Dir == api && dep.Version == "2.0.0" && tt.ownRead:
+					return v2
+				case r.Dir == api && dep.Version == "2.0.0":
+					return nil
+				}
+				t.Errorf("load asked for %s at %s", dep.Version, r.Dir)
+				return nil
+			}
+			c := *rf
+			_, err := AddRealmNoteAt(api, &c, "exclusion", "No API.", "owasp.asvs:"+tt.clause, "github:alice", nil, load)
+			if tt.wantErr != (err != nil && strings.Contains(err.Error(), "STDREF-031")) {
+				t.Errorf("err = %v, want STDREF-031 %v", err, tt.wantErr)
+			}
+			if !read[root] || !read[api] {
+				t.Errorf("pins read %v, want the parent's and the sub-realm's", read)
+			}
+		})
 	}
 }
