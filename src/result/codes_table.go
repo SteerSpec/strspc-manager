@@ -140,7 +140,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-lint",
 		Severity: "Warning",
 		Title:    "Inheritance target not found",
-		Summary:  "An unqualified `inherits` target is not an entity in the scanned files, or an unqualified `overrides` target is not a rule in them.",
+		Summary:  "An unqualified `inherits` target is not an entity in the scanned files, or an `overrides` target, bare or qualified with a Realm of those files, is not a rule in them.",
 		Fix:      "Correct the target, or qualify it with its Realm, as in `<realm-id>:<EUID>-NNN`, if it lives in a dependency.",
 	},
 	{
@@ -148,7 +148,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-lint",
 		Severity: "Error",
 		Title:    "Duplicate override",
-		Summary:  "Two rules of one entity that are not `A`, `R` or `T` override the same target, and neither supersedes the other, directly or through other rules (RUL-035). A superseded rule still counts.",
+		Summary:  "Two rules of one entity that are not `A`, `R` or `T` override the same target, and neither supersedes the other, directly or through other rules (RUL-035). A superseded rule still counts. A target qualified with a Realm of the tree is read as the bare ID, as realm-resolve reads it.",
 		Fix:      "Abandon a Draft duplicate with `strspc rule abandon`, or replace one of the two with a rule that supersedes the other, directly or through other rules (`strspc rule supersede`). An Implemented override stops counting once it is Retired.",
 	},
 	{
