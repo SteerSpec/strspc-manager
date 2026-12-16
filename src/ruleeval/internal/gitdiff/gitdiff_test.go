@@ -54,7 +54,10 @@ func TestPaths(t *testing.T) {
 		// under diff.mnemonicPrefix (i/, w/, …) or diff.noprefix a side can't
 		// tell its prefix from a real directory, nor can a plain diff -u.
 		{"mnemonic prefixes", "diff --git i/x.go w/x.go\nindex 1..2 100644\n--- i/x.go\n+++ w/x.go\n@@ -1 +1 @@\n-a\n+b\n", nil, false},
-		{"no prefix", "diff --git a/x.go a/x.go\nindex 1..2 100644\n--- a/x.go\n+++ a/x.go\n@@ -1 +1 @@\n-a\n+b\n", []string{"x.go"}, false},
+		{"no prefix", "diff --git x.go x.go\nindex 1..2 100644\n--- x.go\n+++ x.go\n@@ -1 +1 @@\n-a\n+b\n", nil, false},
+		// Under diff.noprefix a file in a real top-level a/ directory looks
+		// prefixed on its old side, but its new side has no b/: refused.
+		{"no prefix, top-level a/", "diff --git a/x.go a/x.go\nindex 1..2 100644\n--- a/x.go\n+++ a/x.go\n@@ -1 +1 @@\n-a\n+b\n", []string{"x.go"}, false},
 		{"plain unprefixed", "--- x.go\t2026-01-01\n+++ x.go\t2026-01-02\n@@ -1 +1 @@\n-a\n+b\n", nil, false},
 		{"deleted, no prefix", "--- x.go\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n", nil, false},
 		{"mnemonic binary", "diff --git i/a/b.png w/a/b.png\nindex 1..2 100644\nBinary files i/a/b.png and w/a/b.png differ\n", nil, false},
