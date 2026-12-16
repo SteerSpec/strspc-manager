@@ -1602,6 +1602,15 @@
     "retired": false
   },
   {
+    "code": "RR029",
+    "module": "realm-resolve",
+    "severity": "Error",
+    "title": "Override of an override",
+    "summary": "A rule that is not Abandoned, Retired or Terminated, a Draft or superseded one included, overrides a rule of an inherited entity that itself declares `overrides`, whatever its state (RUL-026). It is reported on top of RR016, RR027 or RR028 when the target also fails one of them.",
+    "fix": "Keep the requirement in a rule that declares no `overrides`: a Draft override can drop it; past Draft, supersede the override with such a rule, then retire an Implemented override or terminate a Published one once the successor is Published. Only the target's own entity can change the target, by superseding it (RUL-026).",
+    "retired": false
+  },
+  {
     "code": "RSV000",
     "module": "rule-resolve",
     "severity": "Error",

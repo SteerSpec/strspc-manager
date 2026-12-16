@@ -30,6 +30,16 @@
       "added_at": "2026-10-29",
       "supersedes": null,
       "overrides": "dev.lib:LIBENT-001"
+    },
+    {
+      "id": "REPL-003",
+      "revision": 0,
+      "state": "I",
+      "body": "Rule 3 of REPL.",
+      "added_by": "t",
+      "added_at": "2026-10-29",
+      "supersedes": null,
+      "overrides": "dev.lib:LIBKID-001"
     }
   ],
   "notes": []

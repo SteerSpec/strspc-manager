@@ -200,3 +200,4 @@ RE008 active run-stopped-rule-unjudged
 RR027 active override-target-already-overridden
 RM036 active contributors-share-github-id
 RR028 active override-target-draft
+RR029 active override-target-is-override
