@@ -64,6 +64,7 @@ func TestPaths(t *testing.T) {
 		// on a partial list.
 		{"garbage", "garbage\n", nil, false},
 		{"bad hunk header", "--- a/x.go\n+++ b/x.go\n@@ nonsense @@\n+a\n", []string{"a/x.go", "b/x.go"}, false},
+		{"hunk count too large", "--- a/x.go\n+++ b/x.go\n@@ -1,99999999999999999999 +1,99999999999999999999 @@\n-a\n+b\n", []string{"a/x.go", "b/x.go"}, false},
 		{"combined diff", "--- a/x.go\n+++ b/x.go\n@@@ -1,1 -1,1 +1,1 @@@\n++a\n", []string{"a/x.go", "b/x.go"}, false},
 		// A file header cut short names one side only: the other could be
 		// anywhere.

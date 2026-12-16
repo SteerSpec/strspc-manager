@@ -150,6 +150,9 @@ func sectionPaths(section string) (paths []string, ok bool) {
 				return paths, false
 			}
 			oldLeft, newLeft = hunkCount(m[1]), hunkCount(m[2])
+			if oldLeft < 0 || newLeft < 0 {
+				return paths, false
+			}
 			inHunk = oldLeft > 0 || newLeft > 0
 		case strings.HasPrefix(line, "--- "):
 			if oldSide {
