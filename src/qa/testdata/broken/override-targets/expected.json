@@ -12,6 +12,12 @@
     "path": "realm/realm.json"
   },
   {
+    "module": "realm-lint",
+    "code": "RM037",
+    "severity": "info",
+    "path": "realm/realm.json"
+  },
+  {
     "module": "realm-resolve",
     "code": "RR015",
     "severity": "error",
@@ -33,6 +39,18 @@
     "module": "realm-resolve",
     "code": "RR027",
     "severity": "warning",
+    "path": "realm/GRAND.json"
+  },
+  {
+    "module": "realm-resolve",
+    "code": "RR028",
+    "severity": "error",
+    "path": "realm/CHILD.json"
+  },
+  {
+    "module": "realm-resolve",
+    "code": "RR029",
+    "severity": "error",
     "path": "realm/GRAND.json"
   },
   {

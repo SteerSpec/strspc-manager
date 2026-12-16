@@ -131,7 +131,8 @@ type RealmFile struct {
 	// when empty, so a manifest declaring none keeps its bytes.
 	Notes []RealmNote `json:"notes,omitempty"`
 	// Hash is the blake3:<hex> hash of the manifest without its hash field
-	// (RLMMNFST-013). Empty, and then omitted, when the manifest has none.
+	// (RLMMNFST-013), which every manifest has; realm-lint reports one without
+	// (RM037). Empty, and then omitted, when the manifest has none.
 	Hash string `json:"hash,omitempty"`
 }
 

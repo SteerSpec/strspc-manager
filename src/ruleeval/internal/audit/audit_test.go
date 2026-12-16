@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/internal/plan"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/prompt"
 )
 
@@ -91,6 +92,25 @@ func TestChunkFiles_Oversize(t *testing.T) {
 	long := strings.Repeat("d/", 150) + "f.go"
 	if _, oversize := chunkFiles([]ruleeval.File{{Path: long, Content: numbered(5)}}, 200); len(oversize) != 1 || oversize[0].Line != 0 {
 		t.Errorf("oversize = %+v, want the whole file reported once", oversize)
+	}
+}
+
+// Every part fits the budget once rendered as its files block, tags
+// included, whether the set fits whole or is split (strspc-manager-vho8).
+func TestPlan_BlockFitsTheBudget(t *testing.T) {
+	files := []ruleeval.File{{Path: "a.go", Content: numbered(40)}, {Path: "b.go", Content: numbered(15)}}
+	whole := 0
+	for _, f := range files {
+		lines := splitLines(f.Content)
+		whole += plan.EstimateTokens(prompt.FileSlice(f.Path, 1, len(lines), lines))
+	}
+	for budget := 40; budget <= whole+20; budget++ {
+		parts, block, _, _ := Plan(files, budget)
+		for _, p := range parts {
+			if n := plan.EstimateTokens(block(p)); n > budget {
+				t.Fatalf("budget %d: a block of ~%d tokens", budget, n)
+			}
+		}
 	}
 }
 

@@ -1,0 +1,33 @@
+{
+  "$schema": "./_schema/entity.v1.schema.json",
+  "entity": {
+    "id": "ZBASE",
+    "title": "ZBASE"
+  },
+  "rule_set": {
+    "version": "0.1.0",
+    "timestamp": "2026-12-16T00:00:00Z",
+    "hash": null
+  },
+  "rules": [
+    {
+      "id": "ZBASE-001",
+      "revision": 0,
+      "state": "I",
+      "body": "Base one.",
+      "added_by": "t",
+      "added_at": "2026-12-16",
+      "supersedes": null
+    },
+    {
+      "id": "ZBASE-002",
+      "revision": 0,
+      "state": "I",
+      "body": "Base two.",
+      "added_by": "t",
+      "added_at": "2026-12-16",
+      "supersedes": null
+    }
+  ],
+  "notes": []
+}

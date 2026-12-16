@@ -105,7 +105,7 @@ var (
 // partBudget fits one of fileA and fileB in a part, not both.
 func partBudget() int {
 	lines := splitLines(fileA.Content)
-	return plan.EstimateTokens(prompt.FileSlice(fileA.Path, 1, len(lines), lines)) + 4
+	return plan.EstimateTokens(prompt.FileSlice(fileA.Path, 1, len(lines), lines)) + plan.EstimateTokens(prompt.FilesBlock("")) + 4
 }
 
 func config(f *fake) Config {

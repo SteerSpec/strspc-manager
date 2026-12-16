@@ -1,0 +1,26 @@
+{
+  "$schema": "./_schema/entity.v1.schema.json",
+  "entity": {
+    "id": "WTOP",
+    "title": "WTOP",
+    "inherits": "XTOP"
+  },
+  "rule_set": {
+    "version": "0.1.0",
+    "timestamp": "2026-12-16T00:00:00Z",
+    "hash": null
+  },
+  "rules": [
+    {
+      "id": "WTOP-001",
+      "revision": 0,
+      "state": "P",
+      "body": "Overrides YMID-001, which XTOP already replaces.",
+      "added_by": "t",
+      "added_at": "2026-12-16",
+      "supersedes": null,
+      "overrides": "YMID-001"
+    }
+  ],
+  "notes": []
+}

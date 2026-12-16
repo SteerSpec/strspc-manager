@@ -8,7 +8,7 @@
   "rule_set": {
     "version": "1.0.0",
     "timestamp": "2026-01-15T10:00:00Z",
-    "hash": "blake3:2fdd489647cad7c2f3b8d88c28824ebfe43bda1419ac722ce2ae0b1ffd2c51e7"
+    "hash": "blake3:7d266617f6864fbf9c89934f20c233e14e20a43d1ae24fa69c96ab1c2b917c21"
   },
   "rules": [
     {
@@ -50,6 +50,16 @@
       "added_at": "2026-01-15",
       "supersedes": null,
       "overrides": "BASE-001"
+    },
+    {
+      "id": "CHILD-005",
+      "revision": 0,
+      "state": "I",
+      "body": "The subject of child MUST hold.",
+      "added_by": "github:qa",
+      "added_at": "2026-01-15",
+      "supersedes": null,
+      "overrides": "BASE-004"
     }
   ],
   "notes": []

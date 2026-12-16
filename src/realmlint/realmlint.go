@@ -177,8 +177,8 @@ func (l *RealmLinter) Lint(ctx context.Context, dir string) *result.Result {
 	// RM007: Realm field validation.
 	checkRealmFields(rf, realmPath, res)
 
-	// RM021–RM025, RM030 and RM031: Standard Realm fields, Realm Notes, the
-	// manifest hash, Realm Note authors and the license form.
+	// RM021–RM025, RM030, RM031 and RM037: Standard Realm fields, Realm Notes,
+	// the manifest hash, Realm Note authors and the license form.
 	checkManifestNotesAndHash(rf, data, realmPath, res)
 
 	// RM003 + RM004: Directory structure.
@@ -196,7 +196,7 @@ func (l *RealmLinter) Lint(ctx context.Context, dir string) *result.Result {
 	subRealmEUIDs := l.checkSubRealms(ctx, dir, rf, realmPath, coreDir, fetched, res)
 
 	// RM005 + RM006: Entity file scanning (excludes sub-realm dirs).
-	parentEUIDs := l.scanEntityFiles(ctx, dir, rf.Realm.Kind, rf.SubRealms, res)
+	parentEUIDs := l.scanEntityFiles(ctx, dir, rf.Realm.Kind, rulelint.TreeRealmIDs(rf), rf.SubRealms, res)
 
 	// RM012: EUID collision between parent and sub-realms.
 	checkEUIDCollisions(parentEUIDs, subRealmEUIDs, res)
@@ -357,6 +357,38 @@ func checkRealmFields(rf *entity.RealmFile, realmPath string, res *result.Result
 			Code:     "RM019",
 			Severity: result.Error,
 			Message:  err.Error(),
+			Path:     realmPath,
+		})
+	}
+
+	// RM036: Two entries share a `github_id`, so rule-diff takes them for one
+	// contributor (CTRB-008, CTRB-011). Info, as strict mode doesn't promote it.
+	checkSharedGitHubIDs(rf.Realm.Contributors, realmPath, res)
+}
+
+// checkSharedGitHubIDs reports RM036 for each entry of a contributor list
+// whose positive `github_id` an earlier entry holds, naming the first such
+// entry. rule-diff takes both logins for one contributor (CTRB-008,
+// CTRB-011), as after a rename at GitHub, so it is Info: strict mode promotes
+// a Warning to an Error and would fail that rename's first step. An entry that
+// RM019 reports, one whose id is not a contributor identifier or repeats an
+// earlier id, is left out: a repeated login is one contributor.
+func checkSharedGitHubIDs(list []entity.Contributor, realmPath string, res *result.Result) {
+	first := map[int64]string{}
+	for i, c := range list {
+		if c.GitHubID <= 0 || !entity.IsContributorID(c.ID) || entity.FindContributor(list[:i], c.ID) != nil {
+			continue
+		}
+		prev, ok := first[c.GitHubID]
+		if !ok {
+			first[c.GitHubID] = c.ID
+			continue
+		}
+		res.Add(result.Diagnostic{
+			Module:   module,
+			Code:     "RM036",
+			Severity: result.Info,
+			Message:  fmt.Sprintf("contributors[%d]: %q holds github_id %d, as %q does, so rule-diff takes them for one contributor and lets an added_by move between them (CTRB-008, CTRB-011)", i, c.ID, c.GitHubID, prev),
 			Path:     realmPath,
 		})
 	}
@@ -616,8 +648,10 @@ func readJSON(path string) (any, error) {
 // checking EUID uniqueness (RM006) and optionally delegating to rulelint (RM005).
 // The _schema/ subtree, realm.json files, and sub-realm directories are skipped.
 // kind is the kind the Realm's manifest declares, for the rule checks that
-// depend on it. Returns the EUID map (euid → file path) collected from the scanned files.
-func (l *RealmLinter) scanEntityFiles(ctx context.Context, dir, kind string, excludeDirs []string, res *result.Result) map[string]string {
+// depend on it, and treeIDs the IDs of the Realm tree it belongs to, for
+// reading qualified `overrides` targets (RL017). Returns the EUID map (euid →
+// file path) collected from the scanned files.
+func (l *RealmLinter) scanEntityFiles(ctx context.Context, dir, kind string, treeIDs, excludeDirs []string, res *result.Result) map[string]string {
 	if l.cfg.RuleLinter == nil && !l.cfg.EntityLintingDelegated {
 		res.Add(result.Diagnostic{
 			Module:   module,
@@ -721,7 +755,7 @@ func (l *RealmLinter) scanEntityFiles(ctx context.Context, dir, kind string, exc
 		return nil
 	}, walkOpts...)
 	if l.cfg.RuleLinter != nil {
-		for i, fileRes := range l.cfg.RuleLinter.LintRealmFiles(ctx, kind, files) {
+		for i, fileRes := range l.cfg.RuleLinter.LintRealmFilesIn(ctx, kind, treeIDs, files) {
 			copyDiagnostics(fileRes, filePaths[i], res)
 		}
 	}
@@ -785,7 +819,7 @@ func (l *RealmLinter) checkSubRealms(ctx context.Context, dir string, rf *entity
 
 	for _, srName := range rf.SubRealms {
 		// Validate sub-realm name is a clean directory name (no path traversal).
-		if !isSubRealmName(srName) {
+		if !entity.IsSubRealmName(srName) {
 			res.Add(result.Diagnostic{
 				Module:   module,
 				Code:     "RM008",
@@ -857,8 +891,8 @@ func (l *RealmLinter) checkSubRealms(ctx context.Context, dir string, rf *entity
 
 		// A sub-realm is a Realm in its own right (RLM-003, RLM-004,
 		// RLMMNFST-002), so its manifest and layout get the same checks as
-		// the parent: RM002 schema, RM007 fields, RM021–RM025, RM030 and RM031
-		// Standard Realm fields, notes, hash, note authors and license form,
+		// the parent: RM002 schema, RM007 fields, RM021–RM025, RM030, RM031 and
+		// RM037 Standard Realm fields, notes, hash, note authors and license form,
 		// RM003/RM004 _schema/, RM014–RM016 dependencies.
 		sub := l.forSubRealm(srDir, srRF, rf)
 		sub.checkRealmSchema(ctx, srData, srRealmPath, res)
@@ -939,7 +973,7 @@ func (l *RealmLinter) checkSubRealms(ctx context.Context, dir string, rf *entity
 		// Scan sub-realm entity files for EUID collection.
 		// If the sub-realm violates RM011 (nested sub_realms), exclude those
 		// dirs so their entities don't leak into this sub-realm's EUID set.
-		srEUIDs := sub.scanEntityFiles(ctx, srDir, srRF.Realm.Kind, srRF.SubRealms, res)
+		srEUIDs := sub.scanEntityFiles(ctx, srDir, srRF.Realm.Kind, rulelint.TreeRealmIDs(rf), srRF.SubRealms, res)
 		subRealmEUIDs[srName] = srEUIDs
 	}
 

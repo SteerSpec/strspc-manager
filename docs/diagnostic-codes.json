@@ -643,7 +643,7 @@
     "module": "rule-lint",
     "severity": "Warning",
     "title": "Inheritance target not found",
-    "summary": "An unqualified `inherits` target is not an entity in the scanned files, or an unqualified `overrides` target is not a rule in them.",
+    "summary": "An unqualified `inherits` target is not an entity in the scanned files, or an `overrides` target, bare or qualified with a Realm of those files, is not a rule in them.",
     "fix": "Correct the target, or qualify it with its Realm, as in `<realm-id>:<EUID>-NNN`, if it lives in a dependency.",
     "retired": false
   },
@@ -652,7 +652,7 @@
     "module": "rule-lint",
     "severity": "Error",
     "title": "Duplicate override",
-    "summary": "Two rules of one entity that are not `A`, `R` or `T` override the same target, and neither supersedes the other, directly or through other rules (RUL-035). A superseded rule still counts.",
+    "summary": "Two rules of one entity that are not `A`, `R` or `T` override the same target, and neither supersedes the other, directly or through other rules (RUL-035). A superseded rule still counts. A target qualified with a Realm of the tree is read as the bare ID, as realm-resolve reads it.",
     "fix": "Abandon a Draft duplicate with `strspc rule abandon`, or replace one of the two with a rule that supersedes the other, directly or through other rules (`strspc rule supersede`). An Implemented override stops counting once it is Retired.",
     "retired": false
   },
@@ -981,6 +981,33 @@
     "retired": false
   },
   {
+    "code": "RL054",
+    "module": "rule-lint",
+    "severity": "Error",
+    "title": "Supersedes names a Draft or Abandoned rule",
+    "summary": "A rule's `supersedes`, whatever the rule's state, names a Draft or Abandoned rule of its entity (RUL-033). A rule naming itself is RL055.",
+    "fix": "While the rule is Draft, point `supersedes` at a rule that is Published or later, or clear it. Past Draft it can't change (RUL-007): publish the Draft rule it names. An Abandoned rule named by a rule that has left Draft can't be cleared.",
+    "retired": false
+  },
+  {
+    "code": "RL055",
+    "module": "rule-lint",
+    "severity": "Error",
+    "title": "Rule supersedes itself",
+    "summary": "A rule, whatever its state, supersedes itself: following `supersedes` from it, directly or through other rules of its entity, leads back to it (RUL-034). A rule that only leads into such a loop is not reported.",
+    "fix": "Clear or retarget the `supersedes` of a Draft rule on the loop. Past Draft `supersedes` can't change (RUL-007), so a loop of rules that have all left Draft can't be repaired in place.",
+    "retired": false
+  },
+  {
+    "code": "RL056",
+    "module": "rule-lint",
+    "severity": "Error",
+    "title": "Superseded rule still Published",
+    "summary": "A Published rule is superseded (RULST-014): a Published, Implemented, Retired or Terminated rule names it in `supersedes` (RUL-032). A Published rule named only by a Draft or Abandoned rule is not superseded.",
+    "fix": "Move the superseded rule to Terminated (RULST-012), in the change that publishes the rule that supersedes it, or to Implemented.",
+    "retired": false
+  },
+  {
     "code": "RM001",
     "module": "realm-lint",
     "severity": "Error",
@@ -1201,8 +1228,8 @@
     "module": "realm-lint",
     "severity": "Error",
     "title": "Manifest hash mismatch",
-    "summary": "`realm.json` declares a `hash` other than the Blake3 hash of the manifest without its `hash` field (RLMMNFST-013). A manifest without a `hash` is not reported.",
-    "fix": "Recompute the `hash` after every change to the manifest (RLMMNFST-014), as `entity.ComputeRealmHash` does, or leave it out: it stays optional until the CLI recomputes it on every write.",
+    "summary": "`realm.json` declares a `hash` other than the Blake3 hash of the manifest without its `hash` field (RLMMNFST-013). A manifest without a `hash` is RM037.",
+    "fix": "Recompute the `hash` after every change to the manifest (RLMMNFST-014), as `entity.ComputeRealmHash` does, or write the manifest with `entityops.MarshalRealmManifest`, which computes it.",
     "retired": false
   },
   {
@@ -1293,6 +1320,24 @@
     "title": "Excluded clause not in the linked realm",
     "summary": "With a dependency fetcher: the `<clause>` of the `ref` of an `exclusion` Realm Note is not in the clause list of the Standard Realm its Standard Reference names, the distinct `clause` values of its live rules, matched exactly and whatever the reference's `profile` (STDREF-031), so it excludes nothing. A note retyped to `reference` is a withdrawn exclusion and is not checked (NTE-035).",
     "fix": "Correct the clause to one the linked Standard Realm transcribes. An exclusion of a clause a later release dropped is withdrawn by retyping it to `reference`.",
+    "retired": false
+  },
+  {
+    "code": "RM036",
+    "module": "realm-lint",
+    "severity": "Info",
+    "title": "Contributors share a GitHub ID",
+    "summary": "Two entries of `realm.contributors` hold the same positive `github_id`, so rule-diff takes their logins for one contributor and lets an `added_by` move from one to the other (CTRB-008, CTRB-011, RD037). A rename at GitHub lists the new login with the old one's `github_id`, so it is Info, not a Warning: `--strict`, which the org's lint workflow and `strspc ci init` turn on, promotes a Warning to an Error and would fail the rename's first step. Each later entry is named with the first that holds its `github_id`. An entry that RM019 reports, one whose `id` is not a contributor identifier or repeats an earlier `id`, is not compared.",
+    "fix": "If a login was renamed at GitHub, keep both entries until the new one is in the base branch, rewrite each `added_by` to the new login (`strspc realm rewrite-added-by`), then remove the old entry. Otherwise correct the `github_id` of the entry that holds another account's.",
+    "retired": false
+  },
+  {
+    "code": "RM037",
+    "module": "realm-lint",
+    "severity": "Info",
+    "title": "Manifest has no hash",
+    "summary": "A `realm.json`, the Realm's or a sub-realm's, declares no `hash` (RLMMNFST-013). Info, also under `--strict`, until the CLI writes a hash on every manifest write: strict mode would otherwise fail each Realm written without one. `strspc realm rehash` adds it.",
+    "fix": "Write the manifest with `entityops.MarshalRealmManifest`, which sets `hash` to the Blake3 hash of the manifest without it, or add the hash `entity.ComputeRealmHash` gives for the manifest.",
     "retired": false
   },
   {
@@ -1444,7 +1489,7 @@
     "module": "realm-resolve",
     "severity": "Warning",
     "title": "Override has no effect",
-    "summary": "The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, exists in the chain but is not Published or Implemented, so it is not inherited and the override has no effect. For a Published or Implemented override of a Retired, Terminated or Abandoned target, this is the report RUL-040 asks for.",
+    "summary": "The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, exists in the chain but is not Published or Implemented, so it is not inherited and the override has no effect. A Draft target named by a Published or Implemented override is RR028. For a Published or Implemented override of a Retired, Terminated or Abandoned target, this is the report RUL-040 asks for.",
     "fix": "Promote the target to Published, or override a rule that is Published or Implemented.",
     "retired": false
   },
@@ -1545,6 +1590,33 @@
     "title": "Override target already overridden",
     "summary": "A Published or Implemented rule, a superseded one included, overrides a rule that is Published or Implemented in an inherited entity but that an override of an entity in between already replaces, so it is not in the rule set the entity inherits and the override replaces nothing (RUL-040). A Draft override is not reported.",
     "fix": "Supersede the override with a rule that declares no `overrides` and holds what the entity still needs: the rule that replaced the target cannot be overridden (RUL-026).",
+    "retired": false
+  },
+  {
+    "code": "RR028",
+    "module": "realm-resolve",
+    "severity": "Error",
+    "title": "Override of a Draft rule",
+    "summary": "A Published or Implemented rule, a superseded one included, overrides a rule that is Draft in an inherited entity (RUL-028). A Draft rule is not inherited and its text may still change. A Draft override of a Draft rule is RR016.",
+    "fix": "Keep the override in Draft until its target is Published; inside one Realm tree both may be Published in the same change. Once the override is past Draft, publish the target or pin a dependency version where it is Published; failing that, retire an Implemented override, or supersede a Published one and terminate it once the successor is Published, which takes two changes.",
+    "retired": false
+  },
+  {
+    "code": "RR029",
+    "module": "realm-resolve",
+    "severity": "Error",
+    "title": "Override of an override",
+    "summary": "A rule that is not Abandoned, Retired or Terminated, a Draft or superseded one included, overrides a rule of an inherited entity that itself declares `overrides`, whatever its state (RUL-026). It is reported on top of RR016, RR027 or RR028 when the target also fails one of them.",
+    "fix": "Keep the requirement in a rule that declares no `overrides`: a Draft override can drop it; past Draft, supersede the override with such a rule, then retire an Implemented override or terminate a Published one once the successor is Published. Only the target's own entity can change the target, by superseding it (RUL-026).",
+    "retired": false
+  },
+  {
+    "code": "RR030",
+    "module": "realm-resolve",
+    "severity": "Error",
+    "title": "Local dependency source not inside its root",
+    "summary": "A local dependency `source` names a directory that is not inside its root: the innermost git repository holding the realm that declares it, searched below the home directory only, or the root the caller names (`WithSourceRoot`); with no repository, the realm's own directory. A sub-realm, or a dependency for its own sources, is held to the innermost repository holding it inside that root, or to that root: a root only narrows. A named root that does not hold the realm is reported too, and then nothing is resolved.",
+    "fix": "Keep the dependency inside the root, reference it as `github://<owner>/<repo>@<ref>[/<path>]`, or name a root that holds both (`WithSourceRoot`).",
     "retired": false
   },
   {

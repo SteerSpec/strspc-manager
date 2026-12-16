@@ -12,10 +12,28 @@
     "path": "realm/realm.json"
   },
   {
+    "module": "realm-lint",
+    "code": "RM037",
+    "severity": "info",
+    "path": "realm/realm.json"
+  },
+  {
     "module": "rule-lint",
     "code": "RL051",
     "severity": "error",
     "path": "realm/CIT.json: CIT/rules/CIT-009"
+  },
+  {
+    "module": "rule-lint",
+    "code": "RL054",
+    "severity": "error",
+    "path": "realm/CIT.json: CIT/rules/CIT-012"
+  },
+  {
+    "module": "rule-lint",
+    "code": "RL056",
+    "severity": "error",
+    "path": "realm/CIT.json: CIT/rules/CIT-007"
   },
   {
     "module": "rule-refs",

@@ -199,7 +199,7 @@ type chainState struct {
 
 // resolveInheritance resolves the inheritance chain of every entity of the
 // root Realm and its sub-realms (RR013, RR014) and checks their overrides
-// against the inherited rule sets (RR015, RR016, RR027) and both against the
+// against the inherited rule sets (RR015, RR016, RR027 to RR029) and both against the
 // visibility of the entities in the chain (RR022 to RR024), and each declared
 // visibility against that of the containing entity where inheritance narrows
 // it (RR026). Nothing is loaded
@@ -559,7 +559,7 @@ func (s *chainState) dependency(n *node, realmID string) (dep *ResolvedRealm, de
 		}
 		sub := &RealmResolver{cfg: s.r.cfg}
 		sub.cfg.Origin = n.realm.origin
-		d := sub.resolveDep(s.ctx, decl, n.realm.Dir, n.realm.Dir, s.res)
+		d := sub.resolveDep(s.ctx, decl, n.realm.Dir, n.realm.Dir, n.realm.root, s.res)
 		s.loaded[key] = d
 		return d, true
 	}
@@ -605,13 +605,23 @@ func (s *chainState) depNode(dep *ResolvedRealm) *node {
 	}
 	n := &node{
 		realm: dep, ns: dep.Realm.Realm.ID, subRealmIDs: subRealmIDs(dep.Realm), entities: dep.Entities,
-		parent: entity.ParentRealmUsing(dep.Dir, dep.Realm.Realm.ID, s.r.cfg.ReadFile), subManifests: dependencySubManifests(dep, s.r.cfg.ReadFile),
+		parent: s.dependencyParent(dep), subManifests: dependencySubManifests(dep, s.r.cfg.ReadFile),
 		kindRoot: dep.Dir, read: s.r.cfg.ReadFile,
 	}
 	n.known = map[string]*entity.RealmFile{dep.Dir: dep.Realm}
 	maps.Copy(n.known, n.subManifests)
 	s.nodes[dep] = n
 	return n
+}
+
+// dependencyParent returns the manifest of the Realm that lists dep as a
+// sub-realm (entity.ParentRealmUsing), read only when its directory is inside
+// dep's root.
+func (s *chainState) dependencyParent(dep *ResolvedRealm) *entity.RealmFile {
+	if parent, err := realDir(filepath.Dir(dep.Dir)); err != nil || dep.root == "" || !within(dep.root, parent) {
+		return nil
+	}
+	return entity.ParentRealmUsing(dep.Dir, dep.Realm.Realm.ID, s.r.cfg.ReadFile)
 }
 
 // depVersion returns the version deps declares for realmID.
@@ -626,12 +636,16 @@ func depVersion(deps []entity.RealmDep, realmID string) string {
 
 // checkOverrides checks every overriding rule of child that is not
 // Abandoned, Retired or Terminated, a superseded one included (RUL-037),
-// against the rule set it inherits from ancestors: RR015 when the entity
-// inherits nothing or the target is not a rule of an inherited entity, RR016
-// when the target exists in the chain but is not Published or Implemented, so
-// the override has no effect, and RR027, for a Published or Implemented
-// override only, when an ancestor's override already replaces the target, so
-// it is not in the set the entity inherits (RUL-040).
+// against the rule set it inherits from ancestors: RR029 when the target, in
+// whatever state, itself declares `overrides` (RUL-026), on top of what
+// follows; RR015 when the entity
+// inherits nothing or the target is not a rule of an inherited entity, RR028
+// when a Published or Implemented override names a target that is Draft in the
+// chain (RUL-028), RR016 when the target exists in the chain but is not
+// Published or Implemented otherwise, so the override has no effect, and RR027,
+// for a Published or Implemented override only, when an ancestor's override
+// already replaces the target, so it is not in the set the entity inherits
+// (RUL-040).
 func checkOverrides(child inherit.Hop, ancestors []inherit.Hop, path string, res *result.Result) {
 	var inherited []inherit.Rule
 	var byID map[string]bool
@@ -657,24 +671,56 @@ func checkOverrides(child inherit.Hop, ancestors []inherit.Hop, path string, res
 			}
 		}
 		target := inherit.Target(child, ancestors, *r.Overrides)
+		if tr, owner, ok := ancestorRule(target, ancestors); ok && tr.Overrides != nil {
+			// One layer of override only: the rule named must not be an
+			// override itself, whatever its state (RUL-026).
+			res.Add(result.Diagnostic{
+				Module:   module,
+				Code:     "RR029",
+				Severity: result.Error,
+				Message: fmt.Sprintf("rule %s overrides %q: %s in %s itself overrides %q, and an override cannot name a rule that declares `overrides` (RUL-026)",
+					r.ID, *r.Overrides, target, owner, *tr.Overrides),
+				Path: path,
+			})
+		}
 		if byID[target] {
 			continue
 		}
 		why, kind := explainMissing(target, ancestors, inherited)
 		msg := fmt.Sprintf("rule %s overrides %q: %s", r.ID, *r.Overrides, why)
-		switch kind {
-		case targetNotInForce:
+		inForce := r.State == entity.StatePublished || r.State == entity.StateImplemented
+		switch {
+		case kind == targetDraft && inForce:
+			// A Draft rule is not inherited and may still change, so a
+			// Published or Implemented rule must not override it (RUL-028).
+			msg += ", and a Published or Implemented rule cannot override a Draft rule (RUL-028)"
+			res.Add(result.Diagnostic{Module: module, Code: "RR028", Severity: result.Error, Message: msg, Path: path})
+		case kind == targetDraft, kind == targetNotInForce:
+			msg += ", so it is not inherited and the override has no effect"
 			res.Add(result.Diagnostic{Module: module, Code: "RR016", Severity: result.Warning, Message: msg, Path: path})
-		case targetReplaced:
+		case kind == targetReplaced:
 			// A Draft override replaces nothing yet and may still change, so
 			// only a Published or Implemented one is reported (RUL-040).
-			if r.State == entity.StatePublished || r.State == entity.StateImplemented {
+			if inForce {
 				res.Add(result.Diagnostic{Module: module, Code: "RR027", Severity: result.Warning, Message: msg, Path: path})
 			}
 		default:
 			res.Add(result.Diagnostic{Module: module, Code: "RR015", Severity: result.Error, Message: msg, Path: path})
 		}
 	}
+}
+
+// ancestorRule returns the rule of ancestors whose qualified ID is target and the
+// ID of the entity holding it.
+func ancestorRule(target string, ancestors []inherit.Hop) (entity.Rule, string, bool) {
+	for _, h := range ancestors {
+		for _, r := range h.Entity.Rules {
+			if h.RealmID+":"+r.ID == target {
+				return r, h.Entity.Entity.ID, true
+			}
+		}
+	}
+	return entity.Rule{}, "", false
 }
 
 // missingTarget says why the target of an override is not in the inherited
@@ -684,16 +730,21 @@ type missingTarget int
 const (
 	// targetUnknown: no inherited entity holds the target (RR015).
 	targetUnknown missingTarget = iota
-	// targetNotInForce: the target is not Published or Implemented (RR016).
+	// targetDraft: the target is Draft (RR028 for a Published or Implemented
+	// override, RR016 for a Draft one).
+	targetDraft
+	// targetNotInForce: the target is Abandoned, Retired or Terminated (RR016).
 	targetNotInForce
 	// targetReplaced: an ancestor's override replaces the target (RR027).
 	targetReplaced
 )
 
 // explainMissing says why target, absent from the inherited set, is absent:
-// it is not Published or Implemented, an ancestor's override replaces it,
-// which the message names in order, or it is not a rule of any inherited
-// entity.
+// it is Draft, or otherwise not Published or Implemented, an ancestor's
+// override replaces it, which the message names in order, or it is not a rule
+// of any inherited entity. For a target that is not Published or Implemented,
+// why names its state and the entity holding it, and the caller says what
+// follows.
 func explainMissing(target string, ancestors []inherit.Hop, inherited []inherit.Rule) (why string, kind missingTarget) {
 	for _, h := range ancestors {
 		for _, r := range h.Entity.Rules {
@@ -701,7 +752,11 @@ func explainMissing(target string, ancestors []inherit.Hop, inherited []inherit.
 				continue
 			}
 			if r.State != entity.StatePublished && r.State != entity.StateImplemented {
-				return fmt.Sprintf("%s is in state %q in %s, so it is not inherited and the override has no effect", target, r.State, h.Entity.Entity.ID), targetNotInForce
+				kind = targetNotInForce
+				if r.State == entity.StateDraft {
+					kind = targetDraft
+				}
+				return fmt.Sprintf("%s is in state %q in %s", target, r.State, h.Entity.Entity.ID), kind
 			}
 			var by []string
 			for _, ir := range inherited {

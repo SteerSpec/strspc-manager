@@ -96,6 +96,36 @@
     "path": "realm/realm.json"
   },
   {
+    "module": "realm-lint",
+    "code": "RM037",
+    "severity": "info",
+    "path": "realm/fmtset/realm.json"
+  },
+  {
+    "module": "realm-lint",
+    "code": "RM037",
+    "severity": "info",
+    "path": "realm/language/realm.json"
+  },
+  {
+    "module": "realm-lint",
+    "code": "RM037",
+    "severity": "info",
+    "path": "realm/nested/realm.json"
+  },
+  {
+    "module": "realm-lint",
+    "code": "RM037",
+    "severity": "info",
+    "path": "realm/realm.json"
+  },
+  {
+    "module": "realm-lint",
+    "code": "RM037",
+    "severity": "info",
+    "path": "realm/wrongid/realm.json"
+  },
+  {
     "module": "realm-resolve",
     "code": "RR007",
     "severity": "error",

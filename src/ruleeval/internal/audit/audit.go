@@ -152,13 +152,14 @@ func (d Detail) ToResponse() *ruleeval.EvalResponse {
 	return r
 }
 
-// Plan splits files into parts of rendered FileSlices that fit
-// budgetTokens, and returns them with the function that renders a part as
-// its files block, what no part shows (lines too large to send) and the
-// recoverable errors that report it. A set that needs more than one part is
+// Plan splits files into parts of rendered FileSlices whose files block
+// fits budgetTokens, and returns them with the function that renders a
+// part as its files block, what no part shows (lines too large to send)
+// and the recoverable errors that report it. A set that needs more than one part is
 // audited in parts (InParts), where a part collects findings and
 // judges nothing, so it is shown alone, without the list of the whole set.
 func Plan(files []ruleeval.File, budgetTokens int) (parts []string, block func(string) string, unread []prompt.Unread, errs []error) {
+	budgetTokens = slicesBudget(budgetTokens)
 	parts, oversize := chunkFiles(files, plan.BytesForTokens(budgetTokens))
 	for _, o := range oversize {
 		unread = append(unread, prompt.Unread{File: o.File, Line: o.Line})
@@ -171,6 +172,13 @@ func Plan(files []ruleeval.File, budgetTokens int) (parts []string, block func(s
 			what, o.Bytes, plan.EstimateTokensForBytes(o.Bytes), budgetTokens))
 	}
 	return parts, prompt.FilesBlock, unread, errs
+}
+
+// slicesBudget is what is left of budgetTokens, the tokens a request
+// leaves its files block, for the file slices inside it once the block's
+// own tags are paid for.
+func slicesBudget(budgetTokens int) int {
+	return budgetTokens - plan.EstimateTokens(prompt.FilesBlock(""))
 }
 
 // FilePaths returns the path of every file, in order.

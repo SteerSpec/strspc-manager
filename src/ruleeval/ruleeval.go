@@ -69,8 +69,9 @@ const (
 //
 // EntityID groups rules into batch requests. Source and Scope describe the
 // configured rule source the rule came from ("global" or "local") and are
-// surfaced to the provider so that local rules are judged only against
-// files under their source directory.
+// surfaced to the provider. A local rule applies only to the files under its
+// source's directory (SPCFGSRC-005): the Evaluator judges it not_applicable
+// itself when the diff or file set touches none of them.
 type RuleInput struct {
 	// Rule is the rule to evaluate.
 	Rule entity.Rule
@@ -80,10 +81,17 @@ type RuleInput struct {
 	// batch requests.
 	EntityID string
 	// Source is the configured rule source the rule came from, such as a local
-	// path or a github:// reference.
+	// path or a github:// reference. For a local source it is the directory
+	// relative to the root of the repository whose paths the diff or file set
+	// gives, as in "services/billing/rules/" or "./" for the root; the
+	// Evaluator matches those paths against it.
 	Source string
 	// Scope is the source scope, "global" or "local"; local rules are judged
-	// only against files under their source directory.
+	// only against files under their source directory. Evaluate and Audit
+	// decide a local rule not_applicable, without the provider, when no file
+	// of the subject lies under Source; a Source they can't place in the
+	// repository (remote, absolute, outside the root) leaves it to the
+	// provider.
 	Scope string
 	// Owner is the qualified ID (<realm-id>:<EUID>) of the entity whose rules
 	// array holds an inherited Rule; empty for the entity's own rules.
@@ -275,6 +283,9 @@ type EvalRequest struct {
 	Extended []inherit.Extended
 	// Detail says which verdicts the provider details.
 	Detail Detail
+	// Edited lists the Rules the diff edits, sent as context and not judged
+	// (see EditedRule); nil in an audit.
+	Edited []EditedRule
 }
 
 // Input returns the RuleInput equivalent of the request.
@@ -323,6 +334,9 @@ type Config struct {
 	// Detail says which verdicts the provider details (default
 	// DetailViolated).
 	Detail Detail
+	// RuleFiles are the entity files of the loaded rule sources, as the diff
+	// leaves them (see WithRuleFiles).
+	RuleFiles []RuleFile
 }
 
 // Option configures the Evaluator.
@@ -528,7 +542,10 @@ type group struct {
 // Rules of a Standard Realm (RuleInput.RealmKind, STDRLM-011) and rules whose
 // state is not in the evaluate set are skipped, with no verdict. The first
 // are reported, as RE005 or as a blocking RE006, also in static-only mode and
-// for an empty diff. Rules are
+// for an empty diff. A rule of a local source whose directory the diff
+// touches nowhere, on either side of any file, is not_applicable without a
+// request or a cache lookup, and reported as EventOutOfScope with its
+// verdict (SPCFGSRC-005). Rules are
 // grouped by EntityID; when the provider implements BatchProvider each
 // group is sent as one request, otherwise rules are evaluated one by one.
 // Groups run concurrently up to the configured concurrency; diagnostics are
@@ -556,7 +573,7 @@ func (e *Evaluator) Evaluate(ctx context.Context, inputs []RuleInput, diff strin
 		})
 		return res
 	}
-	e.evaluate(ctx, res, inputs, subject{diff: diff})
+	e.evaluate(ctx, res, inputs, subject{diff: diff, edited: EditedRules(diff, e.cfg.RuleFiles)})
 	return res
 }
 
@@ -574,7 +591,10 @@ func (e *Evaluator) Evaluate(ctx context.Context, inputs []RuleInput, diff strin
 //
 // A rule of a Standard Realm is not audited (STDRLM-011): it gets no verdict,
 // and RE005 or RE006 reports it whatever else happens. A caller must never
-// read the absence of a violation as compliance.
+// read the absence of a violation as compliance. A rule of a local source
+// whose directory holds no file of the set is not_applicable without a
+// request, as in Evaluate; one whose directory holds some is sent the whole
+// set.
 //
 // In static-only mode Audit reports RE003, and for an empty file set RE004,
 // whatever the provider. Otherwise the provider must implement Auditor with
@@ -611,11 +631,12 @@ func (e *Evaluator) Audit(ctx context.Context, inputs []RuleInput, files []File)
 	return res, nil
 }
 
-// subject is what rules are judged against: a diff, or in an audit a file
-// set.
+// subject is what rules are judged against: a diff, with the Rules it
+// edits, or in an audit a file set.
 type subject struct {
-	diff  string
-	files []File
+	diff   string
+	edited []EditedRule
+	files  []File
 }
 
 // audit reports whether the subject is a file set.
@@ -695,8 +716,9 @@ func (e *Evaluator) evaluate(ctx context.Context, res *result.Result, inputs []R
 	e.reportConflicts(ctx, res, inputs)
 }
 
-// plan filters inputs by state, consults the cache and groups the
-// remaining inputs by entity in first-seen order.
+// plan filters inputs by state, decides the rules of a local source that
+// the subject does not reach (SPCFGSRC-005), consults the cache and groups
+// the remaining inputs by entity in first-seen order.
 func (e *Evaluator) plan(inputs []RuleInput, sub subject, outcomes []outcome, keys []string) []group {
 	var model, promptVersion, diffHash string
 	if e.cfg.Cache != nil {
@@ -712,7 +734,7 @@ func (e *Evaluator) plan(inputs []RuleInput, sub subject, outcomes []outcome, ke
 			// The default adds nothing, so its keys don't depend on the option.
 			promptVersion += "/detail=" + e.cfg.Detail.String()
 		}
-		diffHash = DiffHash(sub.diff)
+		diffHash = editedDiffHash(sub.diff, sub.edited)
 		if sub.audit() {
 			diffHash = "files:" + FilesHash(sub.files)
 		}
@@ -720,6 +742,7 @@ func (e *Evaluator) plan(inputs []RuleInput, sub subject, outcomes []outcome, ke
 
 	var groups []group
 	byEntity := map[string]int{}
+	paths := &scopePaths{sub: sub}
 	for i, in := range inputs {
 		// Before the cache, which may hold a verdict from before the kind was known.
 		if in.RealmKind == entity.KindStandard {
@@ -728,6 +751,14 @@ func (e *Evaluator) plan(inputs []RuleInput, sub subject, outcomes []outcome, ke
 		}
 		if !e.cfg.EvaluateStates[in.EnforcedState()] {
 			e.observe(Event{Kind: EventSkipped, EntityID: in.EntityID, RuleID: in.Rule.ID})
+			continue
+		}
+		// Before the cache too, which may hold a verdict the provider gave on
+		// files outside the rule's scope. Deciding again costs nothing, so the
+		// verdict is not cached.
+		if resp := outOfScope(in, paths); resp != nil {
+			outcomes[i] = outcome{resp: resp, done: true}
+			e.observe(Event{Kind: EventOutOfScope, EntityID: in.EntityID, RuleID: in.Rule.ID, Response: resp})
 			continue
 		}
 		if e.cfg.Cache != nil {
@@ -811,7 +842,7 @@ func (e *Evaluator) runGroup(ctx context.Context, g group, inputs []RuleInput, s
 				EntityID: in.EntityID, Source: in.Source, Scope: in.Scope,
 				Owner: in.Owner, InheritedBy: in.InheritedBy, Overrides: in.Overrides, OverriddenBy: in.OverriddenBy, Extended: in.Extended,
 				Overridden: in.Overridden, OverriddenReplaced: in.OverriddenReplaced, Enforced: in.Enforced,
-				Detail: e.cfg.Detail,
+				Detail: e.cfg.Detail, Edited: sub.edited,
 			})
 			e.observe(Event{Kind: EventProviderCall, EntityID: g.entityID, RuleIDs: []string{in.Rule.ID}, Err: err})
 			outcomes[i] = outcome{resp: resp, err: err, fresh: err == nil, done: true}
@@ -822,7 +853,7 @@ func (e *Evaluator) runGroup(ctx context.Context, g group, inputs []RuleInput, s
 	if ctx.Err() != nil {
 		return nil
 	}
-	req := BatchRequest{EntityID: g.entityID, Diff: sub.diff, Files: sub.files, Detail: e.cfg.Detail, Inputs: make([]RuleInput, 0, len(g.idx))}
+	req := BatchRequest{EntityID: g.entityID, Diff: sub.diff, Edited: sub.edited, Files: sub.files, Detail: e.cfg.Detail, Inputs: make([]RuleInput, 0, len(g.idx))}
 	if bs, ok := e.cfg.Cache.(BlobStore); ok && sub.audit() {
 		req.Store = observedStore{store: bs, e: e, entityID: g.entityID}
 	}

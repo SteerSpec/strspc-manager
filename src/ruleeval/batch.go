@@ -104,6 +104,11 @@ type BatchRequest struct {
 	// Diff is the unified diff every rule is evaluated against. It is empty
 	// in an audit.
 	Diff string
+	// Edited lists the Rules the diff edits, as it leaves them: context sent
+	// with the diff so that a change to a Rule or to one of its Notes is
+	// judged with the rest of that Rule (NTE-023). They are not judged, and
+	// get no verdict. Nil in an audit, whose files show a rule file whole.
+	Edited []EditedRule
 	// Files is the file set to audit instead of a diff, in the order to show
 	// it; nil when a diff is evaluated. Only an Auditor reads it.
 	Files []File
@@ -242,6 +247,12 @@ const (
 	// of a Standard Realm (STDRLM-011), whatever its state; EntityID and RuleID
 	// are set.
 	EventStandardRule
+	// EventOutOfScope reports a rule judged not_applicable by the Evaluator
+	// itself, with no cache lookup and no request: its source has scope
+	// local, and the diff, or the file set of an audit, touches no file
+	// under the source's directory (SPCFGSRC-005). EntityID, RuleID and
+	// Response are set.
+	EventOutOfScope
 )
 
 // Event describes something the Evaluator did.
@@ -256,6 +267,10 @@ type Event struct {
 	RuleIDs []string
 	// Err is the failure, if any.
 	Err error
+	// Response is the verdict the Evaluator decided without the provider,
+	// for EventOutOfScope, so that a caller recording the provider's
+	// verdicts records it too.
+	Response *EvalResponse
 }
 
 // Observer receives Events as evaluation progresses. Implementations must
@@ -277,8 +292,10 @@ var DefaultEvaluateStates = []string{"D", "P", "I"}
 
 // PromptNoteTypes lists the note types sent to the evaluator, in the order they
 // are rendered. Other note types (changelog, reference, standard, supersedes, …)
-// are bookkeeping: they are omitted from the prompt and from CacheKey, so adding
-// a mapping to a standard (NTE-018) keeps a rule's cached verdicts.
+// are bookkeeping: they are omitted from the rules block and from CacheKey, so
+// adding a mapping to a standard (NTE-018) keeps a rule's cached verdicts. A
+// Rule the diff edits is sent apart, as an EditedRule, with every Note of any
+// type.
 var PromptNoteTypes = []string{"applies_to", "rationale", "example", "counter_example", "clarification", "extends"}
 
 // CacheKey derives the cache key for one rule evaluated against one diff.

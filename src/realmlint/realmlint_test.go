@@ -635,3 +635,54 @@ func TestLint_RL017_CrossFileSupersession(t *testing.T) {
 		t.Errorf("unexpected RL017: %s: %s", rl017[0].Path, rl017[0].Message)
 	}
 }
+
+// TestLint_RL017_QualifiedTargets checks that realm-lint reads an
+// `overrides` target qualified with a Realm of the tree as the bare ID, in
+// the parent Realm and in a sub-realm, and one qualified with another Realm
+// as a different rule.
+func TestLint_RL017_QualifiedTargets(t *testing.T) {
+	dir := t.TempDir()
+	manifest := func(id, subs string) string {
+		return `{"$schema": "./_schema/realm.v1.schema.json", "realm": {"id": "` + id + `", "title": "T", "version": "0.1.0"}, "dependencies": [], ` + subs + `"rule_identifier_format": null}`
+	}
+	kid := func(euid string, targets ...string) string {
+		var rules []string
+		for i, target := range targets {
+			rules = append(rules, fmt.Sprintf(`{"id": "%s-%03d", "revision": 0, "state": "D", "body": "b", "added_by": "t", "added_at": "2026-10-29", "supersedes": null, "overrides": %q}`, euid, i+1, target))
+		}
+		return `{"$schema": "./_schema/entity.v1.schema.json", "entity": {"id": "` + euid + `", "title": "T", "inherits": "BASE"}, "rule_set": {"version": "1.0.0", "timestamp": "2026-10-29T00:00:00Z", "hash": null}, "rules": [` + strings.Join(rules, ", ") + `], "notes": []}`
+	}
+	for path, data := range map[string]string{
+		"realm.json":      manifest("dev.app", `"sub_realms": ["auth"], `),
+		"CONF.json":       kid("CONF", "dev.app:BASE-001", "BASE-001", "dev.lib:BASE-002", "BASE-002"),
+		"auth/realm.json": manifest("dev.app.auth", ""),
+		"auth/KID.json":   kid("KID", "dev.app.auth:BASE-001", "dev.app:BASE-001"),
+	} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, path)), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, path), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res := New(WithRuleLinter(rulelint.New())).Lint(context.Background(), dir)
+
+	got := make(map[string]string)
+	for _, d := range res.Diagnostics {
+		if d.Code == "RL017" {
+			got[filepath.Base(strings.SplitN(d.Path, ":", 2)[0])] = d.Message
+		}
+	}
+	want := map[string]string{
+		"CONF.json": `rules CONF-001 and CONF-002 both override one rule, written "dev.app:BASE-001" and "BASE-001"`,
+		"KID.json":  `rules KID-001 and KID-002 both override one rule, written "dev.app.auth:BASE-001" and "dev.app:BASE-001"`,
+	}
+	if len(got) != len(want) {
+		t.Fatalf("RL017 = %v, want one for each of %v", got, want)
+	}
+	for file, msg := range want {
+		if !strings.Contains(got[file], msg) {
+			t.Errorf("RL017 in %s = %q, want it to contain %q", file, got[file], msg)
+		}
+	}
+}

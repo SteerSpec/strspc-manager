@@ -13,6 +13,7 @@ import (
 	"github.com/SteerSpec/strspc-manager/src/entity"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/jev"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/prompt"
 )
 
 // fakeFast answers every question from probs (rule ID → P(compliant),
@@ -101,7 +102,7 @@ func (f *fakeFull) EvaluateBatch(_ context.Context, req ruleeval.BatchRequest) (
 }
 
 func (f *fakeFull) Model() string              { return "claude-haiku-5-5" }
-func (f *fakeFull) PromptVersion() string      { return "v9" }
+func (f *fakeFull) PromptVersion() string      { return "v10" }
 func (f *fakeFull) AuditPromptVersion() string { return f.audit }
 func (f *fakeFull) Usage() ruleeval.Usage {
 	return ruleeval.Usage{InputTokens: 1000, OutputTokens: 50, Requests: 2}
@@ -456,7 +457,7 @@ func TestCacheIdentity(t *testing.T) {
 			t.Errorf("version %q lacks the Jev question version", v)
 		}
 	}
-	if !strings.HasSuffix(base.PromptVersion(), "/v9") || !strings.HasSuffix(base.AuditPromptVersion(), "/a3") {
+	if !strings.HasSuffix(base.PromptVersion(), "/v10") || !strings.HasSuffix(base.AuditPromptVersion(), "/a3") {
 		t.Errorf("versions %q, %q do not end with Claude's", base.PromptVersion(), base.AuditPromptVersion())
 	}
 }
@@ -527,5 +528,34 @@ func TestEvaluateBatch_ZeroThresholdClearsNothing(t *testing.T) {
 	}
 	if v := p.PromptVersion(); !strings.Contains(v, ",t=0/") {
 		t.Errorf("PromptVersion = %q, want t=0", v)
+	}
+}
+
+// Jev reads the Rules a diff edits too, as context, so that it does not
+// clear a rule about Notes on a Note edit seen without its Rule.
+func TestEvaluateBatch_EditedRulesInTheState(t *testing.T) {
+	fast := &fakeFast{probs: map[string][3]float64{"E-001": {0.9, 0.0, 0.1}}}
+	p := newTriage(t, fast, &fakeFull{}, Config{})
+	edited := []ruleeval.EditedRule{{Path: "rules/A.json", EntityID: "A", Rule: entity.Rule{ID: "A-001", State: "I", Body: "Body."}}}
+	if _, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{Diff: "+x", Edited: edited, Inputs: []ruleeval.RuleInput{input("E-001")}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{Diff: "+x", Inputs: []ruleeval.RuleInput{input("E-001")}}); err != nil {
+		t.Fatal(err)
+	}
+	in := input("E-001")
+	if _, err := p.Evaluate(context.Background(), ruleeval.EvalRequest{Rule: in.Rule, EntityID: in.EntityID, Diff: "+x", Edited: edited}); err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range []int{0, 2} {
+		if st, _ := fast.states[i].(map[string]any); st["edited_rules"] != prompt.EditedRulesBlock(edited) {
+			t.Errorf("state %d = %v, want the edited rules beside the diff", i, fast.states[i])
+		}
+	}
+	if st, _ := fast.states[1].(map[string]any); len(st) != 1 {
+		t.Errorf("state = %v, want the diff alone when it edits no rule", fast.states[1])
+	}
+	if text := fmt.Sprint(fast.asked[0]["E-001"].Instructions); !strings.Contains(text, "state.edited_rules") {
+		t.Errorf("instructions do not say what state.edited_rules is:\n%s", text)
 	}
 }

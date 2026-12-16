@@ -18,10 +18,16 @@
     "path": "realm/realm.json"
   },
   {
-    "module": "realm-resolve",
-    "code": "RR016",
-    "severity": "warning",
-    "path": "realm/USEPROT.json"
+    "module": "realm-lint",
+    "code": "RM037",
+    "severity": "info",
+    "path": "realm/realm.json"
+  },
+  {
+    "module": "realm-lint",
+    "code": "RM037",
+    "severity": "info",
+    "path": "realm/team/realm.json"
   },
   {
     "module": "realm-resolve",
@@ -106,6 +112,12 @@
     "code": "RR026",
     "severity": "error",
     "path": "realm/NARROW.json"
+  },
+  {
+    "module": "realm-resolve",
+    "code": "RR028",
+    "severity": "error",
+    "path": "realm/USEPROT.json"
   },
   {
     "module": "rule-lint",

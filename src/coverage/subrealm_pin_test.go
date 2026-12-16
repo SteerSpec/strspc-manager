@@ -33,7 +33,7 @@ func TestLinked_SubRealmRepeatingParentPin(t *testing.T) {
 	}
 	writeJSON(t, filepath.Join(dir, "team", "realm.json"), team)
 
-	res, diags := realmresolve.New().Resolve(context.Background(), rf, dir)
+	res, diags := realmresolve.New(realmresolve.WithSourceRoot(base)).Resolve(context.Background(), rf, dir)
 	if !diags.OK() {
 		t.Fatalf("resolve: %v", diags.Diagnostics)
 	}
