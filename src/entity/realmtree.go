@@ -31,9 +31,11 @@ func IsSubRealmDir(dir string) bool {
 // to, its root first, and the index of rf among them. For a sub-realm that is
 // its parent, then the parent's sub-realms; for any other Realm, rf, then its
 // sub-realms. rf stands for the manifest at dir, which isn't read; the others
-// are read from disk. A sub_realms entry that isn't a directory directly
-// inside the Realm (RM008), or whose manifest can't be read (RM009), is left
-// out.
+// are read from disk. A sub_realms entry whose name isn't that of a directory
+// directly inside the Realm (RM008), or whose manifest can't be read (RM009),
+// is left out. A sub-realm that is a link is kept, as realm-lint keeps it in
+// its own tree: its declarations still come before those of the sub-realms
+// listed after it, though realm-lint fetches none of its pins (IsSubRealmDir).
 func RealmTree(dir string, rf *RealmFile) (tree []TreeRealm, self int) {
 	if parent := ParentRealm(dir, rf.Realm.ID); parent != nil {
 		abs, _ := filepath.Abs(dir) // ParentRealm found the parent from it.
