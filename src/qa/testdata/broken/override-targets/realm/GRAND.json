@@ -8,7 +8,7 @@
   "rule_set": {
     "version": "1.0.0",
     "timestamp": "2026-01-15T10:00:00Z",
-    "hash": "blake3:c83d82757df16373a520f55decce5454c5fcb430579e490fb53172527c0cc096"
+    "hash": "blake3:63d585ed90bc2baf2f767820806e8359e78a42645426610a7e5139d9b70600de"
   },
   "rules": [
     {
@@ -20,6 +20,16 @@
       "added_at": "2026-01-15",
       "supersedes": null,
       "overrides": "BASE-003"
+    },
+    {
+      "id": "GRAND-002",
+      "revision": 0,
+      "state": "I",
+      "body": "The subject of grand MUST also hold.",
+      "added_by": "github:qa",
+      "added_at": "2026-01-15",
+      "supersedes": null,
+      "overrides": "MID-001"
     }
   ],
   "notes": []

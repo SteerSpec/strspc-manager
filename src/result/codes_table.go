@@ -1273,6 +1273,14 @@ var codeTable = []CodeInfo{
 		Fix:      "Keep the override in Draft until its target is Published; inside one Realm tree both may be Published in the same change. Once the override is past Draft, publish the target or pin a dependency version where it is Published; failing that, retire an Implemented override, or supersede a Published one and terminate it once the successor is Published, which takes two changes.",
 	},
 	{
+		Code:     "RR029",
+		Module:   "realm-resolve",
+		Severity: "Error",
+		Title:    "Override of an override",
+		Summary:  "A rule that is not Abandoned, Retired or Terminated, a Draft or superseded one included, overrides a rule of an inherited entity that itself declares `overrides`, whatever its state (RUL-026). It is reported on top of RR016, RR027 or RR028 when the target also fails one of them.",
+		Fix:      "Keep the requirement in a rule that declares no `overrides`: a Draft override can drop it; past Draft, supersede the override with such a rule, then retire an Implemented override or terminate a Published one once the successor is Published. Only the target's own entity can change the target, by superseding it (RUL-026).",
+	},
+	{
 		Code:     "RSV000",
 		Module:   "rule-resolve",
 		Severity: "Error",

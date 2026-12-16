@@ -2,6 +2,7 @@ package realmresolve
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -43,14 +44,15 @@ func TestResolveInheritance_TransitiveChain(t *testing.T) {
 		t.Errorf("ancestors = %v, want [dev.y:ACCT dev.z:BASE]", hops)
 	}
 
-	// The effective set: BASE-001 replaced by ACCT-001, which SAV-001
-	// replaces in turn; BASE-002 replaced by SAV-002. Both are Published, as
-	// a Draft override replaces nothing (RUL-018).
+	// The effective set: BASE-001 replaced by ACCT-001, BASE-002 and BASE-003
+	// by SAV-002 and SAV-001, both Published, as a Draft override replaces
+	// nothing (RUL-018). No rule of SAV overrides ACCT-001, which is itself an
+	// override (RUL-026).
 	var ids []string
 	for _, r := range inherit.Effective(inh.Entity, inh.Ancestors, nil) {
 		ids = append(ids, r.QualifiedID())
 	}
-	if strings.Join(ids, ",") != "dev.x:SAV-001,dev.x:SAV-002" {
+	if strings.Join(ids, ",") != "dev.y:ACCT-001,dev.x:SAV-001,dev.x:SAV-002" {
 		t.Errorf("effective = %v", ids)
 	}
 }
@@ -73,6 +75,8 @@ func TestResolveInheritance_Errors(t *testing.T) {
 		{"RR015", "rule NOINH-001", result.Error},
 		// LIBKID, in the dependency, already overrides the target (RUL-040).
 		{"RR027", `rule REPL-002 overrides "dev.lib:LIBENT-001": dev.lib:LIBENT-001 is already replaced by dev.lib:LIBKID-001 in LIBKID`, result.Warning},
+		// LIBKID-001, in the dependency, is itself an override (RUL-026).
+		{"RR029", `rule REPL-003 overrides "dev.lib:LIBKID-001": dev.lib:LIBKID-001 in LIBKID itself overrides "LIBENT-001"`, result.Error},
 		{"RR013", "entity GONEA (through dev.lib:GONEKID)", result.Error},
 		{"RR013", "entity GONEB (through dev.lib:GONEKID)", result.Error},
 		// A sub-realm qualifier under the declared but missing dev.gone
@@ -103,12 +107,12 @@ func TestResolveInheritance_Errors(t *testing.T) {
 			}
 		}
 	}
-	// Exactly the expected set: 3 RR014, 6 RR013, 2 RR015, 1 RR016, 1 RR027, 1 RR002.
+	// Exactly the expected set: 3 RR014, 6 RR013, 2 RR015, 1 RR016, 1 RR027, 1 RR029, 1 RR002.
 	counts := map[string]int{}
 	for _, d := range res.Diagnostics {
 		counts[d.Code]++
 	}
-	if counts["RR013"] != 6 || counts["RR014"] != 3 || counts["RR015"] != 2 || counts["RR016"] != 1 || counts["RR027"] != 1 || counts["RR002"] != 1 || len(res.Diagnostics) != 14 {
+	if counts["RR013"] != 6 || counts["RR014"] != 3 || counts["RR015"] != 2 || counts["RR016"] != 1 || counts["RR027"] != 1 || counts["RR029"] != 1 || counts["RR002"] != 1 || len(res.Diagnostics) != 15 {
 		t.Errorf("diagnostic counts = %v", counts)
 	}
 }
@@ -176,6 +180,44 @@ func TestResolveInheritance_TargetAlreadyReplaced(t *testing.T) {
 	}
 	if !res.OK() {
 		t.Errorf("an override whose target is already replaced must not fail: %v", res.Diagnostics)
+	}
+}
+
+// TestResolveInheritance_OverrideOfOverride checks RUL-026: XTOP inherits YMID,
+// which inherits ZBASE, and YMID's rules override ZBASE's. Every rule of XTOP
+// that is not Abandoned, Retired or Terminated, a Draft and a superseded one
+// included, fails when its target declares `overrides` (RR029), whatever the
+// target's state, and on top of what the target's state already reports
+// (RR016, RR028). A target that declares no `overrides` passes.
+func TestResolveInheritance_OverrideOfOverride(t *testing.T) {
+	_, res := New().Resolve(context.Background(), loadTestRealm(t, "inherit-chained"), absTestdata(t, "inherit-chained"))
+
+	const why = `itself overrides %q, and an override cannot name a rule that declares ` + "`overrides`" + ` (RUL-026)`
+	want := []struct {
+		code, msg string
+		sev       result.Severity
+	}{
+		{"RR029", `rule XTOP-001 overrides "YMID-001": dev.c:YMID-001 in YMID ` + fmt.Sprintf(why, "ZBASE-001"), result.Error},
+		{"RR029", `rule XTOP-002 overrides "YMID-001": dev.c:YMID-001 in YMID ` + fmt.Sprintf(why, "ZBASE-001"), result.Error},
+		{"RR029", `rule XTOP-003 overrides "YMID-001": dev.c:YMID-001 in YMID ` + fmt.Sprintf(why, "ZBASE-001"), result.Error},
+		{"RR029", `rule XTOP-008 overrides "YMID-002": dev.c:YMID-002 in YMID ` + fmt.Sprintf(why, "ZBASE-002"), result.Error},
+		{"RR028", `rule XTOP-008 overrides "YMID-002": dev.c:YMID-002 is in state "D" in YMID, and a Published or Implemented rule cannot override a Draft rule (RUL-028)`, result.Error},
+		{"RR029", `rule XTOP-009 overrides "YMID-003": dev.c:YMID-003 in YMID ` + fmt.Sprintf(why, "ZBASE-002"), result.Error},
+		{"RR016", `rule XTOP-009 overrides "YMID-003": dev.c:YMID-003 is in state "R" in YMID, so it is not inherited and the override has no effect`, result.Warning},
+		{"RR029", `rule XTOP-010 overrides "dev.c:YMID-001": dev.c:YMID-001 in YMID ` + fmt.Sprintf(why, "ZBASE-001"), result.Error},
+		{"RR029", `rule XTOP-011 overrides "YMID-001": dev.c:YMID-001 in YMID ` + fmt.Sprintf(why, "ZBASE-001"), result.Error},
+	}
+	if len(res.Diagnostics) != len(want) {
+		t.Errorf("got %d diagnostics, want %d: %v", len(res.Diagnostics), len(want), res.Diagnostics)
+	}
+	for i, w := range want {
+		if i >= len(res.Diagnostics) {
+			break
+		}
+		d := res.Diagnostics[i]
+		if d.Code != w.code || d.Message != w.msg || d.Severity != w.sev {
+			t.Errorf("diagnostic %d = %s %s %q\nwant %s %s %q", i, d.Code, d.Severity, d.Message, w.code, w.sev, w.msg)
+		}
 	}
 }
 

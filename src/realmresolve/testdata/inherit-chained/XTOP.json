@@ -1,0 +1,145 @@
+{
+  "$schema": "./_schema/entity.v1.schema.json",
+  "entity": {
+    "id": "XTOP",
+    "title": "XTOP",
+    "inherits": "YMID"
+  },
+  "rule_set": {
+    "version": "0.1.0",
+    "timestamp": "2026-12-16T00:00:00Z",
+    "hash": null
+  },
+  "rules": [
+    {
+      "id": "XTOP-001",
+      "revision": 0,
+      "state": "D",
+      "body": "Draft, overrides YMID-001.",
+      "added_by": "t",
+      "added_at": "2026-12-16",
+      "supersedes": null,
+      "overrides": "YMID-001"
+    },
+    {
+      "id": "XTOP-002",
+      "revision": 0,
+      "state": "P",
+      "body": "Published, overrides YMID-001.",
+      "added_by": "t",
+      "added_at": "2026-12-16",
+      "supersedes": null,
+      "overrides": "YMID-001"
+    },
+    {
+      "id": "XTOP-003",
+      "revision": 0,
+      "state": "I",
+      "body": "Implemented, overrides YMID-001.",
+      "added_by": "t",
+      "added_at": "2026-12-16",
+      "supersedes": null,
+      "overrides": "YMID-001"
+    },
+    {
+      "id": "XTOP-004",
+      "revision": 0,
+      "state": "A",
+      "body": "Abandoned, overrides YMID-001.",
+      "added_by": "t",
+      "added_at": "2026-12-16",
+      "supersedes": null,
+      "overrides": "YMID-001"
+    },
+    {
+      "id": "XTOP-005",
+      "revision": 0,
+      "state": "R",
+      "body": "Retired, overrides YMID-001.",
+      "added_by": "t",
+      "added_at": "2026-12-16",
+      "supersedes": null,
+      "overrides": "YMID-001"
+    },
+    {
+      "id": "XTOP-006",
+      "revision": 0,
+      "state": "T",
+      "body": "Terminated, overrides YMID-001.",
+      "added_by": "t",
+      "added_at": "2026-12-16",
+      "supersedes": null,
+      "overrides": "YMID-001"
+    },
+    {
+      "id": "XTOP-007",
+      "revision": 0,
+      "state": "I",
+      "body": "Overrides YMID-004, which declares no overrides.",
+      "added_by": "t",
+      "added_at": "2026-12-16",
+      "supersedes": null,
+      "overrides": "YMID-004"
+    },
+    {
+      "id": "XTOP-008",
+      "revision": 0,
+      "state": "P",
+      "body": "Overrides the Draft YMID-002.",
+      "added_by": "t",
+      "added_at": "2026-12-16",
+      "supersedes": null,
+      "overrides": "YMID-002"
+    },
+    {
+      "id": "XTOP-009",
+      "revision": 0,
+      "state": "D",
+      "body": "Overrides the Retired YMID-003.",
+      "added_by": "t",
+      "added_at": "2026-12-16",
+      "supersedes": null,
+      "overrides": "YMID-003"
+    },
+    {
+      "id": "XTOP-010",
+      "revision": 0,
+      "state": "I",
+      "body": "Overrides YMID-001 by its qualified ID.",
+      "added_by": "t",
+      "added_at": "2026-12-16",
+      "supersedes": null,
+      "overrides": "dev.c:YMID-001"
+    },
+    {
+      "id": "XTOP-011",
+      "revision": 0,
+      "state": "I",
+      "body": "Superseded, overrides YMID-001.",
+      "added_by": "t",
+      "added_at": "2026-12-16",
+      "supersedes": null,
+      "overrides": "YMID-001"
+    },
+    {
+      "id": "XTOP-012",
+      "revision": 0,
+      "state": "P",
+      "body": "Supersedes XTOP-011.",
+      "added_by": "t",
+      "added_at": "2026-12-16",
+      "supersedes": "XTOP-011"
+    }
+  ],
+  "notes": [
+    {
+      "id": "XTOP-002/01",
+      "rule_ref": "XTOP-002",
+      "type": "override_ack",
+      "content": "0",
+      "added_by": "t",
+      "added_at": "2026-12-16",
+      "revision": 0
+    }
+  ]
+}
