@@ -199,7 +199,7 @@ type chainState struct {
 
 // resolveInheritance resolves the inheritance chain of every entity of the
 // root Realm and its sub-realms (RR013, RR014) and checks their overrides
-// against the inherited rule sets (RR015, RR016, RR027) and both against the
+// against the inherited rule sets (RR015, RR016, RR027, RR028) and both against the
 // visibility of the entities in the chain (RR022 to RR024), and each declared
 // visibility against that of the containing entity where inheritance narrows
 // it (RR026). Nothing is loaded
@@ -627,11 +627,13 @@ func depVersion(deps []entity.RealmDep, realmID string) string {
 // checkOverrides checks every overriding rule of child that is not
 // Abandoned, Retired or Terminated, a superseded one included (RUL-037),
 // against the rule set it inherits from ancestors: RR015 when the entity
-// inherits nothing or the target is not a rule of an inherited entity, RR016
-// when the target exists in the chain but is not Published or Implemented, so
-// the override has no effect, and RR027, for a Published or Implemented
-// override only, when an ancestor's override already replaces the target, so
-// it is not in the set the entity inherits (RUL-040).
+// inherits nothing or the target is not a rule of an inherited entity, RR028
+// when a Published or Implemented override names a target that is Draft in the
+// chain (RUL-028), RR016 when the target exists in the chain but is not
+// Published or Implemented otherwise, so the override has no effect, and RR027,
+// for a Published or Implemented override only, when an ancestor's override
+// already replaces the target, so it is not in the set the entity inherits
+// (RUL-040).
 func checkOverrides(child inherit.Hop, ancestors []inherit.Hop, path string, res *result.Result) {
 	var inherited []inherit.Rule
 	var byID map[string]bool
@@ -662,13 +664,20 @@ func checkOverrides(child inherit.Hop, ancestors []inherit.Hop, path string, res
 		}
 		why, kind := explainMissing(target, ancestors, inherited)
 		msg := fmt.Sprintf("rule %s overrides %q: %s", r.ID, *r.Overrides, why)
-		switch kind {
-		case targetNotInForce:
+		inForce := r.State == entity.StatePublished || r.State == entity.StateImplemented
+		switch {
+		case kind == targetDraft && inForce:
+			// A Draft rule is not inherited and may still change, so a
+			// Published or Implemented rule must not override it (RUL-028).
+			msg += ", and a Published or Implemented rule cannot override a Draft rule (RUL-028)"
+			res.Add(result.Diagnostic{Module: module, Code: "RR028", Severity: result.Error, Message: msg, Path: path})
+		case kind == targetDraft, kind == targetNotInForce:
+			msg += ", so it is not inherited and the override has no effect"
 			res.Add(result.Diagnostic{Module: module, Code: "RR016", Severity: result.Warning, Message: msg, Path: path})
-		case targetReplaced:
+		case kind == targetReplaced:
 			// A Draft override replaces nothing yet and may still change, so
 			// only a Published or Implemented one is reported (RUL-040).
-			if r.State == entity.StatePublished || r.State == entity.StateImplemented {
+			if inForce {
 				res.Add(result.Diagnostic{Module: module, Code: "RR027", Severity: result.Warning, Message: msg, Path: path})
 			}
 		default:
@@ -684,16 +693,21 @@ type missingTarget int
 const (
 	// targetUnknown: no inherited entity holds the target (RR015).
 	targetUnknown missingTarget = iota
-	// targetNotInForce: the target is not Published or Implemented (RR016).
+	// targetDraft: the target is Draft (RR028 for a Published or Implemented
+	// override, RR016 for a Draft one).
+	targetDraft
+	// targetNotInForce: the target is Abandoned, Retired or Terminated (RR016).
 	targetNotInForce
 	// targetReplaced: an ancestor's override replaces the target (RR027).
 	targetReplaced
 )
 
 // explainMissing says why target, absent from the inherited set, is absent:
-// it is not Published or Implemented, an ancestor's override replaces it,
-// which the message names in order, or it is not a rule of any inherited
-// entity.
+// it is Draft, or otherwise not Published or Implemented, an ancestor's
+// override replaces it, which the message names in order, or it is not a rule
+// of any inherited entity. For a target that is not Published or Implemented,
+// why names its state and the entity holding it, and the caller says what
+// follows.
 func explainMissing(target string, ancestors []inherit.Hop, inherited []inherit.Rule) (why string, kind missingTarget) {
 	for _, h := range ancestors {
 		for _, r := range h.Entity.Rules {
@@ -701,7 +715,11 @@ func explainMissing(target string, ancestors []inherit.Hop, inherited []inherit.
 				continue
 			}
 			if r.State != entity.StatePublished && r.State != entity.StateImplemented {
-				return fmt.Sprintf("%s is in state %q in %s, so it is not inherited and the override has no effect", target, r.State, h.Entity.Entity.ID), targetNotInForce
+				kind = targetNotInForce
+				if r.State == entity.StateDraft {
+					kind = targetDraft
+				}
+				return fmt.Sprintf("%s is in state %q in %s", target, r.State, h.Entity.Entity.ID), kind
 			}
 			var by []string
 			for _, ir := range inherited {

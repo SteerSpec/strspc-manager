@@ -113,9 +113,11 @@ func TestResolveInheritance_Errors(t *testing.T) {
 	}
 }
 
-// TestResolveInheritance_OverrideLiveness checks that RR015 and RR016 cover
-// every overriding rule that is not Abandoned, Retired or Terminated, a
-// superseded one included (RUL-037), and spare a Retired one.
+// TestResolveInheritance_OverrideLiveness checks that RR015, RR016 and RR028
+// cover every overriding rule that is not Abandoned, Retired or Terminated, a
+// superseded one included (RUL-037), and spare a Retired one. A Published or
+// Implemented override of a Draft rule fails (RUL-028); a Draft one, or one of
+// a Retired rule, is reported without failing.
 func TestResolveInheritance_OverrideLiveness(t *testing.T) {
 	_, res := New().Resolve(context.Background(), loadTestRealm(t, "inherit-liveness"), absTestdata(t, "inherit-liveness"))
 
@@ -124,7 +126,10 @@ func TestResolveInheritance_OverrideLiveness(t *testing.T) {
 		sev          result.Severity
 	}{
 		{"RR015", `rule KID-001 overrides "BASE-009"`, result.Error},
-		{"RR016", `rule KID-004 overrides "BASE-002"`, result.Warning},
+		{"RR028", `rule KID-004 overrides "BASE-002": dev.l:BASE-002 is in state "D" in BASE, and a Published or Implemented rule cannot override a Draft rule (RUL-028)`, result.Error},
+		{"RR028", `rule KID-007 overrides "BASE-002"`, result.Error},
+		{"RR016", `rule KID-008 overrides "BASE-003": dev.l:BASE-003 is in state "R" in BASE`, result.Warning},
+		{"RR016", `rule KID-010 overrides "BASE-002": dev.l:BASE-002 is in state "D" in BASE`, result.Warning},
 	} {
 		got := diagsFor(res, tt.code, tt.substr)
 		if len(got) != 1 {
@@ -140,8 +145,8 @@ func TestResolveInheritance_OverrideLiveness(t *testing.T) {
 			t.Errorf("unexpected diagnostic for a Retired rule: %s", d)
 		}
 	}
-	if len(res.Diagnostics) != 2 {
-		t.Errorf("expected 2 diagnostics, got: %v", res.Diagnostics)
+	if len(res.Diagnostics) != 5 {
+		t.Errorf("expected 5 diagnostics, got: %v", res.Diagnostics)
 	}
 }
 
