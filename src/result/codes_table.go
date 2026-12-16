@@ -445,7 +445,7 @@ var codeTable = []CodeInfo{
 		Severity: "Error",
 		Title:    "Supersedes names a Draft or Abandoned rule",
 		Summary:  "A rule's `supersedes`, whatever the rule's state, names a Draft or Abandoned rule of its entity (RUL-033). A rule naming itself is RL055.",
-		Fix:      "While the rule is Draft, point `supersedes` at a rule that is Published or later, or clear it. Past Draft it can't change (RUL-007): publish the Draft rule it names, or supersede the rule.",
+		Fix:      "While the rule is Draft, point `supersedes` at a rule that is Published or later, or clear it. Past Draft it can't change (RUL-007): publish the Draft rule it names. An Abandoned rule named by a rule that has left Draft can't be cleared.",
 	},
 	{
 		Code:     "RL055",
