@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.75.0](https://github.com/SteerSpec/strspc-manager/compare/v1.74.1...v1.75.0) (2026-12-16)
+
+
+### Features
+
+* **entityops:** resolve a Realm Note's Standard Realm pin as RM035 does ([#570](https://github.com/SteerSpec/strspc-manager/issues/570)) ([4135d63](https://github.com/SteerSpec/strspc-manager/commit/4135d63e6ac8e27fe5fc592a257f8d1f392d5bf3))
+* **realmlint:** report a Realm manifest with no hash and write one ([#573](https://github.com/SteerSpec/strspc-manager/issues/573)) ([998a53a](https://github.com/SteerSpec/strspc-manager/commit/998a53afec11b98a4eed0a289550aaf9e31e8e70))
+* **realmlint:** report when two contributor entries share a github_id ([#569](https://github.com/SteerSpec/strspc-manager/issues/569)) ([2a67b29](https://github.com/SteerSpec/strspc-manager/commit/2a67b29bf27ea75e7d1de021a0bdadef81d03822))
+* **realmresolve:** report an override whose target itself declares overrides ([#576](https://github.com/SteerSpec/strspc-manager/issues/576)) ([5c30b2e](https://github.com/SteerSpec/strspc-manager/commit/5c30b2e0d4a56b3852ea0970e8a5b27b424a9f55))
+* **ruleeval:** enforce scope local as a limit, not a prompt hint ([#577](https://github.com/SteerSpec/strspc-manager/issues/577)) ([818d114](https://github.com/SteerSpec/strspc-manager/commit/818d11418d6f62fc7102f9f61496abccf04c7d76))
+* **ruleeval:** send the rules a diff edits as context with the diff ([#579](https://github.com/SteerSpec/strspc-manager/issues/579)) ([99b38f5](https://github.com/SteerSpec/strspc-manager/commit/99b38f571d32f8ce2a827dab87adbd1aba287031))
+* **rulelint:** report supersedes naming a Draft or Abandoned rule, supersession loops and superseded Published rules ([#575](https://github.com/SteerSpec/strspc-manager/issues/575)) ([1dae288](https://github.com/SteerSpec/strspc-manager/commit/1dae288f90896215c76ba2a6829fc1700e84cc71))
+
+
+### Bug Fixes
+
+* **realmresolve:** fail a published override of a Draft rule (RUL-028) ([#571](https://github.com/SteerSpec/strspc-manager/issues/571)) ([c48d1e5](https://github.com/SteerSpec/strspc-manager/commit/c48d1e5d4add5b048c91e8faf40c1fdb5fcfbb3a))
+* **realmresolve:** limit a local dependency source to a root directory ([#578](https://github.com/SteerSpec/strspc-manager/issues/578)) ([e407669](https://github.com/SteerSpec/strspc-manager/commit/e40766913c454a8cf2071c7838f80107f0a26efc))
+* **realmresolve:** report RR030 when a named root meets an unresolved realm directory ([#580](https://github.com/SteerSpec/strspc-manager/issues/580)) ([979de19](https://github.com/SteerSpec/strspc-manager/commit/979de1953c097fb78d9d1a36d8d991f05eae247a))
+* **ruleeval:** keep audit extraction requests within MaxInputTokens with framing counted ([#574](https://github.com/SteerSpec/strspc-manager/issues/574)) ([125a808](https://github.com/SteerSpec/strspc-manager/commit/125a808d9813f8e18b4ac29f0f613dc4ad0a0778))
+* **rulelint:** treat qualified and unqualified override targets as one rule in RL017 ([#572](https://github.com/SteerSpec/strspc-manager/issues/572)) ([b831772](https://github.com/SteerSpec/strspc-manager/commit/b831772fe212b85bdbcdfa50c50d57b2c5cd23f0))
+
 ## [1.74.1](https://github.com/SteerSpec/strspc-manager/compare/v1.74.0...v1.74.1) (2026-12-15)
 
 
