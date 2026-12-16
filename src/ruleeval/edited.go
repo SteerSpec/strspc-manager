@@ -49,7 +49,9 @@ func WithRuleFiles(files []RuleFile) Option {
 // EditedRules returns the Rules that diff edits in files: for each file of
 // the diff that files holds under the same path, the Rules whose object, or
 // the object of one of whose Notes, holds a line the diff adds or changes,
-// or sat around a line it removes. A removed line that names a Rule of the
+// or sat around a line it removes. A line of JSON punctuation alone, such
+// as a closing brace gaining a comma, edits nothing, and a Rule the diff
+// adds whole, with every Note, is shown by the diff and left out. A removed line that names a Rule of the
 // file, as the "rule_ref" of a removed Note does, edits that Rule. Rules
 // come in the order of the diff's files and, within a file, in file order,
 // each once. A file the diff creates is shown whole by the diff and gives
@@ -104,9 +106,15 @@ func editedInFile(path, content string, hunks []string) []EditedRule {
 			edited[[2]string{entities[o.entity].Entity.ID, o.ruleID}] = true
 		}
 	}
+	lines := strings.Split(content, "\n")
+	shown := map[int]bool{} // head lines the diff adds
 	for _, h := range hunks {
 		added, removed := udiff.Changes(h)
 		for _, n := range added {
+			if n < 1 || n > len(lines) || structural(lines[n-1]) {
+				continue
+			}
+			shown[n] = true
 			for _, o := range objects {
 				if o.start <= n && n <= o.end {
 					mark(o)
@@ -114,6 +122,9 @@ func editedInFile(path, content string, hunks []string) []EditedRule {
 			}
 		}
 		for _, r := range removed {
+			if structural(r.Text) {
+				continue
+			}
 			// The removed line sat between lines Before-1 and Before of the
 			// head: inside an object when both are.
 			for _, o := range objects {
@@ -128,10 +139,24 @@ func editedInFile(path, content string, hunks []string) []EditedRule {
 			}
 		}
 	}
+	// A Rule whose objects the diff adds whole, its Notes' with it, is
+	// shown by the diff itself.
+	partly := map[[2]string]bool{}
+	for _, o := range objects {
+		if o.entity >= len(entities) {
+			continue
+		}
+		for n := o.start; n <= o.end; n++ {
+			if !shown[n] && !structural(lines[n-1]) {
+				partly[[2]string{entities[o.entity].Entity.ID, o.ruleID}] = true
+				break
+			}
+		}
+	}
 	var out []EditedRule
 	for _, e := range entities {
 		for _, r := range e.Rules {
-			if !edited[[2]string{e.Entity.ID, r.ID}] {
+			if k := [2]string{e.Entity.ID, r.ID}; !edited[k] || !partly[k] {
 				continue
 			}
 			er := EditedRule{Path: path, EntityID: e.Entity.ID, Rule: r}
@@ -144,6 +169,13 @@ func editedInFile(path, content string, hunks []string) []EditedRule {
 		}
 	}
 	return out
+}
+
+// structural reports whether a line of an entity file holds only JSON
+// punctuation, such as the brace that gains a comma when an object is
+// added after it: it edits no Rule.
+func structural(line string) bool {
+	return strings.Trim(line, " \t\r{}[],") == ""
 }
 
 // preorder lists f and its sub-entities, each before its own.

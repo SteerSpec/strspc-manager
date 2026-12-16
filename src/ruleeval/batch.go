@@ -282,8 +282,10 @@ var DefaultEvaluateStates = []string{"D", "P", "I"}
 
 // PromptNoteTypes lists the note types sent to the evaluator, in the order they
 // are rendered. Other note types (changelog, reference, standard, supersedes, …)
-// are bookkeeping: they are omitted from the prompt and from CacheKey, so adding
-// a mapping to a standard (NTE-018) keeps a rule's cached verdicts.
+// are bookkeeping: they are omitted from the rules block and from CacheKey, so
+// adding a mapping to a standard (NTE-018) keeps a rule's cached verdicts. A
+// Rule the diff edits is sent apart, as an EditedRule, with every Note of any
+// type.
 var PromptNoteTypes = []string{"applies_to", "rationale", "example", "counter_example", "clarification", "extends"}
 
 // CacheKey derives the cache key for one rule evaluated against one diff.

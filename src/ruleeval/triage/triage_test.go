@@ -543,8 +543,14 @@ func TestEvaluateBatch_EditedRulesInTheState(t *testing.T) {
 	if _, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{Diff: "+x", Inputs: []ruleeval.RuleInput{input("E-001")}}); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := fast.states[0].(map[string]any); st["edited_rules"] != prompt.EditedRulesBlock(edited) {
-		t.Errorf("state = %v, want the edited rules beside the diff", fast.states[0])
+	in := input("E-001")
+	if _, err := p.Evaluate(context.Background(), ruleeval.EvalRequest{Rule: in.Rule, EntityID: in.EntityID, Diff: "+x", Edited: edited}); err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range []int{0, 2} {
+		if st, _ := fast.states[i].(map[string]any); st["edited_rules"] != prompt.EditedRulesBlock(edited) {
+			t.Errorf("state %d = %v, want the edited rules beside the diff", i, fast.states[i])
+		}
 	}
 	if st, _ := fast.states[1].(map[string]any); len(st) != 1 {
 		t.Errorf("state = %v, want the diff alone when it edits no rule", fast.states[1])

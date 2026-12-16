@@ -435,6 +435,26 @@ func scenarios() []scenario {
 			},
 		},
 		{
+			// The per-rule path carries the edited Rule as the batch does.
+			name:       "edited_rule_context_single",
+			recordable: true,
+			single:     true,
+			inputs:     []ruleeval.RuleInput{rule("NTE-023", "A Note MUST NOT modify the Rule it supplements.")},
+			edited:     []ruleeval.EditedRule{editedNoteRule},
+			diff:       noteEditDiff,
+			script: func(w http.ResponseWriter, _ string, _ int) {
+				writeJSON(w, 200, message("end_turn", verdictsText("NTE-023", "compliant"), nil))
+			},
+			check: func(t *testing.T, resp *ruleeval.BatchResponse, err error, _ *claude.Provider, _ *replay.Transport) {
+				if err != nil {
+					t.Fatal(err)
+				}
+				if v := resp.Verdicts["NTE-023"]; v == nil || v.Verdict != ruleeval.Compliant {
+					t.Fatalf("verdict = %+v, want compliant", v)
+				}
+			},
+		},
+		{
 			name:       "not_applicable",
 			recordable: true,
 			inputs:     []ruleeval.RuleInput{rule("CMD-001", cobraLongRule)},
@@ -1552,6 +1572,7 @@ func TestEditedRules_InEveryRequest(t *testing.T) {
 	if len(bodies) != 2 {
 		t.Fatalf("want a verdict and a detail request, got %d", len(bodies))
 	}
+	bodies = append(bodies, cassetteBodies(t, "edited_rule_context_single")...)
 	for i, body := range bodies {
 		if !strings.Contains(body, `{"cache_control":{"type":"ephemeral"},"text":`+string(block)+`,"type":"text"}`) {
 			t.Errorf("request %d does not send the edited rule after the diff in the cached block:\n%s", i, body)

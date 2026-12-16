@@ -165,9 +165,39 @@ func TestEditedRules_NoteAdded(t *testing.T) {
 		b.WriteString("+" + fileLine(i) + "\n")
 	}
 	got := ruleeval.EditedRules(editDiff(b.String()), ruleFiles)
-	// The comma is a change to NTE-001/01's object too.
-	if !reflect.DeepEqual(editedIDs(got), []string{"NTE:NTE-001", "NTE:NTE-002"}) {
-		t.Errorf("EditedRules = %v, want [NTE:NTE-001 NTE:NTE-002]", editedIDs(got))
+	// The comma that NTE-001/01's closing brace gains edits no Rule.
+	if !reflect.DeepEqual(editedIDs(got), []string{"NTE:NTE-002"}) {
+		t.Errorf("EditedRules = %v, want [NTE:NTE-002]", editedIDs(got))
+	}
+}
+
+// addHunk is a hunk that adds lines from to to of editedFile, both
+// included, to a file that lacked them.
+func addHunk(from, to int) string {
+	var b strings.Builder
+	b.WriteString("@@ -" + strconv.Itoa(from-1) + ",0 +" + strconv.Itoa(from) + "," + strconv.Itoa(to-from+1) + " @@\n")
+	for i := from; i <= to; i++ {
+		b.WriteString("+" + fileLine(i) + "\n")
+	}
+	return b.String()
+}
+
+// A Rule the diff adds whole, with every Note, is shown by the diff
+// itself; one whose Note the diff does not show still goes as context.
+func TestEditedRules_RuleAddedWhole(t *testing.T) {
+	ruleFrom := lineOf(t, `"id": "NTE-002"`, 1) - 1
+	ruleTo := lineOf(t, `"body": "Body two."`, 1) + 1
+	noteFrom := lineOf(t, `"id": "NTE-002/01"`, 1) - 1
+	noteTo := noteFrom + 6
+	if got := ruleeval.EditedRules(editDiff(addHunk(ruleFrom, ruleTo), addHunk(noteFrom, noteTo)), ruleFiles); len(got) != 0 {
+		t.Errorf("EditedRules = %v, want none for a Rule the diff shows whole", editedIDs(got))
+	}
+	// The closing brace of the last object is often context.
+	if got := ruleeval.EditedRules(editDiff(addHunk(ruleFrom, ruleTo), addHunk(noteFrom, noteTo-1)), ruleFiles); len(got) != 0 {
+		t.Errorf("EditedRules = %v, want none when only a brace is context", editedIDs(got))
+	}
+	if got := ruleeval.EditedRules(editDiff(addHunk(ruleFrom, ruleTo)), ruleFiles); !reflect.DeepEqual(editedIDs(got), []string{"NTE:NTE-002"}) {
+		t.Errorf("EditedRules = %v, want [NTE:NTE-002], whose Note the diff does not show", editedIDs(got))
 	}
 }
 
