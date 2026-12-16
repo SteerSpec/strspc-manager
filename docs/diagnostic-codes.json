@@ -643,7 +643,7 @@
     "module": "rule-lint",
     "severity": "Warning",
     "title": "Inheritance target not found",
-    "summary": "An unqualified `inherits` target is not an entity in the scanned files, or an `overrides` target, bare or qualified with a Realm of those files, is not a rule in them.",
+    "summary": "An `inherits` target is not an entity in the scanned files, or an `overrides` target not a rule in them, where the target is bare or qualified with a Realm of those files.",
     "fix": "Correct the target, or qualify it with its Realm, as in `<realm-id>:<EUID>-NNN`, if it lives in a dependency.",
     "retired": false
   },
@@ -661,7 +661,7 @@
     "module": "rule-lint",
     "severity": "Error",
     "title": "Inheritance chain invalid",
-    "summary": "An `inherits` chain followed through the scanned files (or, for a single file, through its own entities) is cyclic or longer than three hops.",
+    "summary": "An `inherits` chain followed through the scanned files (or, for a single file, through its own entities), reading a target qualified with a Realm of those files as its bare EUID, is cyclic or longer than three hops.",
     "fix": "Change `inherits` so the chain visits no entity twice and ends within three hops.",
     "retired": false
   },

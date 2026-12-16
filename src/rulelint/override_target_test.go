@@ -232,3 +232,93 @@ func TestRL016_QualifiedOwnRealmTarget(t *testing.T) {
 		}
 	}
 }
+
+// inheritor returns entity id, which inherits target, with one rule.
+func inheritor(id, target string) *entity.File {
+	return &entity.File{
+		Entity:  entity.Entity{ID: id, Title: id, Inherits: target},
+		RuleSet: entity.RuleSet{Version: "1.0.0", Timestamp: "2026-10-29"},
+		Rules:   []entity.Rule{{ID: ruleID(id, 1), State: entity.StateDraft, Body: "b", AddedBy: "t", AddedAt: "2026-10-29"}},
+	}
+}
+
+// TestRL016_QualifiedOwnRealmInherits checks that an inherits target
+// qualified with a Realm the run scans is looked up as the bare EUID, as an
+// overrides target is, while one qualified with any other Realm is left to
+// realm-resolve.
+func TestRL016_QualifiedOwnRealmInherits(t *testing.T) {
+	dir := t.TempDir()
+	writeRealm(t, dir, "dev.app", nil, baseEntity(),
+		inheritor("ONE", "dev.app:GONE"), inheritor("TWO", "dev.app:BASE"), inheritor("THREE", "dev.lib:GONE"), inheritor("FOUR", "GONE"))
+	for name, res := range map[string]*result.Result{
+		"LintDir":   New().LintDir(context.Background(), dir),
+		"LintRealm": New().LintRealm(context.Background(), dir),
+	} {
+		got := diagsWithCode(res, "RL016")
+		if len(got) != 2 {
+			t.Fatalf("%s: RL016 = %v, want two, for ONE and FOUR", name, got)
+		}
+		msgs := got[0].Message + "\n" + got[1].Message
+		for _, w := range []string{`entity ONE inherits "dev.app:GONE"`, `entity FOUR inherits "GONE"`} {
+			if !strings.Contains(msgs, w) {
+				t.Errorf("%s: RL016 %q does not hold %s", name, msgs, w)
+			}
+		}
+	}
+}
+
+// TestRL018_QualifiedOwnRealmChain checks that RL018 follows an inherits
+// target qualified with a Realm the run scans, in both forms of a cycle.
+func TestRL018_QualifiedOwnRealmChain(t *testing.T) {
+	for _, tc := range []struct{ name, a, b string }{
+		{"qualified then bare", "dev.app:BBB", "AAA"},
+		{"bare then qualified", "BBB", "dev.app:AAA"},
+		{"both qualified", "dev.app:BBB", "dev.app:AAA"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeRealm(t, dir, "dev.app", nil, inheritor("AAA", tc.a), inheritor("BBB", tc.b))
+			for name, res := range map[string]*result.Result{
+				"LintDir":   New().LintDir(context.Background(), dir),
+				"LintRealm": New().LintRealm(context.Background(), dir),
+			} {
+				got := diagsWithCode(res, "RL018")
+				if len(got) == 0 || !strings.Contains(got[0].Message, "is cyclic") {
+					t.Errorf("%s: RL018 = %v, want a cycle", name, got)
+				}
+			}
+		})
+	}
+	// Another Realm's entity is not followed, even with the same EUID.
+	dir := t.TempDir()
+	writeRealm(t, dir, "dev.app", nil, inheritor("AAA", "dev.lib:BBB"), inheritor("BBB", "AAA"))
+	if got := diagsWithCode(New().LintRealm(context.Background(), dir), "RL018"); len(got) != 0 {
+		t.Errorf("other realm: RL018 = %v, want none", got)
+	}
+}
+
+// TestRL018_QualifiedOwnRealmChain_LintFile checks the single-file paths,
+// LintFile and LintBytes: a sub-entity that inherits its parent qualified
+// with the configured Realm.
+func TestRL018_QualifiedOwnRealmChain_LintFile(t *testing.T) {
+	ef := inheritor("AAA", "dev.app:BBB")
+	ef.SubEntities = []entity.File{*inheritor("BBB", "dev.app:AAA")}
+	data, err := json.Marshal(ef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := New(WithRealmIDs("dev.app"))
+	for name, res := range map[string]*result.Result{
+		"LintFile":  l.LintFile(ef),
+		"LintBytes": l.LintBytes(context.Background(), data),
+	} {
+		got := diagsWithCode(res, "RL018")
+		if len(got) == 0 || !strings.Contains(got[0].Message, "is cyclic") {
+			t.Errorf("%s: RL018 = %v, want a cycle", name, got)
+		}
+	}
+	// Without the Realm IDs, the qualified target is left to realm-resolve.
+	if got := diagsWithCode(New().LintFile(ef), "RL018"); len(got) != 0 {
+		t.Errorf("no realm IDs: RL018 = %v, want none", got)
+	}
+}
