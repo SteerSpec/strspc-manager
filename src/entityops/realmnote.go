@@ -117,11 +117,13 @@ type StandardRealmLoader func(r entity.TreeRealm, dep entity.RealmDep) *entity.S
 //
 // For a sub-realm that is the pin realm-lint resolves when run on the tree's
 // root, which checks every Realm of the tree. Run on such a sub-realm alone,
-// realm-lint doesn't fetch the parent, so it reads the sub-realm's own pin
-// instead. The two differ only when a sub-realm repeats a dependency its
-// parent declares, which it MUST NOT (RLM-027), and RM032 reports that. Then
-// load is asked for the sub-realm's own pin too, and the clause must be in
-// each list that can be read, so that neither run reports the exclusion.
+// realm-lint fetches neither its parent's pins nor a sibling's, so it checks
+// the clause against the sub-realm's own pin, or, when the sub-realm pins
+// nothing of its own, not at all. A sub-realm that repeats a dependency its
+// parent declares, which it MUST NOT (RLM-027) and RM032 reports, is judged
+// against a different pin by each run. Then load is asked for the
+// sub-realm's own pin too, and the clause must be in each list that can be
+// read, so that neither run reports the exclusion.
 //
 // rf stands for the manifest at dir, which isn't read again, so a caller may
 // pass the one it is changing. The other manifests of the tree are read from
