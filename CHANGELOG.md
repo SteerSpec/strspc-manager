@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.76.0](https://github.com/SteerSpec/strspc-manager/compare/v1.75.0...v1.76.0) (2026-12-16)
+
+
+### Features
+
+* **rulediff:** report a note left over 800 code points by a change (RD038) ([#587](https://github.com/SteerSpec/strspc-manager/issues/587)) ([c2a414c](https://github.com/SteerSpec/strspc-manager/commit/c2a414cab698096a9e61d26667fa6dbf4a45d3e5))
+* **ruleeval:** openrouter and ollama providers (experimental) ([#584](https://github.com/SteerSpec/strspc-manager/issues/584)) ([3c448c9](https://github.com/SteerSpec/strspc-manager/commit/3c448c9d864beea13396edd578f09e795bfe1b71))
+
+
+### Bug Fixes
+
+* **rulelint:** check an inherits target qualified with a scanned Realm in RL016 and RL018 ([#585](https://github.com/SteerSpec/strspc-manager/issues/585)) ([b86ac91](https://github.com/SteerSpec/strspc-manager/commit/b86ac91b08e84d9ed454c3addec0d814c76d39bc))
+
+
+### Documentation
+
+* **ruleeval:** cite NTE-019/01 and NTE-039/01 for reference and structured Notes of edited Rules ([#586](https://github.com/SteerSpec/strspc-manager/issues/586)) ([d7929ed](https://github.com/SteerSpec/strspc-manager/commit/d7929edd30ca7415cc69d168d90167aa7a0936c0))
+
 ## [1.75.0](https://github.com/SteerSpec/strspc-manager/compare/v1.74.1...v1.75.0) (2026-12-16)
 
 
