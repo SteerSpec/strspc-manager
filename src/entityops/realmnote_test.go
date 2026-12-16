@@ -439,6 +439,28 @@ func TestAddRealmNoteAt_LinkedSubRealmPinNotRead(t *testing.T) {
 	if _, err := AddRealmNoteAt(root, rf, "exclusion", "No UI.", "owasp.asvs:V9.9.9", "github:alice", nil, load); err != nil {
 		t.Errorf("err = %v, want the exclusion added unchecked", err)
 	}
+
+	// Linted on its own, the linked sub-realm's pins are fetched, so its own
+	// exclusion is checked against them.
+	ui := filepath.Join(root, "ui")
+	uiRF, err := entity.LoadRealm(filepath.Join(ui, "realm.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	uiRF.Realm.Standards = link
+	own := &entity.StandardRealm{ID: asvsID, Clauses: map[string][]string{"V1.1.1": nil}}
+	loadOwn := func(r entity.TreeRealm, _ entity.RealmDep) *entity.StandardRealm {
+		if r.Dir != ui {
+			t.Errorf("load asked for a pin of %s", r.Dir)
+		}
+		return own
+	}
+	if _, err := AddRealmNoteAt(ui, uiRF, "exclusion", "No UI.", "owasp.asvs:V9.9.9", "github:alice", nil, loadOwn); err == nil || !strings.Contains(err.Error(), "STDREF-031") {
+		t.Errorf("linked sub-realm's own exclusion: err = %v, want STDREF-031", err)
+	}
+	if _, err := AddRealmNoteAt(ui, uiRF, "exclusion", "No UI.", "owasp.asvs:V1.1.1", "github:alice", nil, loadOwn); err != nil {
+		t.Errorf("linked sub-realm's own exclusion in its list: %v", err)
+	}
 }
 
 // A sub-realm that repeats its parent's pin (RLM-027, RM032) is judged against

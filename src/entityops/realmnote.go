@@ -123,7 +123,8 @@ type StandardRealmLoader func(r entity.TreeRealm, dep entity.RealmDep) *entity.S
 // parent declares, which it MUST NOT (RLM-027) and RM032 reports, is judged
 // against a different pin by each run. Then load is asked for the
 // sub-realm's own pin too, and the clause must be in each list that can be
-// read, so that neither run reports the exclusion.
+// read, so that neither run reports the exclusion. So is a sub-realm that is
+// a link and pins the Realm itself: run alone, realm-lint fetches its pins.
 //
 // rf stands for the manifest at dir, which isn't read again, so a caller may
 // pass the one it is changing. The other manifests of the tree are read from
@@ -142,10 +143,11 @@ func AddRealmNoteAt(dir string, rf *entity.RealmFile, noteType, content, ref, ad
 			}
 		}
 		// Run on a sub-realm alone, realm-lint reads the sub-realm's own pin
-		// first, as it doesn't fetch the parent. When that isn't the pin
-		// above, the sub-realm repeats its parent's (RLM-027), and the clause
-		// must be in both lists for neither run to report it (RM035).
-		if own, d, mine := entity.NearestDeclaration(tree[self:self+1], realmID); mine && self != 0 && r.Dir != own.Dir {
+		// first, as it doesn't fetch the parent, and fetches it even when the
+		// sub-realm is a link. When that pin wasn't read above, because the
+		// sub-realm repeats its parent's (RLM-027) or is a link, the clause
+		// must be in its list too for neither run to report it (RM035).
+		if own, d, mine := entity.NearestDeclaration(tree[self:self+1], realmID); mine && self != 0 && (r.Dir != own.Dir || !entity.IsSubRealmDir(own.Dir)) {
 			if sr := load(own, d); sr != nil && sr.ID == realmID {
 				if err := checkExcludedClause(sr, clause); err != nil {
 					return "", err
