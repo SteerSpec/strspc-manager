@@ -97,8 +97,12 @@ func AddRealmNote(rf *entity.RealmFile, noteType, content, ref, addedBy string, 
 
 // StandardRealmLoader reads the Standard Realm held by dep, a dependency that
 // the manifest of r declares, as entity.LoadStandardRealm returns it. It
-// returns nil when it can't read it, or when dep isn't a Standard Realm; the
-// caller reports why. A Standard Realm whose clause list couldn't be read is
+// returns nil when it can't read it, when dep isn't a Standard Realm, or when
+// what it read fails either RM014 check: dep's `version` differs from the
+// release tag of its `github://` `source`, or the manifest read declares
+// another `realm.id` or `realm.version` than dep. realm-lint checks no clause
+// against such a pin (RM035), so neither may AddRealmNoteAt. The caller
+// reports why. A Standard Realm whose clause list couldn't be read is
 // returned with nil Clauses, or as nil.
 type StandardRealmLoader func(r entity.TreeRealm, dep entity.RealmDep) *entity.StandardRealm
 
