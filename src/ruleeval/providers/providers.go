@@ -12,7 +12,9 @@ import (
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/claude"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/jev"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/ollama"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/openai"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/openrouter"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/triage"
 )
 
@@ -21,8 +23,11 @@ var (
 	// ErrStatic signals that the configuration asks for no AI provider at
 	// all; the caller should run the evaluator in static-only mode.
 	ErrStatic = errors.New("providers: static-only evaluation requested")
-	// ErrProviderNotImplemented signals a provider name that is recognised
-	// but not shipped yet (ollama).
+	// ErrProviderNotImplemented signalled a provider name that was
+	// recognised but not shipped yet.
+	//
+	// Deprecated: New no longer returns it; every recognised provider is
+	// implemented.
 	ErrProviderNotImplemented = errors.New("providers: provider not implemented")
 	// ErrUnknownProvider signals a provider name that is not recognised.
 	ErrUnknownProvider = errors.New("providers: unknown provider")
@@ -30,11 +35,14 @@ var (
 
 // Options carries the evaluator settings from .strspc/config.yaml.
 type Options struct {
-	// APIKey defaults to the provider's environment variable.
+	// APIKey defaults to the provider's environment variable; ollama takes
+	// none.
 	APIKey string
-	// Model takes the provider default when empty.
+	// Model takes the provider default when empty. openrouter and ollama
+	// have none and require it.
 	Model string
-	// Endpoint is a custom base URL; empty for the provider default.
+	// Endpoint is a custom base URL; empty for the provider default (for
+	// ollama, http://localhost:11434).
 	Endpoint string
 	// Effort takes the provider default when empty.
 	Effort string
@@ -72,8 +80,13 @@ type TriageOptions struct {
 //	"" (a null provider), "static-only" → ErrStatic (SPCFG-014)
 //	"claude"                            → claude.New
 //	"openai"                            → openai.New (experimental)
-//	"ollama"                            → ErrProviderNotImplemented
+//	"openrouter"                        → openrouter.New (experimental)
+//	"ollama"                            → ollama.New (experimental)
 //	anything else                       → ErrUnknownProvider
+//
+// openrouter takes its key from o.APIKey or OPENROUTER_API_KEY; ollama
+// takes none and calls o.Endpoint, or a local server by default. Neither
+// has a default model: without o.Model, New fails.
 //
 // The strings "static" and "null" are unknown: only a null provider and
 // static-only mean no evaluator (SPCFG-014), and the error says so.
@@ -141,8 +154,25 @@ func newProvider(name string, o Options) (ruleeval.Provider, error) {
 			MaxRulesPerRequest: o.MaxRulesPerRequest,
 			HTTPClient:         o.HTTPClient,
 		})
+	case "openrouter":
+		return openrouter.New(openrouter.Config{
+			APIKey:             o.APIKey,
+			Model:              o.Model,
+			BaseURL:            o.Endpoint,
+			Effort:             o.Effort,
+			Concurrency:        o.Concurrency,
+			MaxRulesPerRequest: o.MaxRulesPerRequest,
+			HTTPClient:         o.HTTPClient,
+		})
 	case "ollama":
-		return nil, fmt.Errorf("%w: %q (tracked in SteerSpec/strspc-manager#67)", ErrProviderNotImplemented, name)
+		return ollama.New(ollama.Config{
+			Model:              o.Model,
+			Endpoint:           o.Endpoint,
+			Effort:             o.Effort,
+			Concurrency:        o.Concurrency,
+			MaxRulesPerRequest: o.MaxRulesPerRequest,
+			HTTPClient:         o.HTTPClient,
+		})
 	default:
 		return nil, fmt.Errorf("%w: %q", ErrUnknownProvider, name)
 	}
