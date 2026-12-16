@@ -31,7 +31,7 @@ const DefaultThreshold = 0.05
 
 // questionVersion identifies the wording of the Jev question; cache keys
 // mix it in through PromptVersion and AuditPromptVersion.
-const questionVersion = "q1"
+const questionVersion = "q2"
 
 // The Jev options, which are the verdict names.
 const (
@@ -166,6 +166,7 @@ func (p *Provider) Evaluate(ctx context.Context, req ruleeval.EvalRequest) (*rul
 		EntityID: req.EntityID,
 		Inputs:   []ruleeval.RuleInput{req.Input()},
 		Diff:     req.Diff,
+		Edited:   req.Edited,
 		Files:    req.Files,
 		Detail:   req.Detail,
 	})
@@ -299,10 +300,15 @@ func (p *Provider) clear(a jev.Answer, detail ruleeval.Detail, model string) *ru
 	}
 }
 
-// state is what Jev reads: the diff, or the file set keyed by path.
+// state is what Jev reads: the diff, with the Rules it edits when there
+// are any, or the file set keyed by path.
 func state(req ruleeval.BatchRequest) any {
 	if req.Files == nil {
-		return map[string]any{"diff": req.Diff}
+		st := map[string]any{"diff": req.Diff}
+		if len(req.Edited) > 0 {
+			st["edited_rules"] = prompt.EditedRulesBlock(req.Edited)
+		}
+		return st
 	}
 	files := make(map[string]string, len(req.Files))
 	for _, f := range req.Files {
@@ -314,6 +320,8 @@ func state(req ruleeval.BatchRequest) any {
 const (
 	diffInstructions = "The state holds a unified diff of a code change (state.diff). Judge whether the change complies " +
 		"with the rule below. Judge only what the diff adds, removes or changes, not code it does not show. " +
+		"When the state has edited_rules (state.edited_rules), they are Rules the diff edits, as the diff leaves them: " +
+		"read a change to a Rule or to one of its Notes with the rest of that Rule; they are context, not rules to judge. " +
 		"A rule whose source has scope local applies only to files under that source's directory."
 	auditInstructions = "The state holds the files of a code base, keyed by path (state.files). Judge whether the code " +
 		"as it stands complies with the rule below. Something the rule requires that is missing from the code " +

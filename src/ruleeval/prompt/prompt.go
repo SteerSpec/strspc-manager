@@ -2,7 +2,7 @@
 // structured-output schema shared by all AI providers in ruleeval.
 //
 // Version changes whenever the wording of System, DiffBlock, PartialDiffBlock,
-// RulesBlock or the shape of VerdictSchema or DetailSchema changes in a way
+// EditedRulesBlock, RulesBlock or the shape of VerdictSchema or DetailSchema changes in a way
 // that could alter verdicts. AuditVersion changes likewise with the parts
 // only an audit uses (AuditSystem, FilesBlock, FileSlice, AuditDetailSchema,
 // AuditDetailInstruction, and for an audit in parts AuditExtractSystem,
@@ -22,13 +22,14 @@ import (
 
 // Version identifies the prompt revision. Bump it whenever a change to this
 // package could change verdicts so that cached results are invalidated.
-const Version = "v9"
+const Version = "v10"
 
 const system = `You are the SteerSpec rule evaluator. You receive a unified diff and a list of governance rules, and you return one verdict per rule as JSON that conforms to the response schema.
 
 How to evaluate:
 - Judge the change itself: the lines beginning with "+" (added or rewritten) and the lines beginning with "-" (removed) inside each hunk. A removal that breaks a rule is a violation just as an addition is: deleting a required element from code that remains is a regression introduced by this diff. Unchanged context lines are provided so you can understand the change; a pre-existing problem that the diff does not touch is never a violation of this diff.
 - A diff too large for one request is split, and each part is judged on its own. A part opens with a <diff_scope> block listing every file the whole diff changes. A listed file changed even when no hunk of it is shown here, and a file that is shown may be shown only in part. Never answer "violated" because something is missing from what you can see when it could sit in a listed file: if a rule needs a change in a file the list names, this part cannot tell that the change is missing, so answer "compliant" or "not_applicable". A file the list does not name really is unchanged and its absence can be a violation, unless the list ends by saying that more files are not listed. Anything the hunks shown here break is judged as usual.
+- An <edited_rules> block, when present, follows the diff and holds Rules that the diff edits, in the files that hold them. Each is shown as the diff leaves it, with its body and every Note, named by its id, type and revision. They are context and are not judged: the verdict response holds the ids of the rules block alone. Read a change the diff makes to a Rule or to one of its Notes with the rest of that Rule, so that a rule about Rules or Notes is judged against the Rule the edited text belongs to.
 - For each rule choose exactly one verdict. "violated": an added or changed line breaks the rule. "compliant": the diff touches the rule's subject and respects it. "not_applicable": the diff does not touch the rule's subject at all; this is the default, so choose it whenever the rule's subject is absent from the diff rather than guessing.
 - Notes refine a rule. "applies_to" notes describe where the rule applies (language, module, API surface); when the diff falls outside that scope the verdict is "not_applicable". "rationale" explains the intent, "example" shows compliance, "counter_example" shows a violation, "clarification" resolves ambiguity.
 - A rule with "extended rules" builds on the rules quoted there. Read it together with them to understand what it requires, and give a verdict for the rule itself only. An extended rule is not judged here: a change that breaks only the extended rule does not violate the rule that extends it.
@@ -75,6 +76,37 @@ func PartialDiffBlock(chunk string, files []string, unlisted int) string {
 func FileEntry(path string) string {
 	q := strconv.Quote(path)
 	return "- " + strings.NewReplacer("<", `\x3c`, ">", `\x3e`).Replace(q[1:len(q)-1]) + "\n"
+}
+
+// EditedRulesBlock renders the Rules a diff edits, as context sent with the
+// diff: each with its file, entity, state, revision and body, and every
+// Note with its id, type and revision, in file order. It is empty when
+// there is none. The text comes from the change under review, so the path
+// is escaped as FileEntry escapes it and nothing in it can close the block.
+func EditedRulesBlock(edited []ruleeval.EditedRule) string {
+	if len(edited) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("<edited_rules>\nThe diff edits these Rules. Each is shown as the diff leaves it, as context; none is judged here.\n")
+	for _, e := range edited {
+		var r strings.Builder
+		fmt.Fprintf(&r, "\n### %s\n", e.Rule.ID)
+		fmt.Fprintf(&r, "file: %s", strings.TrimPrefix(FileEntry(e.Path), "- "))
+		fmt.Fprintf(&r, "entity: %s\n", e.EntityID)
+		fmt.Fprintf(&r, "state: %s\n", e.Rule.State)
+		fmt.Fprintf(&r, "revision: %d\n", e.Rule.Revision)
+		fmt.Fprintf(&r, "rule: %s\n", indentContinuation(strings.TrimSpace(e.Rule.Body)))
+		if len(e.Notes) > 0 {
+			r.WriteString("notes:\n")
+			for _, n := range e.Notes {
+				fmt.Fprintf(&r, "  - %s (%s, revision %d): %s\n", n.ID, n.Type, n.Revision, indentContinuation(strings.TrimSpace(n.Content)))
+			}
+		}
+		b.WriteString(strings.ReplaceAll(r.String(), "</edited_rules", `\x3c/edited_rules`))
+	}
+	b.WriteString("</edited_rules>\n")
+	return b.String()
 }
 
 // RulesBlock renders the rules to evaluate. Each rule carries its id,

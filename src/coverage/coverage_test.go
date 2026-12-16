@@ -266,7 +266,7 @@ func TestComputeFromResolvedRealm(t *testing.T) {
 	writeJSON(t, filepath.Join(rootDir, "team", "TEAM.json"), file("TEAM", nil, []entity.Rule{rule("TEAM-001", "P")},
 		map[string][]string{"TEAM-001": {"owasp.asvs:9"}}))
 
-	out, res := realmresolve.New().Resolve(t.Context(), &root, rootDir)
+	out, res := realmresolve.New(realmresolve.WithSourceRoot(dir)).Resolve(t.Context(), &root, rootDir)
 	if !res.OK() {
 		t.Fatalf("Resolve: %v", res.Diagnostics)
 	}
@@ -308,7 +308,7 @@ func TestComputeDependencySubRealm(t *testing.T) {
 			child.Entity.Inherits = "dev.test.dep.team:TEAM"
 			writeJSON(t, filepath.Join(rootDir, "SAV.json"), child)
 
-			out, res := realmresolve.New().Resolve(t.Context(), &root, rootDir)
+			out, res := realmresolve.New(realmresolve.WithSourceRoot(dir)).Resolve(t.Context(), &root, rootDir)
 			if !res.OK() {
 				t.Fatalf("Resolve: %v", res.Diagnostics)
 			}

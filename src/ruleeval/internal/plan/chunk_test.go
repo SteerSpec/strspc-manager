@@ -10,6 +10,7 @@ import (
 
 	"github.com/SteerSpec/strspc-manager/src/entity"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/internal/gitdiff"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/prompt"
 )
 
@@ -34,59 +35,6 @@ func hunk(start int, lines ...string) string {
 
 func itoa(i int) string { return strconv.Itoa(i) }
 
-func TestSplitFiles(t *testing.T) {
-	a := fileDiff("a.go", hunk(1, "x"))
-	b := fileDiff("b.go", hunk(1, "y"), hunk(5, "z"))
-	files := splitFiles(a + b)
-	if len(files) != 2 || files[0] != a || files[1] != b {
-		t.Fatalf("splitFiles = %q", files)
-	}
-	if got := splitFiles(""); len(got) != 0 {
-		t.Errorf("empty diff → %d files", len(got))
-	}
-	if got := splitFiles("preamble\n" + a); len(got) != 2 || got[0] != "preamble\n" {
-		t.Errorf("preamble should be its own element, got %q", got)
-	}
-}
-
-func TestSplitHunks(t *testing.T) {
-	h1, h2 := hunk(1, "y"), hunk(5, "z")
-	header, hunks := splitHunks(fileDiff("b.go", h1, h2))
-	if header != "diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n" {
-		t.Errorf("header = %q", header)
-	}
-	if len(hunks) != 2 || hunks[0] != h1 || hunks[1] != h2 {
-		t.Errorf("hunks = %q", hunks)
-	}
-	header, hunks = splitHunks("Binary files differ\n")
-	if header != "Binary files differ\n" || len(hunks) != 0 {
-		t.Errorf("no-hunk file: header=%q hunks=%q", header, hunks)
-	}
-}
-
-func TestFilePath(t *testing.T) {
-	cases := map[string]struct{ diff, want string }{
-		"plain":         {fileDiff("src/x.go", hunk(1, "a")), "src/x.go"},
-		"plus-only":     {"--- a/old.go\n+++ b/new.go\n@@ -1 +1 @@\n", "new.go"},
-		"garbage":       {"garbage\n", "<unknown>"},
-		"spaces":        {fileDiff("src/my file.go", hunk(1, "a")), "src/my file.go"},
-		"spaces-header": {"diff --git a/src/my file.go b/src/my file.go\nBinary files differ\n", "src/my file.go"},
-		"quoted":        {"diff --git \"a/caf\\303\\251.go\" \"b/caf\\303\\251.go\"\n--- \"a/caf\\303\\251.go\"\n+++ \"b/caf\\303\\251.go\"\n@@ -1 +1 @@\n", "café.go"},
-		"quoted-header": {"diff --git \"a/with \\\"q\\\".go\" \"b/with \\\"q\\\".go\"\nBinary files differ\n", "with \"q\".go"},
-		"deleted":       {"diff --git a/gone.go b/gone.go\ndeleted file mode 100644\n--- a/gone.go\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n", "gone.go"},
-		"timestamp":     {"--- a/t.go\t2026-01-01 00:00:00\n+++ b/t.go\t2026-01-02 00:00:00\n@@ -1 +1 @@\n", "t.go"},
-		"rename-header": {"diff --git a/old name.go b/new name.go\nsimilarity index 90%\n", "new name.go"},
-		"rename-to":     {"diff --git a/old b/y b/docs/SPEC.md\nsimilarity index 100%\nrename from old\nrename to y b/docs/SPEC.md\n", "y b/docs/SPEC.md"},
-		"rename-quoted": {"diff --git a/old \"b/caf\\303\\251 b/x.go\"\nrename from old\nrename to \"caf\\303\\251 b/x.go\"\n", "café b/x.go"},
-		"copy-to":       {"diff --git a/old b/y b/docs/SPEC.md\nsimilarity index 100%\ncopy from old\ncopy to y b/docs/SPEC.md\n", "y b/docs/SPEC.md"},
-	}
-	for name, tc := range cases {
-		if got := filePath(tc.diff); got != tc.want {
-			t.Errorf("%s: filePath = %q, want %q", name, got, tc.want)
-		}
-	}
-}
-
 func TestChunkDiff_PacksWholeFiles(t *testing.T) {
 	a := fileDiff("a.go", hunk(1, "aaaa"))
 	b := fileDiff("b.go", hunk(1, "bbbb"))
@@ -110,7 +58,7 @@ func TestChunkDiff_SplitsLargeFileOnHunks(t *testing.T) {
 	h2 := hunk(9, strings.Repeat("b", 40))
 	h3 := hunk(9, strings.Repeat("c", 40))
 	f := fileDiff("big.go", h1, h2, h3)
-	header, _ := splitHunks(f)
+	header, _ := gitdiff.SplitHunks(f)
 	budget := len(header) + len(h1) + len(h2) + 1 // two hunks per chunk
 	chunks, oversize := ChunkDiff(f, budget)
 	if len(oversize) != 0 {

@@ -464,7 +464,7 @@ func TestLinked_Resolved(t *testing.T) {
 	writeJSON(t, filepath.Join(dir, "APP.json"), app)
 	writeJSON(t, filepath.Join(dir, "team", "TEAM.json"), team)
 
-	res, diags := realmresolve.New().Resolve(t.Context(), rf, dir)
+	res, diags := realmresolve.New(realmresolve.WithSourceRoot(base)).Resolve(t.Context(), rf, dir)
 	if !diags.OK() {
 		t.Fatalf("resolve: %v", diags.Diagnostics)
 	}
@@ -489,7 +489,7 @@ func TestLinked_Resolved(t *testing.T) {
 		Dependencies: []entity.RealmDep{{RealmID: stdID, Version: "1.0.0", Source: "../../std/"}},
 	}
 	writeJSON(t, filepath.Join(teamDir, "realm.json"), teamRF)
-	res, diags = realmresolve.New().Resolve(t.Context(), teamRF, teamDir)
+	res, diags = realmresolve.New(realmresolve.WithSourceRoot(base)).Resolve(t.Context(), teamRF, teamDir)
 	if !diags.OK() {
 		t.Fatalf("resolve team: %v", diags.Diagnostics)
 	}
