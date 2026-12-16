@@ -122,9 +122,11 @@ func WithRealmKind(kind string) Option {
 
 // WithRealmIDs sets the IDs of the Realm tree whose files are linted: the
 // Realm's own and, to read them as one, those of its top-level Realm and the
-// other sub-realms of the tree. An `overrides` target qualified with one of
-// them names the same rule as the bare ID, as realm-resolve reads it (see
-// targetKey).
+// other sub-realms of the tree. An `overrides` or `inherits` target
+// qualified with one of them names the same rule or entity as the bare ID,
+// as realm-resolve reads it (see targetKey): RL016 looks it up, RL017
+// compares it, and RL018 follows the chain through it. Without them, such a
+// target is left to realm-resolve.
 func WithRealmIDs(ids ...string) Option {
 	return func(c *Config) { c.RealmIDs = ids }
 }

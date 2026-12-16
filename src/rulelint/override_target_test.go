@@ -297,8 +297,9 @@ func TestRL018_QualifiedOwnRealmChain(t *testing.T) {
 	}
 }
 
-// TestRL018_QualifiedOwnRealmChain_LintFile checks the single-file path:
-// a sub-entity that inherits its parent qualified with the configured Realm.
+// TestRL018_QualifiedOwnRealmChain_LintFile checks the single-file paths,
+// LintFile and LintBytes: a sub-entity that inherits its parent qualified
+// with the configured Realm.
 func TestRL018_QualifiedOwnRealmChain_LintFile(t *testing.T) {
 	ef := inheritor("AAA", "dev.app:BBB")
 	ef.SubEntities = []entity.File{*inheritor("BBB", "dev.app:AAA")}
@@ -306,8 +307,18 @@ func TestRL018_QualifiedOwnRealmChain_LintFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := diagsWithCode(New(WithRealmIDs("dev.app")).LintBytes(context.Background(), data), "RL018")
-	if len(got) == 0 || !strings.Contains(got[0].Message, "is cyclic") {
-		t.Errorf("RL018 = %v, want a cycle", got)
+	l := New(WithRealmIDs("dev.app"))
+	for name, res := range map[string]*result.Result{
+		"LintFile":  l.LintFile(ef),
+		"LintBytes": l.LintBytes(context.Background(), data),
+	} {
+		got := diagsWithCode(res, "RL018")
+		if len(got) == 0 || !strings.Contains(got[0].Message, "is cyclic") {
+			t.Errorf("%s: RL018 = %v, want a cycle", name, got)
+		}
+	}
+	// Without the Realm IDs, the qualified target is left to realm-resolve.
+	if got := diagsWithCode(New().LintFile(ef), "RL018"); len(got) != 0 {
+		t.Errorf("no realm IDs: RL018 = %v, want none", got)
 	}
 }
