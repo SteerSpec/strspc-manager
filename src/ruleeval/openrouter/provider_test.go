@@ -629,6 +629,13 @@ func TestNew_Validation(t *testing.T) {
 	if _, err := openrouter.New(openrouter.Config{APIKey: "k"}); err == nil || errors.Is(err, ruleeval.ErrUnavailable) || !strings.Contains(err.Error(), "evaluator.model") {
 		t.Errorf("missing model: err = %v", err)
 	}
+	// OpenRouter ids are vendor/model; a bare name would fail only at the
+	// first request.
+	for _, m := range []string{"gpt-4", "openai/", "/gpt-4", " / "} {
+		if _, err := openrouter.New(openrouter.Config{APIKey: "k", Model: m}); err == nil || errors.Is(err, ruleeval.ErrUnavailable) || !strings.Contains(err.Error(), "vendor/model") {
+			t.Errorf("model %q: err = %v", m, err)
+		}
+	}
 	if _, err := openrouter.New(openrouter.Config{APIKey: "k", Model: testModel, Effort: "ultra"}); err == nil {
 		t.Error("invalid effort accepted")
 	}

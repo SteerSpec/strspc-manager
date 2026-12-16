@@ -185,9 +185,10 @@ type Usage struct {
 	// the diff with the single rule in focus: violations, and with
 	// DetailCompliant compliant verdicts too.
 	Withdrawn int
-	// Cost is what the provider reported charging for the calls, in its own
-	// unit (OpenRouter credits for openrouter). It is zero from a provider
-	// that reports none, which is every provider but openrouter.
+	// Cost is what the provider reported charging for the calls, in US
+	// dollars (OpenRouter's usage.cost, whose credits are denominated in
+	// USD). It is zero from a provider that reports none, which is every
+	// provider but openrouter.
 	Cost float64 `json:",omitempty"`
 }
 

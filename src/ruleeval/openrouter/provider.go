@@ -156,8 +156,8 @@ var (
 const name = "openrouter"
 
 // New creates a Provider. It fails with ruleeval.ErrUnavailable when no
-// API key is configured, and with a plain error for a missing model, an
-// invalid effort or an invalid endpoint.
+// API key is configured, and with a plain error for a missing model, a model
+// not in vendor/model form, an invalid effort or an invalid endpoint.
 func New(cfg Config) (*Provider, error) {
 	if cfg.APIKey == "" {
 		cfg.APIKey = os.Getenv(EnvAPIKey)
@@ -167,6 +167,9 @@ func New(cfg Config) (*Provider, error) {
 	}
 	if strings.TrimSpace(cfg.Model) == "" {
 		return nil, fmt.Errorf("%s: no model: set evaluator.model to an OpenRouter model id, such as anthropic/claude-sonnet-4.6", name)
+	}
+	if vendor, model, ok := strings.Cut(cfg.Model, "/"); !ok || strings.TrimSpace(vendor) == "" || strings.TrimSpace(model) == "" {
+		return nil, fmt.Errorf("%s: model %q is not in vendor/model form, such as anthropic/claude-sonnet-4.6", name, cfg.Model)
 	}
 	if cfg.Effort != "" && !validEfforts[cfg.Effort] {
 		return nil, fmt.Errorf("%s: invalid effort %q (want low, medium, high, xhigh or max)", name, cfg.Effort)
