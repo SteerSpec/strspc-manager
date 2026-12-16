@@ -69,8 +69,9 @@ const (
 //
 // EntityID groups rules into batch requests. Source and Scope describe the
 // configured rule source the rule came from ("global" or "local") and are
-// surfaced to the provider so that local rules are judged only against
-// files under their source directory.
+// surfaced to the provider. A local rule applies only to the files under its
+// source's directory (SPCFGSRC-005): the Evaluator judges it not_applicable
+// itself when the diff or file set touches none of them.
 type RuleInput struct {
 	// Rule is the rule to evaluate.
 	Rule entity.Rule
@@ -80,10 +81,17 @@ type RuleInput struct {
 	// batch requests.
 	EntityID string
 	// Source is the configured rule source the rule came from, such as a local
-	// path or a github:// reference.
+	// path or a github:// reference. For a local source it is the directory
+	// relative to the root of the repository whose paths the diff or file set
+	// gives, as in "services/billing/rules/" or "./" for the root; the
+	// Evaluator matches those paths against it.
 	Source string
 	// Scope is the source scope, "global" or "local"; local rules are judged
-	// only against files under their source directory.
+	// only against files under their source directory. Evaluate and Audit
+	// decide a local rule not_applicable, without the provider, when no file
+	// of the subject lies under Source; a Source they can't place in the
+	// repository (remote, absolute, outside the root) leaves it to the
+	// provider.
 	Scope string
 	// Owner is the qualified ID (<realm-id>:<EUID>) of the entity whose rules
 	// array holds an inherited Rule; empty for the entity's own rules.
@@ -534,7 +542,10 @@ type group struct {
 // Rules of a Standard Realm (RuleInput.RealmKind, STDRLM-011) and rules whose
 // state is not in the evaluate set are skipped, with no verdict. The first
 // are reported, as RE005 or as a blocking RE006, also in static-only mode and
-// for an empty diff. Rules are
+// for an empty diff. A rule of a local source whose directory the diff
+// touches nowhere, on either side of any file, is not_applicable without a
+// request or a cache lookup, and reported as EventOutOfScope with its
+// verdict (SPCFGSRC-005). Rules are
 // grouped by EntityID; when the provider implements BatchProvider each
 // group is sent as one request, otherwise rules are evaluated one by one.
 // Groups run concurrently up to the configured concurrency; diagnostics are
@@ -580,7 +591,10 @@ func (e *Evaluator) Evaluate(ctx context.Context, inputs []RuleInput, diff strin
 //
 // A rule of a Standard Realm is not audited (STDRLM-011): it gets no verdict,
 // and RE005 or RE006 reports it whatever else happens. A caller must never
-// read the absence of a violation as compliance.
+// read the absence of a violation as compliance. A rule of a local source
+// whose directory holds no file of the set is not_applicable without a
+// request, as in Evaluate; one whose directory holds some is sent the whole
+// set.
 //
 // In static-only mode Audit reports RE003, and for an empty file set RE004,
 // whatever the provider. Otherwise the provider must implement Auditor with
@@ -702,8 +716,9 @@ func (e *Evaluator) evaluate(ctx context.Context, res *result.Result, inputs []R
 	e.reportConflicts(ctx, res, inputs)
 }
 
-// plan filters inputs by state, consults the cache and groups the
-// remaining inputs by entity in first-seen order.
+// plan filters inputs by state, decides the rules of a local source that
+// the subject does not reach (SPCFGSRC-005), consults the cache and groups
+// the remaining inputs by entity in first-seen order.
 func (e *Evaluator) plan(inputs []RuleInput, sub subject, outcomes []outcome, keys []string) []group {
 	var model, promptVersion, diffHash string
 	if e.cfg.Cache != nil {
@@ -727,6 +742,7 @@ func (e *Evaluator) plan(inputs []RuleInput, sub subject, outcomes []outcome, ke
 
 	var groups []group
 	byEntity := map[string]int{}
+	paths := &scopePaths{sub: sub}
 	for i, in := range inputs {
 		// Before the cache, which may hold a verdict from before the kind was known.
 		if in.RealmKind == entity.KindStandard {
@@ -735,6 +751,14 @@ func (e *Evaluator) plan(inputs []RuleInput, sub subject, outcomes []outcome, ke
 		}
 		if !e.cfg.EvaluateStates[in.EnforcedState()] {
 			e.observe(Event{Kind: EventSkipped, EntityID: in.EntityID, RuleID: in.Rule.ID})
+			continue
+		}
+		// Before the cache too, which may hold a verdict the provider gave on
+		// files outside the rule's scope. Deciding again costs nothing, so the
+		// verdict is not cached.
+		if resp := outOfScope(in, paths); resp != nil {
+			outcomes[i] = outcome{resp: resp, done: true}
+			e.observe(Event{Kind: EventOutOfScope, EntityID: in.EntityID, RuleID: in.Rule.ID, Response: resp})
 			continue
 		}
 		if e.cfg.Cache != nil {

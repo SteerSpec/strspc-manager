@@ -289,6 +289,56 @@ var goCases = []goCase{
 		},
 	},
 	{
+		name: "rule-lint reports a supersedes that names a Draft rule",
+		want: []string{"RL002 info", "RL054 error"},
+		run: func(t *testing.T) *result.Result {
+			dir := t.TempDir()
+			writeQAJSON(t, filepath.Join(dir, "realm.json"), entity.RealmFile{Realm: entity.RealmMeta{ID: "dev.qa.r", Title: "R", Version: "1.0.0"}})
+			writeQAJSON(t, filepath.Join(dir, "EBB.json"), entity.File{
+				Entity:  entity.Entity{ID: "EBB", Title: "E"},
+				RuleSet: entity.RuleSet{Version: "0.1.0", Timestamp: "2026-01-01T00:00:00Z"},
+				Rules: []entity.Rule{
+					{ID: "EBB-001", Revision: 0, State: "D", Body: "The system MUST log.", AddedBy: "github:a", AddedAt: "2026-01-01"},
+					{ID: "EBB-002", Revision: 0, State: "D", Body: "The system MUST log in JSON.", Supersedes: new("EBB-001"), AddedBy: "github:a", AddedAt: "2026-01-01"},
+				},
+			})
+			return rulelint.New().LintRealm(t.Context(), dir)
+		},
+	},
+	{
+		name: "rule-lint reports a rule that supersedes itself",
+		want: []string{"RL002 info", "RL055 error"},
+		run: func(t *testing.T) *result.Result {
+			dir := t.TempDir()
+			writeQAJSON(t, filepath.Join(dir, "realm.json"), entity.RealmFile{Realm: entity.RealmMeta{ID: "dev.qa.r", Title: "R", Version: "1.0.0"}})
+			writeQAJSON(t, filepath.Join(dir, "ECC.json"), entity.File{
+				Entity:  entity.Entity{ID: "ECC", Title: "E"},
+				RuleSet: entity.RuleSet{Version: "0.1.0", Timestamp: "2026-01-01T00:00:00Z"},
+				Rules: []entity.Rule{
+					{ID: "ECC-001", Revision: 0, State: "D", Body: "The system MUST log.", Supersedes: new("ECC-001"), AddedBy: "github:a", AddedAt: "2026-01-01"},
+				},
+			})
+			return rulelint.New().LintRealm(t.Context(), dir)
+		},
+	},
+	{
+		name: "rule-lint reports a superseded rule still Published",
+		want: []string{"RL002 info", "RL056 error"},
+		run: func(t *testing.T) *result.Result {
+			dir := t.TempDir()
+			writeQAJSON(t, filepath.Join(dir, "realm.json"), entity.RealmFile{Realm: entity.RealmMeta{ID: "dev.qa.r", Title: "R", Version: "1.0.0"}})
+			writeQAJSON(t, filepath.Join(dir, "EAA.json"), entity.File{
+				Entity:  entity.Entity{ID: "EAA", Title: "E"},
+				RuleSet: entity.RuleSet{Version: "0.1.0", Timestamp: "2026-01-01T00:00:00Z"},
+				Rules: []entity.Rule{
+					{ID: "EAA-001", Revision: 0, State: "P", Body: "The system MUST log.", AddedBy: "github:a", AddedAt: "2026-01-01"},
+					{ID: "EAA-002", Revision: 0, State: "P", Body: "The system MUST log in JSON.", Supersedes: new("EAA-001"), AddedBy: "github:a", AddedAt: "2026-01-01"},
+				},
+			})
+			return rulelint.New().LintRealm(t.Context(), dir)
+		},
+	},
+	{
 		name: "realm-lint reports a manifest number written with a sign",
 		want: []string{"RM002 info", "RM003 error", "RM005 info", "RM033 error", "RM034 error", "RM037 info"},
 		run: func(t *testing.T) *result.Result {
@@ -661,6 +711,15 @@ var goCases = []goCase{
 			origin := remote.Ref{Owner: "acme", Repo: "rules", Ref: "v1.0.0", Path: "rules/cli"}
 			rf := manifestWith(entity.RealmDep{RealmID: "dev.steerspec.qa.far", Version: "1.0.0", Source: "../../../outside"})
 			_, res := realmresolve.New(realmresolve.WithOrigin(origin)).Resolve(t.Context(), rf, soundRealm)
+			return res
+		},
+	},
+	{
+		name: "realm-resolve reports a local source not inside its root",
+		want: []string{"RR030 error"},
+		run: func(t *testing.T) *result.Result {
+			rf := manifestWith(entity.RealmDep{RealmID: "dev.steerspec.qa.far", Version: "1.0.0", Source: "../"})
+			_, res := realmresolve.New(realmresolve.WithSourceRoot(soundRealm)).Resolve(t.Context(), rf, soundRealm)
 			return res
 		},
 	},

@@ -24,6 +24,18 @@
     "path": "realm/CIT.json: CIT/rules/CIT-009"
   },
   {
+    "module": "rule-lint",
+    "code": "RL054",
+    "severity": "error",
+    "path": "realm/CIT.json: CIT/rules/CIT-012"
+  },
+  {
+    "module": "rule-lint",
+    "code": "RL056",
+    "severity": "error",
+    "path": "realm/CIT.json: CIT/rules/CIT-007"
+  },
+  {
     "module": "rule-refs",
     "code": "RF001",
     "severity": "error",

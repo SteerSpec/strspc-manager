@@ -10,7 +10,7 @@ import (
 	"lukechampine.com/blake3"
 
 	"github.com/SteerSpec/strspc-manager/src/entity"
-	"github.com/SteerSpec/strspc-manager/src/ruleeval/internal/udiff"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/internal/gitdiff"
 )
 
 // RuleFile is an entity file of a loaded rule source, as the diff under
@@ -66,14 +66,14 @@ func EditedRules(diff string, files []RuleFile) []EditedRule {
 	}
 	var out []EditedRule
 	seen := map[string]bool{}
-	for _, fd := range udiff.SplitFiles(diff) {
-		path := udiff.FilePath(fd)
+	for _, fd := range gitdiff.SplitFiles(diff) {
+		path := gitdiff.Path(fd)
 		content, ok := byPath[path]
-		if !ok || seen[path] || udiff.Created(fd) || udiff.Deleted(fd) {
+		if !ok || seen[path] || gitdiff.Created(fd) || gitdiff.Deleted(fd) {
 			continue
 		}
 		seen[path] = true
-		_, hunks := udiff.SplitHunks(fd)
+		_, hunks := gitdiff.SplitHunks(fd)
 		out = append(out, editedInFile(path, content, hunks)...)
 	}
 	return out
@@ -109,7 +109,7 @@ func editedInFile(path, content string, hunks []string) []EditedRule {
 	lines := strings.Split(content, "\n")
 	shown := map[int]bool{} // head lines the diff adds
 	for _, h := range hunks {
-		added, removed := udiff.Changes(h)
+		added, removed := gitdiff.Changes(h)
 		for _, n := range added {
 			if n < 1 || n > len(lines) || structural(lines[n-1]) {
 				continue

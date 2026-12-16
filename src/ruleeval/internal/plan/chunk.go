@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
-	"github.com/SteerSpec/strspc-manager/src/ruleeval/internal/udiff"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/internal/gitdiff"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/prompt"
 )
 
@@ -57,18 +57,11 @@ type OversizeHunk struct {
 	Bytes int
 }
 
-// The diff readers live in udiff, which the Evaluator shares.
-var (
-	splitFiles = udiff.SplitFiles
-	splitHunks = udiff.SplitHunks
-	filePath   = udiff.FilePath
-)
-
 // ChangedFiles returns the path of every file in a diff, in diff order.
 func ChangedFiles(diff string) []string {
 	var files []string
-	for _, f := range splitFiles(diff) {
-		if p := filePath(f); p != "<unknown>" {
+	for _, f := range gitdiff.SplitFiles(diff) {
+		if p := gitdiff.Path(f); p != gitdiff.Unknown {
 			files = append(files, p)
 		}
 	}
@@ -109,20 +102,20 @@ func ChunkDiff(diff string, budget int) (chunks []string, oversize []OversizeHun
 		cur.WriteString(piece)
 	}
 
-	for _, f := range splitFiles(diff) {
+	for _, f := range gitdiff.SplitFiles(diff) {
 		if len(f) <= budget {
 			add(f)
 			curHeader = ""
 			continue
 		}
-		header, hunks := splitHunks(f)
+		header, hunks := gitdiff.SplitHunks(f)
 		if len(hunks) == 0 {
-			oversize = append(oversize, OversizeHunk{File: filePath(f), Bytes: len(f)})
+			oversize = append(oversize, OversizeHunk{File: gitdiff.Path(f), Bytes: len(f)})
 			continue
 		}
 		for _, h := range hunks {
 			if len(header)+len(h) > budget {
-				oversize = append(oversize, OversizeHunk{File: filePath(f), Bytes: len(header) + len(h)})
+				oversize = append(oversize, OversizeHunk{File: gitdiff.Path(f), Bytes: len(header) + len(h)})
 				continue
 			}
 			if curHeader == header && cur.Len()+len(h) <= budget {
@@ -206,12 +199,12 @@ type DiffFile struct {
 // header is dropped.
 func SplitDiff(diff string) []DiffFile {
 	var out []DiffFile
-	for _, f := range splitFiles(diff) {
+	for _, f := range gitdiff.SplitFiles(diff) {
 		if !strings.HasPrefix(f, "diff --git ") && !strings.Contains(f, "\n+++ ") && !strings.HasPrefix(f, "--- ") {
 			continue
 		}
-		_, hunks := splitHunks(f)
-		out = append(out, DiffFile{Path: filePath(f), Hunks: hunks})
+		_, hunks := gitdiff.SplitHunks(f)
+		out = append(out, DiffFile{Path: gitdiff.Path(f), Hunks: hunks})
 	}
 	return out
 }

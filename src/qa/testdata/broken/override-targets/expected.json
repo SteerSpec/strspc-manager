@@ -48,6 +48,12 @@
     "path": "realm/CHILD.json"
   },
   {
+    "module": "realm-resolve",
+    "code": "RR029",
+    "severity": "error",
+    "path": "realm/GRAND.json"
+  },
+  {
     "module": "rule-lint",
     "code": "RL016",
     "severity": "warning",

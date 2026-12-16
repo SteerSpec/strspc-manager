@@ -1,0 +1,55 @@
+{
+  "$schema": "./_schema/entity.v1.schema.json",
+  "entity": {
+    "id": "YMID",
+    "title": "YMID",
+    "inherits": "ZBASE"
+  },
+  "rule_set": {
+    "version": "0.1.0",
+    "timestamp": "2026-12-16T00:00:00Z",
+    "hash": null
+  },
+  "rules": [
+    {
+      "id": "YMID-001",
+      "revision": 0,
+      "state": "P",
+      "body": "Overrides ZBASE-001.",
+      "added_by": "t",
+      "added_at": "2026-12-16",
+      "supersedes": null,
+      "overrides": "ZBASE-001"
+    },
+    {
+      "id": "YMID-002",
+      "revision": 0,
+      "state": "D",
+      "body": "Draft, overrides ZBASE-002.",
+      "added_by": "t",
+      "added_at": "2026-12-16",
+      "supersedes": null,
+      "overrides": "ZBASE-002"
+    },
+    {
+      "id": "YMID-003",
+      "revision": 0,
+      "state": "R",
+      "body": "Retired, overrides ZBASE-002.",
+      "added_by": "t",
+      "added_at": "2026-12-16",
+      "supersedes": null,
+      "overrides": "ZBASE-002"
+    },
+    {
+      "id": "YMID-004",
+      "revision": 0,
+      "state": "I",
+      "body": "Declares no overrides.",
+      "added_by": "t",
+      "added_at": "2026-12-16",
+      "supersedes": null
+    }
+  ],
+  "notes": []
+}

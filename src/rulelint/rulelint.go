@@ -528,6 +528,9 @@ func (l *Linter) lintEntity(ef *entity.File, container string, standard bool, re
 	checkVisibility(ef, container, res, path)
 	checkSupersedesEntity(ef, res, path)
 	checkSupersededImplemented(ef, res, path)
+	checkSupersedesTarget(ef, res, path)
+	checkSupersedesCycle(ef, res, path)
+	checkSupersededPublished(ef, res, path)
 
 	effective := entity.EffectiveVisibility(ef.Entity.Visibility, container)
 	for i := range ef.SubEntities {
@@ -596,12 +599,7 @@ func checkSupersedesEntity(ef *entity.File, res *result.Result, path string) {
 // in the rule's own entity (RUL-012), and a rule that names itself is not its
 // own successor.
 func checkSupersededImplemented(ef *entity.File, res *result.Result, path string) {
-	named := map[string][]entity.Rule{} // rule ID → the rules naming it in supersedes
-	for _, r := range ef.Rules {
-		if r.Supersedes != nil && *r.Supersedes != r.ID {
-			named[*r.Supersedes] = append(named[*r.Supersedes], r)
-		}
-	}
+	named := namedBy(ef)
 	for _, r := range ef.Rules {
 		if r.State != entity.StateImplemented || !slices.ContainsFunc(named[r.ID], supersedes) {
 			continue
@@ -636,6 +634,116 @@ func checkSupersededImplemented(ef *entity.File, res *result.Result, path string
 			Severity: result.Error,
 			Message: fmt.Sprintf("rule %s is Implemented, but none of its successors %s is Draft or Published (RULST-015, RUL-042)",
 				r.ID, strings.Join(successors, ", ")),
+			Path: path + "/rules/" + r.ID,
+		})
+	}
+}
+
+// namedBy maps the ID of each rule that a rule of ef names in `supersedes` to
+// the rules naming it, in file order. A rule naming itself is left out: that is
+// RL055's finding.
+func namedBy(ef *entity.File) map[string][]entity.Rule {
+	named := map[string][]entity.Rule{}
+	for _, r := range ef.Rules {
+		if r.Supersedes != nil && *r.Supersedes != r.ID {
+			named[*r.Supersedes] = append(named[*r.Supersedes], r)
+		}
+	}
+	return named
+}
+
+// checkSupersedesTarget runs RL054: the `supersedes` of a rule, whatever its
+// state, names no Draft or Abandoned rule (RUL-033). A rule naming itself is
+// RL055's finding, and a target that isn't a rule of the entity is left to
+// RL012 and RL025.
+func checkSupersedesTarget(ef *entity.File, res *result.Result, path string) {
+	states := make(map[string]string, len(ef.Rules))
+	for _, r := range ef.Rules {
+		if _, dup := states[r.ID]; !dup {
+			states[r.ID] = r.State
+		}
+	}
+	for _, r := range ef.Rules {
+		if r.Supersedes == nil || *r.Supersedes == r.ID {
+			continue
+		}
+		state, ok := states[*r.Supersedes]
+		if !ok || (state != entity.StateDraft && state != entity.StateAbandoned) {
+			continue
+		}
+		res.Add(result.Diagnostic{
+			Module:   module,
+			Code:     "RL054",
+			Severity: result.Error,
+			Message:  fmt.Sprintf("rule %s supersedes %s, which is in state %s (RUL-033)", r.ID, *r.Supersedes, state),
+			Path:     path + "/rules/" + r.ID,
+		})
+	}
+}
+
+// checkSupersedesCycle runs RL055: no rule, whatever its state, supersedes
+// itself, directly or through other rules (RUL-034). A rule names at most one
+// rule, so following `supersedes` from a rule either ends or enters a loop; a
+// rule is reported only when the walk returns to it, not when it merely leads
+// into a loop of other rules. Successors live in the rule's own entity
+// (RUL-012), so the walk stays within ef.
+func checkSupersedesCycle(ef *entity.File, res *result.Result, path string) {
+	next := make(map[string]string, len(ef.Rules))
+	for _, r := range ef.Rules {
+		if _, dup := next[r.ID]; dup || r.Supersedes == nil {
+			continue
+		}
+		next[r.ID] = *r.Supersedes
+	}
+	for _, r := range ef.Rules {
+		loop := []string{r.ID}
+		seen := map[string]bool{r.ID: true}
+		for id, ok := next[r.ID]; ok; id, ok = next[id] {
+			loop = append(loop, id)
+			if seen[id] {
+				break
+			}
+			seen[id] = true
+		}
+		if len(loop) < 2 || loop[len(loop)-1] != r.ID {
+			continue
+		}
+		res.Add(result.Diagnostic{
+			Module:   module,
+			Code:     "RL055",
+			Severity: result.Error,
+			Message:  fmt.Sprintf("rule %s supersedes itself: %s (RUL-034)", r.ID, strings.Join(loop, " → ")),
+			Path:     path + "/rules/" + r.ID,
+		})
+	}
+}
+
+// checkSupersededPublished runs RL056: a superseded rule is not Published
+// (RULST-014). A rule is superseded once a Published, Implemented, Retired or
+// Terminated rule names it in `supersedes` (RUL-032), as for RL051, so a
+// Published rule named only by a Draft or Abandoned rule is not reported. A
+// rule naming itself is RL055's finding.
+func checkSupersededPublished(ef *entity.File, res *result.Result, path string) {
+	named := namedBy(ef)
+	for _, r := range ef.Rules {
+		if r.State != entity.StatePublished {
+			continue
+		}
+		var by []string
+		for _, s := range named[r.ID] {
+			if supersedes(s) {
+				by = append(by, fmt.Sprintf("%s (%s)", s.ID, s.State))
+			}
+		}
+		if len(by) == 0 {
+			continue
+		}
+		res.Add(result.Diagnostic{
+			Module:   module,
+			Code:     "RL056",
+			Severity: result.Error,
+			Message: fmt.Sprintf("rule %s is Published, but %s supersedes it (RULST-014, RUL-032)",
+				r.ID, strings.Join(by, ", ")),
 			Path: path + "/rules/" + r.ID,
 		})
 	}
@@ -1216,7 +1324,7 @@ func inSupersessionLine(a, b string, supersedes map[string]string) bool {
 }
 
 // supersedesThrough reports whether from reaches to by following supersedes.
-// A cycle, which RUL-034 forbids, ends the walk.
+// A cycle, which RUL-034 forbids and RL055 reports, ends the walk.
 func supersedesThrough(from, to string, supersedes map[string]string) bool {
 	seen := map[string]bool{from: true}
 	for id, ok := supersedes[from]; ok && !seen[id]; id, ok = supersedes[id] {

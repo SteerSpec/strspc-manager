@@ -14,7 +14,7 @@ import (
 // on dev.dep.a (../dep-a/), and has its sub-realm `sync` declare deps.
 func repeatingSubRealm(t *testing.T, deps string) (*entity.RealmFile, string) {
 	t.Helper()
-	root := t.TempDir()
+	root := gitRepo(t, t.TempDir())
 	for _, d := range []string{"sub-collision-dep", "dep-a", "dep-b"} {
 		if err := os.CopyFS(filepath.Join(root, d), os.DirFS(absTestdata(t, d))); err != nil {
 			t.Fatal(err)

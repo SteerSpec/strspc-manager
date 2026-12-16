@@ -10,6 +10,7 @@ import (
 
 	"github.com/SteerSpec/strspc-manager/src/entity"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/internal/gitdiff"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/prompt"
 )
 
@@ -57,7 +58,7 @@ func TestChunkDiff_SplitsLargeFileOnHunks(t *testing.T) {
 	h2 := hunk(9, strings.Repeat("b", 40))
 	h3 := hunk(9, strings.Repeat("c", 40))
 	f := fileDiff("big.go", h1, h2, h3)
-	header, _ := splitHunks(f)
+	header, _ := gitdiff.SplitHunks(f)
 	budget := len(header) + len(h1) + len(h2) + 1 // two hunks per chunk
 	chunks, oversize := ChunkDiff(f, budget)
 	if len(oversize) != 0 {
