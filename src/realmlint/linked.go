@@ -39,13 +39,6 @@ func (f fetchedDeps) add(realmDir, id string, fd fetchedDep) {
 	}
 }
 
-// declaringRealm is a Realm of the tree whose dependencies a reference may
-// name.
-type declaringRealm struct {
-	dir string
-	rf  *entity.RealmFile
-}
-
 // linkedStandards holds what the checks on Standard References with a `realm`
 // read of the Realm tree and the Realms it links.
 type linkedStandards struct {
@@ -58,23 +51,22 @@ type linkedStandards struct {
 }
 
 // realmScope is where a Standard Reference of one Realm finds the dependency
-// its `realm` names: the Realms of the tree, that Realm first, then the one it
-// inherits from (RLM-014), then the others.
-type realmScope []declaringRealm
+// its `realm` names, as entity.DependencyScope orders the Realms of the tree:
+// the root first, then that Realm when it is a sub-realm (RLM-014), then the
+// others. entityops.AddRealmNoteAt resolves an exclusion's pin the same way.
+type realmScope []entity.TreeRealm
 
 // resolve returns the nearest declaration of the dependency id in s and, when
 // that declaration was fetched, the fetched dependency.
 func (ls *linkedStandards) resolve(s realmScope, id string) (declared bool, fd *fetchedDep) {
-	for _, r := range s {
-		if !slices.ContainsFunc(r.rf.Dependencies, func(d entity.RealmDep) bool { return d.RealmID == id }) {
-			continue
-		}
-		if got, ok := ls.fetched[r.dir][id]; ok {
-			return true, &got
-		}
-		return true, nil
+	r, _, ok := entity.NearestDeclaration(s, id)
+	if !ok {
+		return false, nil
 	}
-	return false, nil
+	if got, ok := ls.fetched[r.Dir][id]; ok {
+		return true, &got
+	}
+	return true, nil
 }
 
 // checkLinkedStandards runs RM026 to RM029 and RM035 on the Standard
@@ -115,17 +107,18 @@ func checkLinkedStandards(dir string, rf *entity.RealmFile, realmPath string, fe
 	// The Realms of the tree, nearest first for the Realm at dir. The parent
 	// of a sub-realm linted on its own isn't fetched, so the sub-realm's own
 	// declarations come first there, as resolve and coverage read them.
-	tree := realmScope{{dir, rf}}
+	tree := realmScope{{Dir: dir, Manifest: rf}}
 	if parent := entity.ParentRealm(dir, rf.Realm.ID); parent != nil {
-		tree = append(tree, declaringRealm{filepath.Dir(dir), parent})
+		tree = append(tree, entity.TreeRealm{Dir: filepath.Dir(dir), Manifest: parent})
 	}
 	type subRealm struct {
 		name, path string
-		realm      declaringRealm
+		// index is the sub-realm's position in tree.
+		index int
 	}
 	var subRealms []subRealm
 	for _, name := range rf.SubRealms {
-		if !isSubRealmName(name) {
+		if !entity.IsSubRealmName(name) {
 			continue // RM008.
 		}
 		subDir := filepath.Join(dir, name)
@@ -134,9 +127,8 @@ func checkLinkedStandards(dir string, rf *entity.RealmFile, realmPath string, fe
 		if err != nil {
 			continue // RM009.
 		}
-		r := declaringRealm{subDir, sub}
-		subRealms = append(subRealms, subRealm{name, path, r})
-		tree = append(tree, r)
+		subRealms = append(subRealms, subRealm{name, path, len(tree)})
+		tree = append(tree, entity.TreeRealm{Dir: subDir, Manifest: sub})
 	}
 	// A sub-realm looks at its parent's declarations, then its own, then the
 	// rest of the tree.
@@ -145,19 +137,11 @@ func checkLinkedStandards(dir string, rf *entity.RealmFile, realmPath string, fe
 	ls.checkExclusions(rf, realmPath, root)
 	subs := make(map[string]realmScope, len(subRealms))
 	for _, sr := range subRealms {
-		var s realmScope
-		for _, r := range tree {
-			if r.dir == sr.realm.dir {
-				continue
-			}
-			s = append(s, r)
-			if r.dir == dir {
-				s = append(s, sr.realm)
-			}
-		}
+		s := realmScope(entity.DependencyScope(tree, sr.index))
 		subs[sr.name] = s
-		ls.checkRefs(sr.realm.rf.Realm.Standards, sr.path, s)
-		ls.checkExclusions(sr.realm.rf, sr.path, s)
+		sub := tree[sr.index].Manifest
+		ls.checkRefs(sub.Realm.Standards, sr.path, s)
+		ls.checkExclusions(sub, sr.path, s)
 	}
 	rulelint.WalkRealmStandards(dir, rf, func(path string, ef *entity.File, scopes [][]entity.StandardRef) {
 		s := root
@@ -173,12 +157,6 @@ func checkLinkedStandards(dir string, rf *entity.RealmFile, realmPath string, fe
 		// fetched, so its references resolve in the root.
 		ls.checkNotes(ef, scopes, path, [2]realmScope{s, root})
 	})
-}
-
-// isSubRealmName reports whether a sub_realms entry names a directory
-// directly inside the Realm, as RM008 requires.
-func isSubRealmName(name string) bool {
-	return name != "" && name != "." && filepath.IsLocal(name) && !strings.ContainsAny(name, `/\`)
 }
 
 // standardRealm returns the Standard Realm fd holds, or nil when fd is nil or
