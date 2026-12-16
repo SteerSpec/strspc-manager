@@ -184,5 +184,17 @@
     "code": "RL047",
     "severity": "error",
     "path": "realm/STD.json"
+  },
+  {
+    "module": "rule-lint",
+    "code": "RL054",
+    "severity": "error",
+    "path": "realm/STD.json: STD/rules/STD-008"
+  },
+  {
+    "module": "rule-lint",
+    "code": "RL056",
+    "severity": "error",
+    "path": "realm/STD.json: STD/rules/STD-005"
   }
 ]
