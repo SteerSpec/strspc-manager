@@ -412,9 +412,9 @@ func TestEvaluator_Usage(t *testing.T) {
 
 func TestUsage_Add(t *testing.T) {
 	var u ruleeval.Usage
-	u.Add(ruleeval.Usage{InputTokens: 1, OutputTokens: 2, CacheReadTokens: 3, CacheWriteTokens: 4, Requests: 1})
-	u.Add(ruleeval.Usage{InputTokens: 10, Requests: 2})
-	want := ruleeval.Usage{InputTokens: 11, OutputTokens: 2, CacheReadTokens: 3, CacheWriteTokens: 4, Requests: 3}
+	u.Add(ruleeval.Usage{InputTokens: 1, OutputTokens: 2, CacheReadTokens: 3, CacheWriteTokens: 4, Requests: 1, Cost: 0.25})
+	u.Add(ruleeval.Usage{InputTokens: 10, Requests: 2, Cost: 0.5})
+	want := ruleeval.Usage{InputTokens: 11, OutputTokens: 2, CacheReadTokens: 3, CacheWriteTokens: 4, Requests: 3, Cost: 0.75}
 	if u != want {
 		t.Errorf("got %+v want %+v", u, want)
 	}

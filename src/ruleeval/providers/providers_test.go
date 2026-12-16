@@ -7,6 +7,7 @@ import (
 
 	"github.com/SteerSpec/strspc-manager/src/ruleeval"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/openai"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval/openrouter"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/providers"
 )
 
@@ -41,7 +42,7 @@ func TestNew_RetiredStaticNames(t *testing.T) {
 func TestHasEvaluator(t *testing.T) {
 	for name, want := range map[string]bool{
 		"": false, "static-only": false, " Static-Only ": false,
-		"claude": true, "openai": true, "static": true, "null": true, "gemini": true, " ": true,
+		"claude": true, "openai": true, "openrouter": true, "ollama": true, "static": true, "null": true, "gemini": true, " ": true,
 	} {
 		if got := providers.HasEvaluator(name); got != want {
 			t.Errorf("HasEvaluator(%q) = %v, want %v", name, got, want)
@@ -49,12 +50,61 @@ func TestHasEvaluator(t *testing.T) {
 	}
 }
 
-func TestNew_NotImplemented(t *testing.T) {
-	for _, name := range []string{"ollama", "Ollama"} {
-		_, err := providers.New(name, providers.Options{})
-		if !errors.Is(err, providers.ErrProviderNotImplemented) {
-			t.Errorf("New(%q) = %v; want ErrProviderNotImplemented", name, err)
+// openrouter is built with the evaluator settings, its key from
+// OPENROUTER_API_KEY, and offers what the evaluator and the CLI
+// type-assert. It has no default model.
+func TestNew_OpenRouter(t *testing.T) {
+	t.Setenv(openrouter.EnvAPIKey, "")
+	if _, err := providers.New("openrouter", providers.Options{Model: "vendor/model"}); !errors.Is(err, ruleeval.ErrUnavailable) {
+		t.Fatalf("openrouter without key = %v; want ErrUnavailable", err)
+	}
+	if _, err := providers.New("openrouter", providers.Options{APIKey: "k"}); err == nil || !strings.Contains(err.Error(), "evaluator.model") {
+		t.Errorf("openrouter without model = %v; want an error naming evaluator.model", err)
+	}
+
+	p, err := providers.New("OpenRouter", providers.Options{
+		APIKey: "k", Model: "vendor/model", Endpoint: "http://127.0.0.1:4000/api/v1", Effort: "high", MaxRulesPerRequest: 5,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantChatProvider(t, p, "vendor/model", "high", 5)
+}
+
+// ollama is built with the evaluator settings and no key. It has no
+// default model, and its endpoint must be https or a loopback http one.
+func TestNew_Ollama(t *testing.T) {
+	if _, err := providers.New("ollama", providers.Options{}); err == nil || !strings.Contains(err.Error(), "evaluator.model") {
+		t.Errorf("ollama without model = %v; want an error naming evaluator.model", err)
+	}
+	if _, err := providers.New("ollama", providers.Options{Model: "m", Endpoint: "http://gpu.example:11434"}); err == nil {
+		t.Error("ollama with a non-loopback http endpoint accepted")
+	}
+	p, err := providers.New("Ollama", providers.Options{Model: "m:7b", Endpoint: "http://127.0.0.1:11434", Effort: "high", MaxRulesPerRequest: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantChatProvider(t, p, "m:7b", "high", 5)
+}
+
+// wantChatProvider checks that p, built on the chat engine, took the
+// settings given and offers what the evaluator and the CLI type-assert.
+func wantChatProvider(t *testing.T, p ruleeval.Provider, model, effort string, maxRules int) {
+	t.Helper()
+	for name, ok := range map[string]bool{
+		"BatchProvider": is[ruleeval.BatchProvider](p), "Auditor": is[ruleeval.Auditor](p),
+		"RuleGrouper": is[ruleeval.RuleGrouper](p), "ConflictChecker": is[ruleeval.ConflictChecker](p),
+		"UsageReporter": is[ruleeval.UsageReporter](p), "Describer": is[ruleeval.Describer](p),
+	} {
+		if !ok {
+			t.Fatalf("%T lacks %s", p, name)
 		}
+	}
+	if d := p.(ruleeval.Describer); d.Model() != model || !strings.Contains(d.PromptVersion(), "/effort="+effort+"/") {
+		t.Errorf("settings not passed: model %q, prompt version %q", d.Model(), d.PromptVersion())
+	}
+	if got := p.(ruleeval.RuleGrouper).MaxRulesPerRequest(); got != maxRules {
+		t.Errorf("MaxRulesPerRequest = %d, want %d", got, maxRules)
 	}
 }
 

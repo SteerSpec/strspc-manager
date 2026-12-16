@@ -185,6 +185,11 @@ type Usage struct {
 	// the diff with the single rule in focus: violations, and with
 	// DetailCompliant compliant verdicts too.
 	Withdrawn int
+	// Cost is what the provider reported charging for the calls, in US
+	// dollars (OpenRouter's usage.cost, whose credits are denominated in
+	// USD). It is zero from a provider that reports none, which is every
+	// provider but openrouter.
+	Cost float64 `json:",omitempty"`
 }
 
 // Add accumulates o into u.
@@ -195,6 +200,7 @@ func (u *Usage) Add(o Usage) {
 	u.CacheReadTokens += o.CacheReadTokens
 	u.CacheWriteTokens += o.CacheWriteTokens
 	u.Requests += o.Requests
+	u.Cost += o.Cost
 }
 
 // UsageReporter is an optional capability of a Provider that tracks usage.

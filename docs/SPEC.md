@@ -306,10 +306,10 @@ The optional `evaluator` object (SPCFG-006) declares:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `provider` | string or null | The AI provider (e.g., `claude`, `openai`, `ollama`), or `static-only` or null for no evaluator (SPCFG-014). Required. `claude` and `openai` (experimental) are implemented; `ollama` is reserved and fails with an explicit not-implemented error. The strings `static` and `null` are unknown providers. |
-| `endpoint` | string or null | Custom endpoint URL, or `null` for provider default. Optional. |
-| `model` | string | Model identifier passed to the provider (default `claude-haiku-5-5` for `claude`, `gpt-6-luna` for `openai`). Optional. |
-| `effort` | string | Reasoning effort hint: `low`, `medium`, `high`, `xhigh` or `max`. Optional; `claude` defaults to `medium`, and `openai` sends none, leaving it to the model. |
+| `provider` | string or null | The AI provider, or `static-only` or null for no evaluator (SPCFG-014). Required. Implemented: `claude` (key in `ANTHROPIC_API_KEY`), and, experimental, `openai` (`OPENAI_API_KEY`), `openrouter` (`OPENROUTER_API_KEY`) and `ollama` (a local Ollama server, no key). The strings `static` and `null` are unknown providers. |
+| `endpoint` | string or null | Custom endpoint URL, or `null` for provider default (`http://localhost:11434` for `ollama`). It must be https, or http to a loopback host. Optional. |
+| `model` | string | Model identifier passed to the provider (default `claude-haiku-5-5` for `claude`, `gpt-6-luna` for `openai`). `openrouter` (in its `vendor/model` form) and `ollama` (as `ollama list` names it) have no default and require it. Optional for the others. |
+| `effort` | string | Reasoning effort hint: `low`, `medium`, `high`, `xhigh` or `max`. Optional; `claude` defaults to `medium`; `openai` and `openrouter` send none, leaving it to the model; for `ollama` any effort turns a thinking model's thinking on, which is off without one, and is refused for a model that does not think. |
 | `triage` | object | A cheap evaluator in front of the provider (SPCFGTRIAGE, Draft); §8.3. Optional; left out, every rule goes to the provider. |
 
 The `triage` object declares:
@@ -960,7 +960,7 @@ rules:
     scope: local
 
 evaluator:
-  provider: claude          # or openai (experimental), or static-only or null for no evaluator (ollama reserved)
+  provider: claude          # or openai, openrouter, ollama (experimental), or static-only or null for no evaluator
   endpoint: null            # defaults per provider
   model: claude-haiku-5-5   # provider default when omitted
   effort: medium            # low | medium | high | xhigh | max
@@ -1035,7 +1035,7 @@ A triage failure fails the batch with no fallback to the provider: its rules get
 - Resolved rules cached locally under `.strspc/cache/`; evaluation results in `.strspc/cache.db`, an embedded key-value store (no external database).
 - Evaluation results are keyed on `(rule_id, rule_revision, rule_body, notes, source, scope, diff_hash, model, prompt_version)`, where `diff_hash` also carries the hash of the edited Rules sent with the diff (§8.3 step 5), since the same diff can leave a Rule with another body or other Notes, and `prompt_version` also carries the detail level when it isn't the default, and for the Claude provider the effort and the split configuration (input budget, rules per request, bytes per token): a part cannot report what may sit in another, so a verdict judged in parts must not serve a request that fits in one. In an audit, `diff_hash` is the file set's hash and `prompt_version` the audit prompt version (§8.3) — the same diff against the same rule skips re-evaluation, while a rule edit, model change or prompt revision invalidates the entry. A provider that cannot report its model and prompt version cannot be used with the cache. Entries expire after `cache.ttl`.
 - If the cache file is locked by another process the check runs without a cache and says so; a corrupt cache file is recreated.
-- The developer provides their own LLM (API key for Claude, local Ollama, etc.) via `.strspc/config.yaml`.
+- The developer provides their own LLM via `.strspc/config.yaml`: an API key for Claude, OpenAI or OpenRouter, or a local Ollama server.
 - Graceful degradation: if no LLM is configured, only JSON Schema validation runs (structural checks, no behavioral evaluation).
 
 ### 8.5 Cloud Mode (CI Action, Paid Tier)
