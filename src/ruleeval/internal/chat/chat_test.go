@@ -1111,3 +1111,24 @@ func TestEvaluateBatch_OtherFailureAborts(t *testing.T) {
 		t.Fatal("want the batch to fail")
 	}
 }
+
+// A rejected detail request is a failed detail like any other: the verdict
+// it was asked to explain stands, so a violation is not lost to a warning.
+func TestEvaluateBatch_RejectedDetailKeepsTheVerdict(t *testing.T) {
+	s := &script{reply: func(req Request, _ int) (*Reply, error) {
+		if isDetail(req) {
+			return nil, errFlagged
+		}
+		return text(verdicts("CMD-001", "violated")), nil
+	}}
+	resp, err := batch(t, newProvider(s), ruleeval.DetailViolated, rule("CMD-001"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := resp.Verdicts["CMD-001"]; v == nil || v.Verdict != ruleeval.Violated {
+		t.Errorf("CMD-001 = %+v, want the violation kept", v)
+	}
+	if len(resp.Errors) != 1 || !errors.Is(resp.Errors[0], ErrRequestRejected) {
+		t.Errorf("errors = %v", resp.Errors)
+	}
+}

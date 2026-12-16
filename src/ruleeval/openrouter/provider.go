@@ -23,9 +23,11 @@
 // reported as ruleeval.ErrUnavailable. A 403 that flags the input, by
 // moderation or a guardrail's content check, is rejected with ErrFlagged,
 // and so is a 403 of a kind not recognised, without ErrFlagged: the rules
-// of that request get no verdict and an error in BatchResponse.Errors,
-// while the batch's other requests go on (chat.ErrRequestRejected). In an
-// audit too large for one request, it fails the batch.
+// of that verdict request get no verdict and an error in
+// BatchResponse.Errors, while the batch's other requests go on
+// (chat.ErrRequestRejected). A flagged detail request leaves its verdict
+// standing without an explanation. In an audit too large for one request,
+// it fails the batch.
 package openrouter
 
 import (

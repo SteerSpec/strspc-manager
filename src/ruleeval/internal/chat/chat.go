@@ -66,7 +66,7 @@ var (
 	// ErrRequestRejected, wrapped by a Transport's error (see Rejected),
 	// says the server refused this request's input, as a moderation flag
 	// does, while other requests may still succeed. EvaluateBatch then
-	// fails the rules of that request only, instead of the batch.
+	// fails the rules of that verdict request only, instead of the batch.
 	ErrRequestRejected = errors.New("request rejected")
 )
 
@@ -325,13 +325,15 @@ func modeFor(req ruleeval.BatchRequest) mode {
 // req.Files is set audits them against those files. Rules are split into
 // groups of MaxRulesPerRequest and the diff into chunks that fit the input
 // budget; every chunk×group pair is one request. A request failure aborts
-// the batch (the evaluator reports it per rule), except one the server
-// rejected (ErrRequestRejected): the rules of that request get no verdict,
-// from any chunk, and an error in BatchResponse.Errors, while the other
-// rules keep theirs. A multi-part audit (audit.InParts) aborts on any
-// failure. Hunks too large to send are skipped and reported in
-// BatchResponse.Errors. A file set too large for one request is audited in
-// parts (audit.InParts).
+// the batch (the evaluator reports it per rule), except a verdict request
+// the server rejected (ErrRequestRejected): the rules of that request get
+// no verdict, from any chunk, and an error in BatchResponse.Errors, while
+// the other rules keep theirs. A rejected detail request fails as any
+// detail request does: the verdict stands without its explanation, so a
+// violation is not turned into a warning. A multi-part audit
+// (audit.InParts) aborts on any failure. Hunks too large to send are
+// skipped and reported in BatchResponse.Errors. A file set too large for
+// one request is audited in parts (audit.InParts).
 func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest) (*ruleeval.BatchResponse, error) {
 	out := &ruleeval.BatchResponse{Verdicts: map[string]*ruleeval.EvalResponse{}}
 	if len(req.Inputs) == 0 {
