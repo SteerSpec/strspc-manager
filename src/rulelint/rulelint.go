@@ -124,7 +124,7 @@ func WithRealmKind(kind string) Option {
 // Realm's own and, to read them as one, those of its top-level Realm and the
 // other sub-realms of the tree. An `overrides` target qualified with one of
 // them names the same rule as the bare ID, as realm-resolve reads it (see
-// overrideKey).
+// targetKey).
 func WithRealmIDs(ids ...string) Option {
 	return func(c *Config) { c.RealmIDs = ids }
 }
@@ -1241,7 +1241,7 @@ func checkSemver(ef *entity.File, res *result.Result, path string) {
 // RL017: Within an entity, two rules that are not Abandoned, Retired or
 // Terminated don't override the same inherited rule unless one supersedes
 // the other, directly or through other rules (RUL-035). Targets are compared
-// as overrideKey reads them against realms, so `BASE-001` and
+// as targetKey reads them against realms, so `BASE-001` and
 // `<realm-id>:BASE-001` for a Realm of realms are one rule. supersedes maps each
 // rule of the scope to the rule it names in `supersedes`, whatever its state
 // (see collectSupersedes), so a chain may pass through a rule of another
@@ -1256,7 +1256,7 @@ func checkOverrideConflicts(ef *entity.File, supersedes map[string]string, realm
 			continue
 		}
 		target := *r.Overrides
-		key := overrideKey(target, realms)
+		key := targetKey(target, realms)
 		for _, prev := range byTarget[key] {
 			if inSupersessionLine(prev.id, r.ID, supersedes) {
 				continue
@@ -1278,14 +1278,14 @@ func checkOverrideConflicts(ef *entity.File, supersedes map[string]string, realm
 	}
 }
 
-// overrideKey returns the `overrides` target written as target in the form
-// that names it once: the bare rule ID when target is qualified with a Realm
-// of realms, and target otherwise. Like realm-resolve (inherit.Target), it
-// reads the Realms of one tree as one namespace. No core rule states the form
-// of an `overrides` target: this follows RLM-025, which lets an Entity
-// reference within a Realm use the short form, and ENT-007 and NTE-007, which
-// require the qualified form only outside the Realm tree.
-func overrideKey(target string, realms map[string]bool) string {
+// targetKey returns the `overrides` or `inherits` target written as target
+// in the form that names it once: the bare rule ID or EUID when target is
+// qualified with a Realm of realms, and target otherwise. Like realm-resolve
+// (inherit.Target), it reads the Realms of one tree as one namespace. No core
+// rule states the form of these targets: this follows RLM-025, which lets an
+// Entity reference within a Realm use the short form, and ENT-007 and
+// NTE-007, which require the qualified form only outside the Realm tree.
+func targetKey(target string, realms map[string]bool) string {
 	if realm, id, ok := strings.Cut(target, ":"); ok && realms[realm] {
 		return id
 	}
@@ -1369,7 +1369,7 @@ func checkCrossRefs(ef *entity.File, fpath string, allRuleIDs, inherits, superse
 	checkBodyCrossRefs(ef, fpath, allRuleIDs, states, res, sev)
 	checkNoteAbandonedRefs(ef, fpath, states, res, sev)
 	checkInheritRefs(ef, fpath, allRuleIDs, inherits, realms, res, sev)
-	checkInheritChain(ef, fpath, inherits, res)
+	checkInheritChain(ef, fpath, inherits, realms, res)
 	checkOverrideConflicts(ef, supersedes, realms, res, fpath)
 
 	for i := range ef.SubEntities {
@@ -1377,14 +1377,15 @@ func checkCrossRefs(ef *entity.File, fpath string, allRuleIDs, inherits, superse
 	}
 }
 
-// checkInheritRefs implements RL016: an unqualified `inherits` target must be
-// an entity in the scanned set, and an `overrides` target that is unqualified
-// or qualified with a Realm of realms, the Realms scanned, a rule in it.
+// checkInheritRefs implements RL016: an `inherits` target that is
+// unqualified or qualified with a Realm of realms, the Realms scanned, must be
+// an entity in the scanned set, and such an `overrides` target a rule in it.
 // Other qualified (<realm-id>:...) targets point outside the scanned Realms
 // and are resolved by realm-resolve.
 func checkInheritRefs(ef *entity.File, fpath string, allRuleIDs, inherits map[string]string, realms map[string]bool, res *result.Result, sev result.Severity) {
-	if t := ef.Entity.Inherits; t != "" && !strings.Contains(t, ":") {
-		if _, ok := inherits[t]; !ok {
+	if t := ef.Entity.Inherits; t != "" {
+		key := targetKey(t, realms)
+		if _, ok := inherits[key]; !ok && !strings.Contains(key, ":") {
 			res.Add(result.Diagnostic{
 				Module:   module,
 				Code:     "RL016",
@@ -1398,7 +1399,7 @@ func checkInheritRefs(ef *entity.File, fpath string, allRuleIDs, inherits map[st
 		if r.Overrides == nil {
 			continue
 		}
-		key := overrideKey(*r.Overrides, realms)
+		key := targetKey(*r.Overrides, realms)
 		if strings.Contains(key, ":") {
 			continue
 		}
@@ -1430,7 +1431,7 @@ func checkFileInheritanceWith(ef *entity.File, supersedes map[string]string, rea
 	inherits := collectInherits([]dirEntry{{file: ef}})
 	var walk func(f *entity.File, path string)
 	walk = func(f *entity.File, path string) {
-		checkInheritChain(f, "", inherits, res)
+		checkInheritChain(f, "", inherits, realms, res)
 		checkOverrideConflicts(f, supersedes, realms, res, path)
 		for i := range f.SubEntities {
 			sub := &f.SubEntities[i]
@@ -1442,9 +1443,11 @@ func checkFileInheritanceWith(ef *entity.File, supersedes map[string]string, rea
 
 // checkInheritChain implements RL018: the inheritance chain starting at ef,
 // followed through the scanned files, must not cycle and must not exceed
-// maxInheritHops (ENT-008). The walk stops at a qualified or unknown target;
-// realm-resolve checks the part of the chain outside the scanned files.
-func checkInheritChain(ef *entity.File, fpath string, inherits map[string]string, res *result.Result) {
+// maxInheritHops (ENT-008). A target qualified with a Realm of realms is
+// followed as its bare EUID (targetKey). The walk stops at a target qualified
+// with another Realm, or unknown; realm-resolve checks the part of the chain
+// outside the scanned files.
+func checkInheritChain(ef *entity.File, fpath string, inherits map[string]string, realms map[string]bool, res *result.Result) {
 	report := func(msg string) {
 		res.Add(result.Diagnostic{
 			Module:   module,
@@ -1463,15 +1466,16 @@ func checkInheritChain(ef *entity.File, fpath string, inherits map[string]string
 			report(fmt.Sprintf("inheritance chain %s exceeds %d hops", strings.Join(chain, " → "), maxInheritHops))
 			return
 		}
-		if seen[next] {
+		key := targetKey(next, realms)
+		if seen[key] {
 			report(fmt.Sprintf("inheritance chain %s is cyclic", strings.Join(chain, " → ")))
 			return
 		}
-		seen[next] = true
-		if strings.Contains(next, ":") {
+		seen[key] = true
+		if strings.Contains(key, ":") {
 			return
 		}
-		parent, ok := inherits[next]
+		parent, ok := inherits[key]
 		if !ok {
 			return
 		}
