@@ -264,6 +264,15 @@ func scenarios() []scenario {
 			check: wantUnavailable("context window of 8192 tokens", 1),
 		},
 		{
+			// A model whose window /api/show does not report: a prompt
+			// longer than it would be cut without notice, so nothing is sent.
+			name: "context_unknown",
+			show: func(w http.ResponseWriter) {
+				writeJSON(w, 200, `{"model_info":{"general.architecture":"synthetic"},"capabilities":["completion"]}`)
+			},
+			check: wantUnavailable("does not report its context window", 1),
+		},
+		{
 			name:  "effort_without_thinking",
 			cfg:   func(c *ollama.Config) { c.Effort = "low" },
 			check: wantUnavailable("does not think", 1),
@@ -288,6 +297,13 @@ func scenarios() []scenario {
 					t.Errorf("err = %v", err)
 				}
 			},
+		},
+		{
+			// Filling the window takes precedence over the length stop: the
+			// prompt may have been cut too, not only the reply.
+			name:  "window_filled_length",
+			chat:  reply(200, chatReply("length", `{"CMD-001": "comp`, 32000, 768)),
+			check: wantErr(ollama.ErrContextExceeded),
 		},
 		{
 			name: "truncated",

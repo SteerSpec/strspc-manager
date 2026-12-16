@@ -116,7 +116,8 @@ type Config struct {
 	Effort string
 	// AllowDataCollection lets OpenRouter route requests to backends that
 	// may store prompts or train on them (provider.data_collection
-	// "allow"). Off by default.
+	// "allow"). Off by default. providers.New never sets it: no config key
+	// asks for it, and diffs are source code.
 	AllowDataCollection bool
 	// MaxTokens is the response token cap, reasoning included.
 	MaxTokens int64

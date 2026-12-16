@@ -13,10 +13,11 @@
 // Ollama fits a prompt longer than the context window by cutting it, without
 // an error. So before its first request the provider reads the model's
 // context length from /api/show and refuses a model whose window is smaller
-// than the input budget plus the output cap; every request then sets
-// num_ctx to that sum, which the planner keeps each request within. A reply
-// whose prompt and output filled the window anyway, as an estimate that fell
-// short would, fails with ErrContextExceeded rather than be trusted.
+// than the input budget plus the output cap, or that does not report one;
+// every request then sets num_ctx to that sum, which the planner keeps each
+// request within. A reply whose prompt and output filled the window anyway,
+// as an estimate that fell short would, fails with ErrContextExceeded rather
+// than be trusted.
 //
 // /api/show also says whether the model thinks. A thinking model is sent
 // think false, unless Config.Effort is set, which turns thinking on; an
@@ -227,7 +228,7 @@ type transport struct {
 
 // modelInfo is what the provider needs of /api/show.
 type modelInfo struct {
-	// contextLength is the model's context window; 0 when not reported.
+	// contextLength is the model's context window.
 	contextLength int
 	// thinks is whether the model has the thinking capability.
 	thinks bool
@@ -241,8 +242,8 @@ type showResponse struct {
 
 // info returns what /api/show says of the model, asking once: a failed
 // call is made again by the next request. A model whose context window is
-// smaller than numCtx is refused with ruleeval.ErrUnavailable: Ollama would
-// cut its prompts.
+// smaller than numCtx, or not reported, is refused with
+// ruleeval.ErrUnavailable: Ollama would cut its prompts.
 func (t *transport) info(ctx context.Context) (*modelInfo, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -263,7 +264,11 @@ func (t *transport) info(ctx context.Context) (*modelInfo, error) {
 			m.contextLength = int(n)
 		}
 	}
-	if m.contextLength > 0 && m.contextLength < t.numCtx {
+	if m.contextLength <= 0 {
+		return nil, fmt.Errorf("%w: %s: model %s does not report its context window in /api/show, so a prompt cut to fit it would go unnoticed: use a model whose model_info gives <architecture>.context_length",
+			ruleeval.ErrUnavailable, name, t.cfg.Model)
+	}
+	if m.contextLength < t.numCtx {
 		return nil, fmt.Errorf("%w: %s: model %s has a context window of %d tokens, less than the %d a request needs (input budget %d, output cap %d): Ollama would cut the prompts; use a model with a larger window",
 			ruleeval.ErrUnavailable, name, t.cfg.Model, m.contextLength, t.numCtx, t.cfg.MaxInputTokens, t.cfg.MaxTokens)
 	}
@@ -334,12 +339,14 @@ func (t *transport) Send(ctx context.Context, req chat.Request) (*chat.Reply, er
 		return nil, fmt.Errorf("%s: %s", name, resp.Error)
 	}
 	reply := &chat.Reply{Usage: ruleeval.Usage{InputTokens: resp.PromptEvalCount, OutputTokens: resp.EvalCount}}
+	// A filled window comes first: the prompt may have been cut, not only
+	// the reply, whatever done_reason says.
 	switch {
-	case resp.DoneReason == "length":
-		return reply, fmt.Errorf("%s: %w (num_predict %d)", name, ErrTruncated, t.cfg.MaxTokens)
 	case resp.PromptEvalCount+resp.EvalCount >= int64(t.numCtx):
 		return reply, fmt.Errorf("%s: %w: the prompt (%d tokens) and the reply (%d) filled the %d-token window, so the prompt may have been cut",
 			name, ErrContextExceeded, resp.PromptEvalCount, resp.EvalCount, t.numCtx)
+	case resp.DoneReason == "length":
+		return reply, fmt.Errorf("%s: %w (num_predict %d)", name, ErrTruncated, t.cfg.MaxTokens)
 	case !resp.Done:
 		return reply, fmt.Errorf("%s: %w: the response is incomplete (done false)", name, ErrMalformed)
 	case resp.Message.Content == "":
