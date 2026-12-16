@@ -106,15 +106,17 @@ func Paths(diff string) (paths []string, ok bool) {
 var hunkHeader = regexp.MustCompile(`^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@`)
 
 // sectionPaths returns the paths one element of SplitFiles names, as Paths
-// gives them: a file
-// diff that opens with "diff --git", or text that does not, which may hold
-// the files of a plain unified diff or be a preamble that names none. ok
-// is false when a hunk can't be read, when a hunk comes before any path,
-// or when a "diff --git" header alone is not known to name one path.
+// gives them: a file diff that opens with "diff --git", or text that does
+// not, which may hold the files of a plain unified diff or be a preamble
+// that names none. ok is false when a hunk can't be read, when a hunk comes
+// before any path, when a ---/+++ side comes without the other (a header
+// cut short), or when a "diff --git" header alone is not known to name one
+// path.
 func sectionPaths(section string) (paths []string, ok bool) {
 	var header string
 	var oldLeft, newLeft int
 	inHunk := false
+	oldSide := false // a "---" line waits for its "+++"
 	for _, line := range strings.SplitAfter(section, "\n") {
 		if line == "" {
 			continue // after the final newline
@@ -144,14 +146,22 @@ func sectionPaths(section string) (paths []string, ok bool) {
 			header = strings.TrimPrefix(line, "diff --git ")
 		case strings.HasPrefix(line, "@@"):
 			m := hunkHeader.FindStringSubmatch(line)
-			if m == nil || len(paths) == 0 {
+			if m == nil || len(paths) == 0 || oldSide {
 				return paths, false
 			}
 			oldLeft, newLeft = hunkCount(m[1]), hunkCount(m[2])
 			inHunk = oldLeft > 0 || newLeft > 0
 		case strings.HasPrefix(line, "--- "):
+			if oldSide {
+				return paths, false
+			}
+			oldSide = true
 			paths = appendPath(paths, sidePath(strings.TrimPrefix(line, "--- "), ""))
 		case strings.HasPrefix(line, "+++ "):
+			if !oldSide {
+				return paths, false
+			}
+			oldSide = false
 			paths = appendPath(paths, sidePath(strings.TrimPrefix(line, "+++ "), ""))
 		default:
 			for _, prefix := range []string{"rename from ", "rename to ", "copy from ", "copy to "} {
@@ -161,7 +171,7 @@ func sectionPaths(section string) (paths []string, ok bool) {
 			}
 		}
 	}
-	if inHunk {
+	if inHunk || oldSide {
 		return paths, false // cut short
 	}
 	if len(paths) > 0 || !strings.HasPrefix(section, "diff --git ") {
@@ -200,13 +210,18 @@ func appendPath(paths []string, p string) []string {
 }
 
 // sameSides reports whether the "diff --git" header names the path p on
-// both sides, plain or quoted.
+// both sides, plain or quoted, with git's default a/ and b/ prefixes or
+// with none (diff.noprefix).
 func sameSides(header, p string) bool {
-	if header == "a/"+p+" b/"+p {
+	if header == "a/"+p+" b/"+p || header == p+" "+p {
 		return true
 	}
 	i := strings.LastIndex(header, ` "`)
-	return strings.HasPrefix(header, `"`) && i > 0 && unquote(header[:i]) == "a/"+p
+	if !strings.HasPrefix(header, `"`) || i <= 0 {
+		return false
+	}
+	oldSide, newSide := unquote(header[:i]), unquote(header[i+1:])
+	return (oldSide == "a/"+p && newSide == "b/"+p) || (oldSide == p && newSide == p)
 }
 
 // sidePath decodes one side of a ---/+++ line. It returns "" for /dev/null
@@ -240,6 +255,9 @@ func headerPath(rest string) string {
 		mid := len(rest) / 2
 		if rest[mid] == ' ' && rest[:mid] == "a"+rest[mid+2:] {
 			return strings.TrimPrefix(rest[mid+1:], "b/")
+		}
+		if rest[mid] == ' ' && rest[:mid] == rest[mid+1:] {
+			return rest[:mid] // no prefixes (diff.noprefix)
 		}
 	}
 	// Different sides (rename) or unusual spacing: best effort on the last

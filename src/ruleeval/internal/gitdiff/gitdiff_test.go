@@ -56,13 +56,20 @@ func TestPaths(t *testing.T) {
 		{"mnemonic prefixes", "diff --git i/x.go w/x.go\nindex 1..2 100644\n--- i/x.go\n+++ w/x.go\n@@ -1 +1 @@\n-a\n+b\n", []string{"i/x.go", "w/x.go"}, true},
 		{"no prefix", "diff --git a/x.go a/x.go\nindex 1..2 100644\n--- a/x.go\n+++ a/x.go\n@@ -1 +1 @@\n-a\n+b\n", []string{"a/x.go"}, true},
 		{"mnemonic binary", "diff --git i/a/b.png w/a/b.png\nindex 1..2 100644\nBinary files i/a/b.png and w/a/b.png differ\n", nil, false},
-		{"no prefix binary", "diff --git a/b.png a/b.png\nindex 1..2 100644\nBinary files a/b.png and a/b.png differ\n", []string{"a/b.png"}, false},
+		{"no prefix binary", "diff --git a/b.png a/b.png\nindex 1..2 100644\nBinary files a/b.png and a/b.png differ\n", []string{"a/b.png"}, true},
+		{"no prefix header only", "diff --git my dir/b.png my dir/b.png\nindex 1..2 100644\nBinary files my dir/b.png and my dir/b.png differ\n", []string{"my dir/b.png"}, true},
+		{"no prefix quoted header only", "diff --git \"caf\\303\\251.png\" \"caf\\303\\251.png\"\nBinary files differ\n", []string{"café.png"}, true},
 		{"crlf", "diff --git a/x.go b/x.go\r\n--- a/x.go\r\n+++ b/x.go\r\n@@ -1 +1 @@\r\n-a\r\n+b\r\n", []string{"a/x.go", "b/x.go"}, true},
 		// What can't be read for sure is reported, so a caller never decides
 		// on a partial list.
 		{"garbage", "garbage\n", nil, false},
 		{"bad hunk header", "--- a/x.go\n+++ b/x.go\n@@ nonsense @@\n+a\n", []string{"a/x.go", "b/x.go"}, false},
 		{"combined diff", "--- a/x.go\n+++ b/x.go\n@@@ -1,1 -1,1 +1,1 @@@\n++a\n", []string{"a/x.go", "b/x.go"}, false},
+		// A file header cut short names one side only: the other could be
+		// anywhere.
+		{"truncated header", "diff --git a/svc/x b/svc/x\n--- a/svc/x\n", []string{"a/svc/x"}, false},
+		{"old side only before a hunk", "--- a/x.go\n@@ -1 +1 @@\n-a\n+b\n", []string{"a/x.go"}, false},
+		{"new side only", "--- a/x.go\n+++ b/x.go\n@@ -1 +1 @@\n-a\n+b\n+++ b/y.go\n@@ -1 +1 @@\n-a\n+b\n", []string{"a/x.go", "b/x.go"}, false},
 		{"hunk without header", "@@ -1 +1 @@\n-a\n+b\n", nil, false},
 		{"unreadable header", "diff --git nonsense\nBinary files differ\n", nil, false},
 		{"rename header without rename lines", "diff --git a/old name.go b/new name.go\nsimilarity index 90%\n", []string{"new name.go"}, false},
@@ -88,6 +95,7 @@ func TestPath(t *testing.T) {
 		"quoted-header": {"diff --git \"a/with \\\"q\\\".go\" \"b/with \\\"q\\\".go\"\nBinary files differ\n", "with \"q\".go"},
 		"deleted":       {"diff --git a/gone.go b/gone.go\ndeleted file mode 100644\n--- a/gone.go\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n", "gone.go"},
 		"timestamp":     {"--- a/t.go\t2026-01-01 00:00:00\n+++ b/t.go\t2026-01-02 00:00:00\n@@ -1 +1 @@\n", "t.go"},
+		"no-prefix":     {"diff --git my dir/b.png my dir/b.png\nBinary files differ\n", "my dir/b.png"},
 		"rename-header": {"diff --git a/old name.go b/new name.go\nsimilarity index 90%\n", "new name.go"},
 		"rename-to":     {"diff --git a/old b/y b/docs/SPEC.md\nsimilarity index 100%\nrename from old\nrename to y b/docs/SPEC.md\n", "y b/docs/SPEC.md"},
 		"rename-quoted": {"diff --git a/old \"b/caf\\303\\251 b/x.go\"\nrename from old\nrename to \"caf\\303\\251 b/x.go\"\n", "café b/x.go"},

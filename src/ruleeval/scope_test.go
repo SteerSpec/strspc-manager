@@ -140,6 +140,9 @@ func TestEvaluate_LocalScopePaths(t *testing.T) {
 		{"no prefix", svc, "local", "diff --git services/billing/x.go services/billing/x.go\n--- services/billing/x.go\n+++ services/billing/x.go\n@@ -1 +1 @@\n-a\n+b\n", true},
 		{"no prefix, top-level a/", "a/services/", "local", "diff --git a/services/x.go a/services/x.go\n--- a/services/x.go\n+++ a/services/x.go\n@@ -1 +1 @@\n-a\n+b\n", true},
 		{"mnemonic binary", svc, "local", "diff --git i/lib/x.png w/lib/x.png\nBinary files i/lib/x.png and w/lib/x.png differ\n", true},
+		{"no prefix binary outside", svc, "local", "diff --git lib/x.png lib/x.png\nBinary files lib/x.png and lib/x.png differ\n", false},
+		{"no prefix binary under it", svc, "local", "diff --git services/billing/x.png services/billing/x.png\nBinary files differ\n", true},
+		{"header cut short", svc, "local", "diff --git a/services/api/x b/services/api/x\n--- a/services/api/x\n", true},
 		{"binary outside", svc, "local", "diff --git a/lib/x.png b/lib/x.png\nBinary files a/lib/x.png and b/lib/x.png differ\n", false},
 		// A source the evaluator can't place in the repository is left to the
 		// provider, as before: it never decides on a guess.
