@@ -339,6 +339,27 @@ var goCases = []goCase{
 		},
 	},
 	{
+		name: "rule-lint reports an override of a rule that declares overrides",
+		want: []string{"RL002 info", "RL002 info", "RL002 info", "RL057 error"},
+		run: func(t *testing.T) *result.Result {
+			dir := t.TempDir()
+			writeQAJSON(t, filepath.Join(dir, "realm.json"), entity.RealmFile{Realm: entity.RealmMeta{ID: "dev.qa.r", Title: "R", Version: "1.0.0"}})
+			chain := []struct{ euid, inherits, overrides string }{{"EDD", "", ""}, {"EEE", "EDD", "EDD-001"}, {"EFF", "EEE", "dev.qa.r:EEE-001"}}
+			for _, e := range chain {
+				r := entity.Rule{ID: e.euid + "-001", Revision: 0, State: "I", Body: "The system MUST log.", AddedBy: "github:a", AddedAt: "2026-01-01"}
+				if e.overrides != "" {
+					r.Overrides = new(e.overrides)
+				}
+				writeQAJSON(t, filepath.Join(dir, e.euid+".json"), entity.File{
+					Entity:  entity.Entity{ID: e.euid, Title: "E", Inherits: e.inherits},
+					RuleSet: entity.RuleSet{Version: "0.1.0", Timestamp: "2026-01-01T00:00:00Z"},
+					Rules:   []entity.Rule{r},
+				})
+			}
+			return rulelint.New().LintRealm(t.Context(), dir)
+		},
+	},
+	{
 		name: "realm-lint reports a manifest number written with a sign",
 		want: []string{"RM002 info", "RM003 error", "RM005 info", "RM033 error", "RM034 error", "RM037 info"},
 		run: func(t *testing.T) *result.Result {
