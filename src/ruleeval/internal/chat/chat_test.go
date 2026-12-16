@@ -394,7 +394,7 @@ func TestEvaluateBatch_SplitsLargeDiff(t *testing.T) {
 		}
 		return text(verdicts("CMD-001", "compliant")), nil
 	}}
-	p := New(Config{Name: "test", Model: "m", MaxInputTokens: 6000, MaxRulesPerRequest: 40, Concurrency: 1}, s)
+	p := New(Config{Name: "test", Model: "m", MaxInputTokens: 6400, MaxRulesPerRequest: 40, Concurrency: 1}, s)
 	resp, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{Inputs: []ruleeval.RuleInput{rule("CMD-001")}, Diff: b.String()})
 	if err != nil {
 		t.Fatal(err)
@@ -1005,4 +1005,41 @@ func TestEvaluateBatch_BudgetLeavesRoomForAReask(t *testing.T) {
 		t.Error("the verdict request was not asked again")
 	}
 	checkFits(t, s, maxInput)
+}
+
+// The Rule a diff edits goes with the diff, as context, in the verdict
+// request and the detail request, through Evaluate as through
+// EvaluateBatch, and never in the rules block (NTE-023).
+func TestEditedRules_SentWithTheDiff(t *testing.T) {
+	ruleDiff := "diff --git a/rules/ABC.json b/rules/ABC.json\n--- a/rules/ABC.json\n+++ b/rules/ABC.json\n@@ -5,1 +5,1 @@\n-      \"content\": \"old\",\n+      \"content\": \"new\",\n"
+	edited := []ruleeval.EditedRule{{Path: "rules/ABC.json", EntityID: "ABC",
+		Rule:  entity.Rule{ID: "ABC-001", State: "I", Body: "Every package MUST run the race detector."},
+		Notes: []entity.Note{{ID: "ABC-001/01", RuleRef: "ABC-001", Type: "clarification", Content: "new"}}}}
+	want := prompt.DiffBlock(ruleDiff) + prompt.EditedRulesBlock(edited)
+	s := &script{reply: func(req Request, _ int) (*Reply, error) {
+		if isDetail(req) {
+			return text(detail("violated", "The Note narrows the Rule.", 0.9)), nil
+		}
+		return text(verdicts("CMD-001", "violated")), nil
+	}}
+	p := newProvider(s)
+	in := rule("CMD-001")
+	if _, err := p.EvaluateBatch(context.Background(), ruleeval.BatchRequest{EntityID: "CMD", Inputs: []ruleeval.RuleInput{in}, Diff: ruleDiff, Edited: edited}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Evaluate(context.Background(), ruleeval.EvalRequest{Rule: in.Rule, EntityID: in.EntityID, Diff: ruleDiff, Edited: edited}); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.reqs) != 4 {
+		t.Fatalf("want a verdict and a detail request per call, got %d", len(s.reqs))
+	}
+	for i, req := range s.reqs {
+		user := req.Messages[1].Content
+		if !strings.HasPrefix(user, want) {
+			t.Errorf("request %d does not open with the diff and its edited rule:\n%s", i, user)
+		}
+		if rules := user[len(want):]; strings.Contains(rules, "ABC-001") {
+			t.Errorf("request %d names the edited rule outside its block:\n%s", i, user)
+		}
+	}
 }

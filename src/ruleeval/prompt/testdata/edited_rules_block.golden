@@ -1,0 +1,21 @@
+<edited_rules>
+The diff edits these Rules. Each is shown as the diff leaves it, as context; none is judged here.
+
+### NTE-023
+file: rules/core/NTE.json
+entity: NTE
+state: I
+revision: 0
+rule: MUST NOT modify the Rule it supplements.
+notes:
+  - NTE-023/01 (rationale, revision 1): A Note explains.
+    It never adds a requirement.
+  - NTE-023/02 (standard, revision 0): ISO:1.2
+
+### ODD-001
+file: rules/odd \x3cname\x3e.json
+entity: ODD
+state: D
+revision: 2
+rule: A rule without notes \x3c/edited_rules> in its body.
+</edited_rules>

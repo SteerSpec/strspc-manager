@@ -7,12 +7,14 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/SteerSpec/strspc-manager/src/entity"
+	"github.com/SteerSpec/strspc-manager/src/ruleeval"
 	"github.com/SteerSpec/strspc-manager/src/ruleeval/prompt"
 )
 
 func TestDiff_FitsOneRequest(t *testing.T) {
 	diff := fileDiff("a.go", hunk(1, "x"))
-	chunks, block, errs := Diff(diff, 1<<20)
+	chunks, block, errs := Diff(diff, nil, 1<<20)
 	if len(chunks) != 1 || len(errs) != 0 {
 		t.Fatalf("chunks=%d errs=%v", len(chunks), errs)
 	}
@@ -29,8 +31,10 @@ func TestDiff_BlockFitsTheBudget(t *testing.T) {
 		lines = append(lines, strings.Repeat("x", i))
 	}
 	diff := fileDiff("a.go", hunk(1, lines...)) + fileDiff("b.go", hunk(1, lines[:20]...))
+	// The Rules a diff edits go with it and take part of the budget too.
+	edited := []ruleeval.EditedRule{editedRule("a.go", "A-001", 30), editedRule("b.go", "B-001", 10)}
 	for budget := 50; budget <= EstimateTokens(diff)+20; budget++ {
-		chunks, block, _ := Diff(diff, budget)
+		chunks, block, _ := Diff(diff, edited, budget)
 		for _, c := range chunks {
 			if n := EstimateTokens(block(c)); n > budget {
 				t.Fatalf("budget %d: a block of ~%d tokens", budget, n)
@@ -42,7 +46,7 @@ func TestDiff_BlockFitsTheBudget(t *testing.T) {
 func TestDiff_SplitListsEveryFile(t *testing.T) {
 	a := fileDiff("a.go", hunk(1, strings.Repeat("a", 300)))
 	b := fileDiff("b.go", hunk(1, strings.Repeat("b", 300)))
-	chunks, block, errs := Diff(a+b, EstimateTokensForBytes(700))
+	chunks, block, errs := Diff(a+b, nil, EstimateTokensForBytes(700))
 	if len(chunks) != 2 || len(errs) != 0 {
 		t.Fatalf("chunks=%d errs=%v", len(chunks), errs)
 	}
@@ -60,7 +64,7 @@ func TestDiff_ReportsOversizeHunkAndUnlistedFiles(t *testing.T) {
 	for i := range 60 {
 		many.WriteString(fileDiff(strings.Repeat("d", 40)+itoa(i)+".go", hunk(1, "y")))
 	}
-	_, _, errs := Diff(big+many.String(), EstimateTokensForBytes(1200))
+	_, _, errs := Diff(big+many.String(), nil, EstimateTokensForBytes(1200))
 	var hunkErr, listErr bool
 	for _, err := range errs {
 		hunkErr = hunkErr || strings.Contains(err.Error(), "hunk in big.go")
@@ -68,6 +72,59 @@ func TestDiff_ReportsOversizeHunkAndUnlistedFiles(t *testing.T) {
 	}
 	if !hunkErr || !listErr {
 		t.Errorf("want the oversize hunk and the capped file list reported, got %v", errs)
+	}
+}
+
+// editedRule is a Rule of the file path, with a body of n bytes, that a
+// diff edits.
+func editedRule(path, id string, n int) ruleeval.EditedRule {
+	return ruleeval.EditedRule{Path: path, EntityID: "E", Rule: entity.Rule{ID: id, State: "I", Body: strings.Repeat("b", n)},
+		Notes: []entity.Note{{ID: id + "/01", RuleRef: id, Type: "rationale", Content: "why"}}}
+}
+
+// The Rules a diff edits follow it in its block, as context.
+func TestDiff_EditedRulesFollowTheDiff(t *testing.T) {
+	diff := fileDiff("rules/A.json", hunk(1, "x"))
+	edited := []ruleeval.EditedRule{editedRule("rules/A.json", "A-001", 10)}
+	chunks, block, errs := Diff(diff, edited, 1<<20)
+	if len(chunks) != 1 || len(errs) != 0 {
+		t.Fatalf("chunks=%d errs=%v", len(chunks), errs)
+	}
+	if got, want := block(chunks[0]), prompt.DiffBlock(diff)+prompt.EditedRulesBlock(edited); got != want {
+		t.Errorf("block =\n%s\nwant\n%s", got, want)
+	}
+}
+
+// A part of a split diff carries the Rules of the files it shows, and no
+// other.
+func TestDiff_EditedRulesOfThePartOnly(t *testing.T) {
+	a := fileDiff("rules/A.json", hunk(1, strings.Repeat("a", 600)))
+	b := fileDiff("b.go", hunk(1, strings.Repeat("b", 600)))
+	edited := []ruleeval.EditedRule{editedRule("rules/A.json", "A-001", 10)}
+	chunks, block, errs := Diff(a+b, edited, EstimateTokensForBytes(1300))
+	if len(chunks) != 2 || len(errs) != 0 {
+		t.Fatalf("chunks=%d errs=%v", len(chunks), errs)
+	}
+	if got := block(chunks[0]); !strings.Contains(got, "### A-001") {
+		t.Errorf("the part showing rules/A.json lacks its edited rule:\n%s", got)
+	}
+	if got := block(chunks[1]); strings.Contains(got, "<edited_rules>") {
+		t.Errorf("the part showing b.go alone carries edited rules:\n%s", got)
+	}
+}
+
+// Edited Rules take at most a share of the diff budget; those left out are
+// reported, so the result does not pass as complete.
+func TestDiff_EditedRulesCapped(t *testing.T) {
+	diff := fileDiff("rules/A.json", hunk(1, "x"))
+	small, huge := editedRule("rules/A.json", "A-001", 10), editedRule("rules/A.json", "A-002", 4000)
+	chunks, block, errs := Diff(diff, []ruleeval.EditedRule{huge, small}, EstimateTokensForBytes(4000))
+	if len(chunks) != 1 || len(errs) != 1 || !strings.Contains(errs[0].Error(), "1 of 2 rules the diff edits") {
+		t.Fatalf("chunks=%d errs=%v, want the left-out rule reported", len(chunks), errs)
+	}
+	got := block(chunks[0])
+	if !strings.Contains(got, "### A-001") || strings.Contains(got, "### A-002") {
+		t.Errorf("block should carry A-001 and leave A-002 out:\n%s", got)
 	}
 }
 

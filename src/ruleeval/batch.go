@@ -104,6 +104,11 @@ type BatchRequest struct {
 	// Diff is the unified diff every rule is evaluated against. It is empty
 	// in an audit.
 	Diff string
+	// Edited lists the Rules the diff edits, as it leaves them: context sent
+	// with the diff so that a change to a Rule or to one of its Notes is
+	// judged with the rest of that Rule (NTE-023). They are not judged, and
+	// get no verdict. Nil in an audit, whose files show a rule file whole.
+	Edited []EditedRule
 	// Files is the file set to audit instead of a diff, in the order to show
 	// it; nil when a diff is evaluated. Only an Auditor reads it.
 	Files []File

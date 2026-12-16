@@ -157,7 +157,7 @@ func (p *Provider) MaxRulesPerRequest() int { return p.cfg.MaxRulesPerRequest }
 
 // PromptVersion returns the prompt revision qualified by the engine version,
 // the identity and the split configuration, e.g.
-// "v9/chat=1/effort=medium/split=100000,40,2/1,plan=5". As for claude, a
+// "v10/chat=1/effort=medium/split=100000,40,2/1,plan=5". As for claude, a
 // verdict judged in parts must not be reused where the diff fits one
 // request.
 func (p *Provider) PromptVersion() string {
@@ -190,7 +190,7 @@ const planVersion = 5
 const auditPlanVersion = 0
 
 // AuditPromptVersion returns the audit prompt revision with the prompt
-// version, e.g. "audit-a3+v9/chat=1/effort=medium/split=100000,40,2/1,plan=5"
+// version, e.g. "audit-a3+v10/chat=1/effort=medium/split=100000,40,2/1,plan=5"
 // (ruleeval.Auditor). The split configuration matters even more to an
 // audit, where a file set too large for one request is audited in parts.
 func (p *Provider) AuditPromptVersion() string {
@@ -255,6 +255,7 @@ func (p *Provider) Evaluate(ctx context.Context, req ruleeval.EvalRequest) (*rul
 		EntityID: req.EntityID,
 		Inputs:   []ruleeval.RuleInput{req.Input()},
 		Diff:     req.Diff,
+		Edited:   req.Edited,
 		Files:    req.Files,
 		Detail:   req.Detail,
 	})
@@ -334,7 +335,7 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 			return audit.InParts(ctx, p.auditConfig(), req, out)
 		}
 	} else {
-		chunks, block, planErrs = plan.Diff(req.Diff, budget)
+		chunks, block, planErrs = plan.Diff(req.Diff, req.Edited, budget)
 	}
 	out.Errors = append(out.Errors, errs...)
 	if len(groups) == 0 {

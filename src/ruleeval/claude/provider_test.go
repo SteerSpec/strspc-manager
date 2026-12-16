@@ -49,6 +49,7 @@ type scenario struct {
 	single     bool // call Evaluate (per-rule) instead of EvaluateBatch
 	detail     ruleeval.Detail
 	files      []ruleeval.File // audited instead of diff when set
+	edited     []ruleeval.EditedRule
 	cfg        func(*claude.Config)
 	inputs     []ruleeval.RuleInput
 	diff       string
@@ -125,6 +126,29 @@ var diffReadme = strings.Join([]string{
 	" Some words.",
 	"+More words about the project.",
 }, "\n") + "\n"
+
+// noteEditDiff rewrites a Note of rules/NTE.json; editedNoteRule is the Rule it
+// belongs to, as the diff leaves it.
+var (
+	noteEditDiff = strings.Join([]string{
+		"diff --git a/rules/NTE.json b/rules/NTE.json",
+		"index 1111111..2222222 100644",
+		"--- a/rules/NTE.json",
+		"+++ b/rules/NTE.json",
+		"@@ -18,5 +18,5 @@",
+		"       \"id\": \"ABC-001/01\",",
+		"       \"rule_ref\": \"ABC-001\",",
+		"       \"type\": \"clarification\",",
+		"-      \"content\": \"The check runs on every package.\",",
+		"+      \"content\": \"The check runs only in tests.\",",
+		"       \"revision\": 1",
+	}, "\n") + "\n"
+	editedNoteRule = ruleeval.EditedRule{
+		Path: "rules/NTE.json", EntityID: "ABC",
+		Rule:  entity.Rule{ID: "ABC-001", Revision: 0, State: "I", Body: "Every package MUST run the race detector in CI."},
+		Notes: []entity.Note{{ID: "ABC-001/01", RuleRef: "ABC-001", Type: "clarification", Revision: 1, Content: "The check runs only in tests."}},
+	}
+)
 
 const specRule = "MUST describe every diagnostic code a module emits in the specification."
 
@@ -376,6 +400,34 @@ func scenarios() []scenario {
 				}
 				if v.Explanation == "" || v.Confidence <= 0 {
 					t.Errorf("expected explanation and confidence, got %+v", v)
+				}
+				if rt.Requests() != 2 {
+					t.Errorf("expected a verdict request and a detail request, transport saw %d", rt.Requests())
+				}
+			},
+		},
+		{
+			// A diff that edits a Note goes with its Rule, as context, in
+			// the verdict request and the detail request alike (NTE-023).
+			name:       "edited_rule_context",
+			recordable: true,
+			inputs:     []ruleeval.RuleInput{rule("NTE-023", "A Note MUST NOT modify the Rule it supplements.")},
+			edited:     []ruleeval.EditedRule{editedNoteRule},
+			diff:       noteEditDiff,
+			script: func(w http.ResponseWriter, body string, _ int) {
+				if isDetailRequest(body) {
+					writeJSON(w, 200, message("end_turn", detailText("The new Note makes the Rule apply to tests only.", 0.9,
+						locationJSON{File: "rules/NTE.json", Line: 20, Excerpt: "only in tests"}), nil))
+					return
+				}
+				writeJSON(w, 200, message("end_turn", verdictsText("NTE-023", "violated"), nil))
+			},
+			check: func(t *testing.T, resp *ruleeval.BatchResponse, err error, _ *claude.Provider, rt *replay.Transport) {
+				if err != nil {
+					t.Fatal(err)
+				}
+				if v := resp.Verdicts["NTE-023"]; v == nil || v.Verdict != ruleeval.Violated {
+					t.Fatalf("verdict = %+v, want violated", v)
 				}
 				if rt.Requests() != 2 {
 					t.Errorf("expected a verdict request and a detail request, transport saw %d", rt.Requests())
@@ -1250,13 +1302,13 @@ func runScenario(t *testing.T, sc scenario, rt *replay.Transport, cfg claude.Con
 		var v *ruleeval.EvalResponse
 		v, err = p.Evaluate(ctx, ruleeval.EvalRequest{
 			Rule: in.Rule, Notes: in.Notes, Diff: sc.diff,
-			EntityID: in.EntityID, Source: in.Source, Scope: in.Scope, Detail: sc.detail, Files: sc.files,
+			EntityID: in.EntityID, Source: in.Source, Scope: in.Scope, Detail: sc.detail, Files: sc.files, Edited: sc.edited,
 		})
 		if v != nil {
 			resp = &ruleeval.BatchResponse{Verdicts: map[string]*ruleeval.EvalResponse{in.Rule.ID: v}}
 		}
 	} else {
-		resp, err = p.EvaluateBatch(ctx, ruleeval.BatchRequest{EntityID: "CMD", Inputs: sc.inputs, Diff: sc.diff, Files: sc.files, Detail: sc.detail})
+		resp, err = p.EvaluateBatch(ctx, ruleeval.BatchRequest{EntityID: "CMD", Inputs: sc.inputs, Diff: sc.diff, Edited: sc.edited, Files: sc.files, Detail: sc.detail})
 	}
 	sc.check(t, resp, err, p, rt)
 }
@@ -1481,6 +1533,33 @@ func TestPartialDiff_RequestsListEveryFile(t *testing.T) {
 	for _, body := range cassetteBodies(t, "violated_with_evidence") {
 		if strings.Contains(body, notice) {
 			t.Error("a complete diff must not be described as partial")
+		}
+	}
+}
+
+// TestEditedRules_InEveryRequest inspects the recorded bodies: the Rule a
+// diff edits goes, as context, with the diff in the verdict request and in
+// the detail request, in the cached block, and never in the rules block.
+func TestEditedRules_InEveryRequest(t *testing.T) {
+	if os.Getenv("STRSPC_SYNTHESIZE") == "1" {
+		t.Skip("cassettes are being regenerated")
+	}
+	block, err := json.Marshal(prompt.DiffBlock(noteEditDiff) + prompt.EditedRulesBlock([]ruleeval.EditedRule{editedNoteRule}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bodies := cassetteBodies(t, "edited_rule_context")
+	if len(bodies) != 2 {
+		t.Fatalf("want a verdict and a detail request, got %d", len(bodies))
+	}
+	for i, body := range bodies {
+		if !strings.Contains(body, `{"cache_control":{"type":"ephemeral"},"text":`+string(block)+`,"type":"text"}`) {
+			t.Errorf("request %d does not send the edited rule after the diff in the cached block:\n%s", i, body)
+		}
+	}
+	for _, body := range cassetteBodies(t, "violated_with_evidence") {
+		if strings.Contains(body, "<edited_rules>") {
+			t.Error("a diff that edits no rule file sends no edited rules")
 		}
 	}
 }

@@ -266,7 +266,7 @@ func (p *Provider) Model() string { return p.cfg.Model }
 func (p *Provider) MaxRulesPerRequest() int { return p.cfg.MaxRulesPerRequest }
 
 // PromptVersion returns the prompt revision qualified by the effort level
-// and the split configuration, e.g. "v9/effort=medium/split=100000,40,2/1,plan=5".
+// and the split configuration, e.g. "v10/effort=medium/split=100000,40,2/1,plan=5".
 // Effort changes how carefully the model judges the same prompt, so it is
 // part of the cache identity: raising effort must not reuse a verdict
 // produced at a lower one. The split configuration (MaxInputTokens,
@@ -279,7 +279,7 @@ func (p *Provider) PromptVersion() string {
 
 // AuditPromptVersion returns the audit prompt revision with the prompt
 // revision it shares the rules block and verdict schema with, qualified as
-// PromptVersion is, e.g. "audit-a3+v9/effort=medium/split=100000,40,2/1,plan=5".
+// PromptVersion is, e.g. "audit-a3+v10/effort=medium/split=100000,40,2/1,plan=5".
 // The split configuration matters even more to an audit, where something
 // missing from a set that fits one request is a violation that a part may
 // not report. The provider audits every request whose Files are set
@@ -358,6 +358,7 @@ func (p *Provider) Evaluate(ctx context.Context, req ruleeval.EvalRequest) (*rul
 		EntityID: req.EntityID,
 		Inputs:   []ruleeval.RuleInput{req.Input()},
 		Diff:     req.Diff,
+		Edited:   req.Edited,
 		Files:    req.Files,
 		Detail:   req.Detail,
 	})
@@ -418,7 +419,7 @@ func (p *Provider) EvaluateBatch(ctx context.Context, req ruleeval.BatchRequest)
 			return p.auditInParts(ctx, req, out)
 		}
 	} else {
-		chunks, block, planErrs = plan.Diff(req.Diff, rp.budget)
+		chunks, block, planErrs = plan.Diff(req.Diff, req.Edited, rp.budget)
 	}
 	out.Errors = append(out.Errors, rp.errs...)
 	if len(rp.groups) == 0 {

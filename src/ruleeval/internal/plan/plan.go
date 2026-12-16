@@ -14,15 +14,30 @@ import (
 // list of changed files may take from a partial diff.
 const FileListShare = 4
 
+// EditedShare is the fraction of the diff budget, as a divisor, that the
+// Rules a diff edits may take as context.
+const EditedShare = 4
+
 // Diff splits diff into chunks that fit budgetTokens and returns them with
 // the function that renders a chunk as its diff block, and the recoverable
-// errors: a file list too long to give whole, hunks too large to send. A
-// chunk fits once its block is rendered: the block's own tags, and a
-// partial diff's list of files, take part of budgetTokens.
-func Diff(diff string, budgetTokens int) (chunks []string, block func(string) string, errs []error) {
+// errors: a file list too long to give whole, hunks too large to send,
+// edited Rules left out. A chunk fits once its block is rendered: the
+// block's own tags, a partial diff's list of files and the Rules of edited
+// that the chunk's files hold, sent after it as context, take part of
+// budgetTokens. The edited Rules may take a share of it, EditedShare; those
+// that do not fit are left out and reported.
+func Diff(diff string, edited []ruleeval.EditedRule, budgetTokens int) (chunks []string, block func(string) string, errs []error) {
 	budgetTokens -= EstimateTokens(prompt.DiffBlock(""))
+	kept, left := CapEdited(edited, BytesForTokens(budgetTokens)/EditedShare)
+	if left > 0 {
+		// The change to such a Rule is judged without the rest of it.
+		errs = append(errs, fmt.Errorf(
+			"%d of %d rules the diff edits are too large to send with it as context, so a change to them was judged without the rest of the Rule",
+			left, len(edited)))
+	}
+	budgetTokens -= EstimateTokens(prompt.EditedRulesBlock(kept))
 	chunks, oversize := ChunkDiff(diff, BytesForTokens(budgetTokens))
-	block = prompt.DiffBlock
+	diffBlock := prompt.DiffBlock
 	if len(chunks) > 1 || len(oversize) > 0 {
 		files, unlisted := CapFiles(ChangedFiles(diff), BytesForTokens(budgetTokens)/FileListShare)
 		if unlisted > 0 {
@@ -32,8 +47,8 @@ func Diff(diff string, budgetTokens int) (chunks []string, block func(string) st
 				"diff too large to list every file: %d of %d files left off, so rules spanning files were judged on less",
 				unlisted, len(files)+unlisted))
 		}
-		block = func(chunk string) string { return prompt.PartialDiffBlock(chunk, files, unlisted) }
-		budgetTokens -= EstimateTokens(block("")) - EstimateTokens(prompt.DiffBlock(""))
+		diffBlock = func(chunk string) string { return prompt.PartialDiffBlock(chunk, files, unlisted) }
+		budgetTokens -= EstimateTokens(diffBlock("")) - EstimateTokens(prompt.DiffBlock(""))
 		chunks, oversize = ChunkDiff(diff, BytesForTokens(budgetTokens))
 	}
 	for _, o := range oversize {
@@ -41,7 +56,39 @@ func Diff(diff string, budgetTokens int) (chunks []string, block func(string) st
 			"hunk in %s (%d bytes, ~%d tokens) exceeds the input budget of ~%d tokens and was not evaluated",
 			o.File, o.Bytes, EstimateTokensForBytes(o.Bytes), budgetTokens))
 	}
+	block = diffBlock
+	if len(kept) > 0 {
+		block = func(chunk string) string { return diffBlock(chunk) + prompt.EditedRulesBlock(editedIn(kept, chunk)) }
+	}
 	return chunks, block, errs
+}
+
+// CapEdited keeps the Rules of edited, in order, whose block still fits in
+// budget bytes as each is added, and counts the rest.
+func CapEdited(edited []ruleeval.EditedRule, budget int) (kept []ruleeval.EditedRule, left int) {
+	for _, e := range edited {
+		if len(prompt.EditedRulesBlock(append(kept[:len(kept):len(kept)], e))) > budget {
+			left++
+			continue
+		}
+		kept = append(kept, e)
+	}
+	return kept, left
+}
+
+// editedIn returns the Rules of edited held by a file that chunk shows.
+func editedIn(edited []ruleeval.EditedRule, chunk string) []ruleeval.EditedRule {
+	shown := map[string]bool{}
+	for _, f := range ChangedFiles(chunk) {
+		shown[f] = true
+	}
+	var out []ruleeval.EditedRule
+	for _, e := range edited {
+		if shown[e.Path] {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // GroupRules packs inputs, in order, into groups of at most maxCount rules
