@@ -1287,10 +1287,12 @@ func checkOverrideConflicts(ef *entity.File, supersedes map[string]string, realm
 // targetKey returns the `overrides` or `inherits` target written as target
 // in the form that names it once: the bare rule ID or EUID when target is
 // qualified with a Realm of realms, and target otherwise. Like realm-resolve
-// (inherit.Target), it reads the Realms of one tree as one namespace. No core
-// rule states the form of these targets: this follows RLM-025, which lets an
-// Entity reference within a Realm use the short form, and ENT-007 and
-// NTE-007, which require the qualified form only outside the Realm tree.
+// (inherit.Target), it reads the Realms of one tree as one namespace. ENT-007
+// states the form of an `inherits` target and RUL-043 that of an `overrides`
+// target: the bare form names an entity or rule of the Realm tree, and one
+// outside it is qualified. A bare `overrides` target outside the tree is not
+// in the scanned files (RL016); realm-resolve, which loads the inherited
+// entities, names its Realm (RR031).
 func targetKey(target string, realms map[string]bool) string {
 	if realm, id, ok := strings.Cut(target, ":"); ok && realms[realm] {
 		return id

@@ -1205,7 +1205,7 @@ var codeTable = []CodeInfo{
 		Module:   "realm-resolve",
 		Severity: "Error",
 		Title:    "Invalid overrides target",
-		Summary:  "The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, is not a rule of an entity that the entity inherits: the entity inherits nothing, or no inherited entity holds the target (RUL-037).",
+		Summary:  "The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, is not a rule of an entity that the entity inherits: the entity inherits nothing, or no inherited entity holds the target (RUL-037). A bare target that names no rule of the Realm tree but a rule of an inherited entity outside it is RR031 instead.",
 		Fix:      "Point `overrides` at a rule of an entity this entity inherits, and check that `inherits` is set.",
 	},
 	{
@@ -1327,6 +1327,14 @@ var codeTable = []CodeInfo{
 		Title:    "Local dependency source not inside its root",
 		Summary:  "A local dependency `source` names a directory that is not inside its root: the innermost git repository holding the realm that declares it, searched below the home directory only, or the root the caller names (`WithSourceRoot`); with no repository, the realm's own directory. A sub-realm, or a dependency for its own sources, is held to the innermost repository holding it inside that root, or to that root: a root only narrows. A named root that does not hold the realm is reported too, and then nothing is resolved.",
 		Fix:      "Keep the dependency inside the root, reference it as `github://<owner>/<repo>@<ref>[/<path>]`, or name a root that holds both (`WithSourceRoot`).",
+	},
+	{
+		Code:     "RR031",
+		Module:   "realm-resolve",
+		Severity: "Error",
+		Title:    "Unqualified override of a rule outside the Realm tree",
+		Summary:  "The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, is a bare `<EUID>-NNN` that names no rule of the Realm tree, but an inherited entity outside the tree holds a rule of that ID: a target outside the declaring entity's Realm tree must be qualified, `<realm-id>:<EUID>-NNN` (RUL-043). It is reported instead of RR015.",
+		Fix:      "Write the target with the realm id the message names, as in `<realm-id>:<EUID>-NNN`. A Draft rule can be edited; past Draft, supersede the rule with one that declares the qualified target.",
 	},
 	{
 		Code:     "RSV000",
