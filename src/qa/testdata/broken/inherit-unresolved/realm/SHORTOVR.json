@@ -1,0 +1,26 @@
+{
+  "$schema": "./_schema/entity.v1.schema.json",
+  "entity": {
+    "id": "SHORTOVR",
+    "title": "QA entity SHORTOVR",
+    "inherits": "dev.steerspec.qa.lib:LIB"
+  },
+  "rule_set": {
+    "version": "1.0.0",
+    "timestamp": "2026-01-15T10:00:00Z",
+    "hash": "blake3:cdf2da3f20bdf0ea1ba1d79f787925ffcab3d8b5ec5724fc7f7ae8572a8b2751"
+  },
+  "rules": [
+    {
+      "id": "SHORTOVR-001",
+      "revision": 0,
+      "state": "P",
+      "body": "The subject of shortovr MUST hold.",
+      "added_by": "github:qa",
+      "added_at": "2026-01-15",
+      "supersedes": null,
+      "overrides": "LIB-001"
+    }
+  ],
+  "notes": []
+}
