@@ -353,7 +353,7 @@ func TestEvaluate_ContextCancelled(t *testing.T) {
 	res := e.Evaluate(ctx, inputs, "diff")
 
 	// The first rule is judged, then the context is cancelled: the second is
-	// never sent, and blocks as unjudged (RE008, SPCFGFAIL-003).
+	// never sent, and blocks as unjudged (RE008, SPCFGFAIL-005).
 	if len(res.Diagnostics) != 2 {
 		t.Fatalf("expected 2 diagnostics after cancellation, got %v", res.Diagnostics)
 	}
