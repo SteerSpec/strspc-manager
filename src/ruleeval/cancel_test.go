@@ -52,7 +52,7 @@ func diagsByRule(res *result.Result, code string, ruleIDs ...string) map[string]
 }
 
 // A run whose context ends before a rule is judged reports the rule as
-// RE008: an Error when fail_on names its enforced state (SPCFGFAIL-003), so
+// RE008: an Error when fail_on names its enforced state (SPCFGFAIL-005), so
 // that the result is never OK with a fail_on rule unjudged, and a Warning
 // otherwise. A rule judged before, served from the cache or not evaluated
 // at all gets none.
@@ -165,6 +165,14 @@ func TestEvaluate_RunStoppedReportsUnjudgedRules(t *testing.T) {
 			got := append(stopped["ENT-002"], failed...)
 			if len(got) != 1 || got[0].Severity != result.Error {
 				t.Errorf("ENT-002 (in fail_on): want one RE008 or RE002 Error, got %v", got)
+			}
+			// A rule never sent is violated under SPCFGFAIL-005; a rule sent
+			// that got no result, under SPCFGFAIL-003.
+			cites := map[string]string{ruleeval.CodeRunStopped: "SPCFGFAIL-005", ruleeval.CodeProviderError: "SPCFGFAIL-003"}
+			for _, d := range got {
+				if want := cites[d.Code]; !strings.Contains(d.Message, want) {
+					t.Errorf("%s message %q does not cite %s", d.Code, d.Message, want)
+				}
 			}
 		})
 	}

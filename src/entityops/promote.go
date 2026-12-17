@@ -3,23 +3,35 @@ package entityops
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/SteerSpec/strspc-manager/src/entity"
 )
 
 // PromoteRule advances a rule: D→P or P→I. A rule that declares `overrides`
 // enters Published only with an `override_ack` note acknowledging its current
-// revision (RUL-022). It doesn't know the Realm: use PromoteRuleWith for a
-// Standard Realm's rule.
+// revision (RUL-022). It leaves the rule it supersedes as it is, and doesn't
+// know the Realm: use PromoteRuleWith to terminate the superseded rule in the
+// same change, or for a Standard Realm's rule.
 func PromoteRule(f *entity.File, ruleID string) error {
-	return promote(f, ruleID, false)
+	return promote(f, ruleID, false, false)
 }
 
-// PromoteOptions holds the Realm a rule is promoted in.
+// PromoteOptions holds the Realm a rule is promoted in, and whether the
+// promotion terminates the rule it supersedes.
 type PromoteOptions struct {
 	// Realm is the manifest of the Realm holding the entity, as for
 	// SupersedeOptions.Realm. Only its kind is read.
 	Realm *entity.RealmMeta
+	// TerminateSuperseded moves the rule the promoted rule supersedes from
+	// Published to Terminated in the same change (RULST-012), so that no
+	// superseded rule is left Published (RULST-014). The promotion is
+	// refused, and nothing changes, when the promoted rule supersedes no rule,
+	// its `supersedes` chain loops, directly or through other rules (RUL-034),
+	// or it names a rule of its entity that is missing or isn't Published. In a Standard Realm a superseding fix terminates the
+	// rule it supersedes with or without it (STDRLM-013), and it still refuses
+	// a rule that supersedes none or whose chain loops.
+	TerminateSuperseded bool
 }
 
 // PromoteRuleWith is PromoteRule knowing the Realm. In a Standard Realm, a
@@ -28,13 +40,17 @@ type PromoteOptions struct {
 // the rule it supersedes entering Terminated in the same change (STDRLM-013).
 // That rule must be Published (STDRLM-017), as rule-diff's RD030 requires of
 // a fix that leaves Draft, so any other state refuses the promotion. Elsewhere
-// it is PromoteRule.
+// it is PromoteRule. In any Realm, opts.TerminateSuperseded terminates the
+// superseded rule in the same change, or refuses the promotion when there is
+// no Published rule to terminate. Either way the change bumps the minor
+// version once.
 func PromoteRuleWith(f *entity.File, ruleID string, opts PromoteOptions) error {
-	return promote(f, ruleID, opts.Realm != nil && opts.Realm.Kind == entity.KindStandard)
+	return promote(f, ruleID, opts.Realm != nil && opts.Realm.Kind == entity.KindStandard, opts.TerminateSuperseded)
 }
 
-// promote is PromoteRule, with the Standard Realm checks when standard is set.
-func promote(f *entity.File, ruleID string, standard bool) error {
+// promote is PromoteRule, with the Standard Realm checks when standard is set,
+// terminating the superseded rule when terminate is set.
+func promote(f *entity.File, ruleID string, standard, terminate bool) error {
 	r, err := findRule(f, ruleID)
 	if err != nil {
 		return err
@@ -58,20 +74,14 @@ func promote(f *entity.File, ruleID string, standard bool) error {
 		return fmt.Errorf("rule %q overrides %s: add an override_ack note whose content is its revision, %d, before publishing it (RUL-022)",
 			ruleID, *r.Overrides, r.Revision)
 	}
+	if standard && target == entity.StateImplemented {
+		return fmt.Errorf("rule %q is a Standard Realm's: it stays Published, as a Rule of a Standard Realm MUST NOT enter Implemented (STDRLM-010)", ruleID)
+	}
 
-	var superseded *entity.Rule // terminated in the same change (STDRLM-013)
-	if standard {
-		if target == entity.StateImplemented {
-			return fmt.Errorf("rule %q is a Standard Realm's: it stays Published, as a Rule of a Standard Realm MUST NOT enter Implemented (STDRLM-010)", ruleID)
-		}
-		if r.Supersedes != nil && *r.Supersedes != "" {
-			if superseded, err = findRule(f, *r.Supersedes); err != nil {
-				return fmt.Errorf("rule %q supersedes %w", ruleID, err)
-			}
-			if superseded.State != entity.StatePublished {
-				return fmt.Errorf("rule %q supersedes %q, which is in state %q: a Standard Realm's fix supersedes only a Published rule (STDRLM-017), which enters Terminated when the fix enters Published (STDRLM-013)", ruleID, superseded.ID, superseded.State)
-			}
-		}
+	// The rule terminated in the same change (STDRLM-013, RULST-012).
+	superseded, err := supersededToTerminate(f, r, standard, terminate)
+	if err != nil {
+		return err
 	}
 
 	// Compute the new version first, so that a version that does not parse
@@ -90,6 +100,68 @@ func promote(f *entity.File, ruleID string, standard bool) error {
 		return fmt.Errorf("updating metadata: %w", err)
 	}
 	return nil
+}
+
+// supersededToTerminate returns the rule r supersedes that enters Terminated
+// as r is promoted, or nil when none does. In a Standard Realm that is any rule
+// r supersedes, which must be Published (STDRLM-013, STDRLM-017). Elsewhere it
+// is the rule r supersedes when terminate is set, and an error when there is
+// none or it can't go from Published to Terminated. r enters Published or
+// later in the change, so it meets the condition RULST-012 puts on that move.
+func supersededToTerminate(f *entity.File, r *entity.Rule, standard, terminate bool) (*entity.Rule, error) {
+	supersedes := r.Supersedes != nil && *r.Supersedes != ""
+	if terminate {
+		if loop := supersedesLoop(f, r); loop != "" {
+			return nil, fmt.Errorf("rule %q: its supersedes chain loops (RUL-034): %s", r.ID, loop)
+		}
+	}
+	if standard && supersedes {
+		old, err := findRule(f, *r.Supersedes)
+		if err != nil {
+			return nil, fmt.Errorf("rule %q supersedes %w", r.ID, err)
+		}
+		if old.State != entity.StatePublished {
+			return nil, fmt.Errorf("rule %q supersedes %q, which is in state %q: a Standard Realm's fix supersedes only a Published rule (STDRLM-017), which enters Terminated when the fix enters Published (STDRLM-013)", r.ID, old.ID, old.State)
+		}
+		return old, nil
+	}
+	if !terminate {
+		return nil, nil
+	}
+	if !supersedes {
+		return nil, fmt.Errorf("rule %q supersedes no rule: there is no superseded rule to terminate", r.ID)
+	}
+	old, err := findRule(f, *r.Supersedes)
+	if err != nil {
+		return nil, fmt.Errorf("rule %q supersedes %w", r.ID, err)
+	}
+	if old.State != entity.StatePublished {
+		return nil, fmt.Errorf("rule %q supersedes %q, which is in state %q: only a Published superseded rule goes to Terminated with its successor's promotion (RULST-012)", r.ID, old.ID, old.State)
+	}
+	return old, nil
+}
+
+// supersedesLoop follows the `supersedes` chain from r through the rules of f
+// and returns it, as "A → B → A", when it comes back to a rule it has passed,
+// r or one further down (RUL-034); "" when it ends. A target that isn't a rule
+// of f ends the chain.
+func supersedesLoop(f *entity.File, r *entity.Rule) string {
+	seen := map[string]bool{}
+	chain := []string{r.ID}
+	for cur := r; cur.Supersedes != nil && *cur.Supersedes != ""; {
+		seen[cur.ID] = true
+		next := *cur.Supersedes
+		chain = append(chain, next)
+		if seen[next] {
+			return strings.Join(chain, " → ")
+		}
+		nr, err := findRule(f, next)
+		if err != nil {
+			return ""
+		}
+		cur = nr
+	}
+	return ""
 }
 
 // RetireRule advances a rule: I→R or R→T.

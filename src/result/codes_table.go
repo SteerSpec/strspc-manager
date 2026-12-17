@@ -461,7 +461,15 @@ var codeTable = []CodeInfo{
 		Severity: "Error",
 		Title:    "Superseded rule still Published",
 		Summary:  "A Published rule is superseded (RULST-014): a Published, Implemented, Retired or Terminated rule names it in `supersedes` (RUL-032). A Published rule named only by a Draft or Abandoned rule is not superseded.",
-		Fix:      "Move the superseded rule to Terminated (RULST-012), in the change that publishes the rule that supersedes it, or to Implemented.",
+		Fix:      "Move the superseded rule to Terminated (RULST-012), in the change that publishes the rule that supersedes it, or to Implemented. `entityops.PromoteRuleWith` with `TerminateSuperseded` promotes the successor, Draft to Published or Published to Implemented, and terminates the superseded rule in the same change.",
+	},
+	{
+		Code:     "RL057",
+		Module:   "rule-lint",
+		Severity: "Error",
+		Title:    "Override names a rule that declares overrides",
+		Summary:  "A rule that is not `A`, `R` or `T` overrides a rule of the scanned files that itself declares `overrides`, whatever its state (RUL-026). The target is looked up bare or qualified with a Realm of the scanned files, as RL016 does; one in a dependency is left to `realm-resolve` (RR029).",
+		Fix:      "Keep the requirement in a rule that declares no `overrides`: a Draft override can drop it; past Draft, supersede the override with such a rule, then retire an Implemented override or terminate a Published one once the successor is Published. Only the target's own entity can change the target, by superseding it (RUL-026).",
 	},
 	{
 		Code:     "RD000",
@@ -1309,7 +1317,7 @@ var codeTable = []CodeInfo{
 		Module:   "realm-resolve",
 		Severity: "Error",
 		Title:    "Override of an override",
-		Summary:  "A rule that is not Abandoned, Retired or Terminated, a Draft or superseded one included, overrides a rule of an inherited entity that itself declares `overrides`, whatever its state (RUL-026). It is reported on top of RR016, RR027 or RR028 when the target also fails one of them.",
+		Summary:  "A rule that is not Abandoned, Retired or Terminated, a Draft or superseded one included, overrides a rule of an inherited entity that itself declares `overrides`, whatever its state (RUL-026). It is reported on top of RR016, RR027 or RR028 when the target also fails one of them. `rule-lint` reports the same for a target in the scanned files (RL057), so a plain lint sees it too.",
 		Fix:      "Keep the requirement in a rule that declares no `overrides`: a Draft override can drop it; past Draft, supersede the override with such a rule, then retire an Implemented override or terminate a Published one once the successor is Published. Only the target's own entity can change the target, by superseding it (RUL-026).",
 	},
 	{
@@ -1437,7 +1445,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-eval",
 		Severity: "Warning / Error",
 		Title:    "Evaluation stopped before a rule was judged",
-		Summary:  "The run's context was cancelled or its deadline passed before a rule to be sent to the provider was judged; Error when the rule's enforced state (SPCFG-010) is in `fail_on` (SPCFGFAIL-003), Warning otherwise. A rule cut off in flight gets `RE002` from its provider error instead.",
+		Summary:  "The run's context was cancelled or its deadline passed before a rule to be sent to the provider was judged; Error when the rule's enforced state (SPCFG-010) is in `fail_on` (SPCFGFAIL-005), Warning otherwise. A rule cut off in flight gets `RE002` from its provider error instead.",
 		Fix:      "Run the check again to completion, with a longer timeout if one stopped it. The affected rules were not judged: one whose enforced state is in `fail_on` blocks as if violated, and the others only warn.",
 	},
 	{

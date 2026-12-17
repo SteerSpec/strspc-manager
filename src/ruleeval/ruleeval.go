@@ -45,7 +45,7 @@ const (
 	CodeUnsafeSkip = "RE006"
 	// CodeRunStopped (RE008) reports a rule left unjudged because the run's
 	// context was cancelled or its deadline passed before the rule was sent:
-	// Error for a rule whose enforced state is in fail_on (SPCFGFAIL-003),
+	// Error for a rule whose enforced state is in fail_on (SPCFGFAIL-005),
 	// Warning otherwise.
 	CodeRunStopped = "RE008"
 )
@@ -536,7 +536,7 @@ type group struct {
 // Provider errors are non-fatal: they emit a warning and evaluation continues.
 // If the context is cancelled or its deadline passes, the results collected
 // so far are returned, and each rule left unjudged is reported as RE008: an
-// Error when fail_on names its enforced state (SPCFGFAIL-003), so a stopped
+// Error when fail_on names its enforced state (SPCFGFAIL-005), so a stopped
 // run is never OK with such a rule unjudged.
 //
 // Rules of a Standard Realm (RuleInput.RealmKind, STDRLM-011) and rules whose
@@ -902,19 +902,21 @@ func providerError(ruleID string, err error, failOn bool) result.Diagnostic {
 	}
 	if failOn {
 		d.Severity = result.Error
-		d.Message += failOnSuffix
+		d.Message += failOnSuffix("SPCFGFAIL-003")
 	}
 	return d
 }
 
 // failOnSuffix ends the message of a diagnostic made an Error because the
-// rule got no result and fail_on names its enforced state.
-const failOnSuffix = "; treated as violated because fail_on names its state (SPCFGFAIL-003)"
+// rule got no result and fail_on names its enforced state; coreRule is the
+// core rule that makes it violated.
+func failOnSuffix(coreRule string) string {
+	return "; treated as violated because fail_on names its state (" + coreRule + ")"
+}
 
 // runStopped reports a rule to be sent to the provider that the run never
-// reached because its context ended, with cause the context's cause. Like a
-// provider failure it leaves the rule without a result, so it is an Error
-// when fail_on names the rule's enforced state (SPCFGFAIL-003).
+// reached because its context ended, with cause the context's cause. It is
+// an Error when fail_on names the rule's enforced state (SPCFGFAIL-005).
 func runStopped(ruleID string, cause error, failOn bool) result.Diagnostic {
 	d := result.Diagnostic{
 		Module:   module,
@@ -924,7 +926,7 @@ func runStopped(ruleID string, cause error, failOn bool) result.Diagnostic {
 	}
 	if failOn {
 		d.Severity = result.Error
-		d.Message += failOnSuffix
+		d.Message += failOnSuffix("SPCFGFAIL-005")
 	}
 	return d
 }
