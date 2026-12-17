@@ -1445,7 +1445,7 @@ var codeTable = []CodeInfo{
 		Module:   "rule-eval",
 		Severity: "Warning / Error",
 		Title:    "Evaluation stopped before a rule was judged",
-		Summary:  "The run's context was cancelled or its deadline passed before a rule to be sent to the provider was judged; Error when the rule's enforced state (SPCFG-010) is in `fail_on` (SPCFGFAIL-003), Warning otherwise. A rule cut off in flight gets `RE002` from its provider error instead.",
+		Summary:  "The run's context was cancelled or its deadline passed before a rule to be sent to the provider was judged; Error when the rule's enforced state (SPCFG-010) is in `fail_on` (SPCFGFAIL-005), Warning otherwise. A rule cut off in flight gets `RE002` from its provider error instead.",
 		Fix:      "Run the check again to completion, with a longer timeout if one stopped it. The affected rules were not judged: one whose enforced state is in `fail_on` blocks as if violated, and the others only warn.",
 	},
 	{
