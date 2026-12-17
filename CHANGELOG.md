@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.77.0](https://github.com/SteerSpec/strspc-manager/compare/v1.76.0...v1.77.0) (2026-12-17)
+
+
+### Features
+
+* **entityops:** let PromoteRuleWith terminate the Published rule a successor supersedes ([#592](https://github.com/SteerSpec/strspc-manager/issues/592)) ([1b99e90](https://github.com/SteerSpec/strspc-manager/commit/1b99e9036cef39b0cd8e269215e7aab391ee075d))
+* **rulelint:** report an override whose target declares overrides (RL057) ([#591](https://github.com/SteerSpec/strspc-manager/issues/591)) ([4948777](https://github.com/SteerSpec/strspc-manager/commit/4948777f698ce9d2ec7ef7d26811fd986b1dd608))
+
+
+### Bug Fixes
+
+* **ruleeval:** cite SPCFGFAIL-005 for a rule a stopped run never sent (RE008) ([#595](https://github.com/SteerSpec/strspc-manager/issues/595)) ([6162a4d](https://github.com/SteerSpec/strspc-manager/commit/6162a4d1dba78078ed1e0025dc290c6b29926a89))
+
+
+### Documentation
+
+* **spec:** say strspc realm validate runs realm-resolve for a realm with a manifest ([#590](https://github.com/SteerSpec/strspc-manager/issues/590)) ([be1f23d](https://github.com/SteerSpec/strspc-manager/commit/be1f23db18080b8c6a4055926260f03db7ee73d8))
+
 ## [1.76.0](https://github.com/SteerSpec/strspc-manager/compare/v1.75.0...v1.76.0) (2026-12-16)
 
 
