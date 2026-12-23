@@ -6,6 +6,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"sort"
@@ -331,7 +332,7 @@ func TestCodesReturnsSortedCopy(t *testing.T) {
 
 	want := codes[0]
 	codes[0].Title = "changed by the caller"
-	if got := result.Codes()[0]; got != want {
+	if got := result.Codes()[0]; !reflect.DeepEqual(got, want) {
 		t.Errorf("changing the result of Codes() reached the registry: got %+v", got)
 	}
 }
@@ -339,7 +340,7 @@ func TestCodesReturnsSortedCopy(t *testing.T) {
 func TestLookupCode(t *testing.T) {
 	for _, want := range result.Codes() {
 		got, ok := result.LookupCode(want.Code)
-		if !ok || got != want {
+		if !ok || !reflect.DeepEqual(got, want) {
 			t.Errorf("LookupCode(%q) = %+v, %t; want %+v", want.Code, got, ok, want)
 		}
 	}

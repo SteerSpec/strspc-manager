@@ -797,6 +797,100 @@ RF008 is a coverage check that runs after the texts are checked: `Checker.Covera
 |------|----------|---------------|
 | EC001 | Info | The evaluation cache file was corrupt and has been discarded and recreated. |
 
+#### Rules the static checks decide
+
+Some core rules are about the rule files themselves, and a static check finds every violation of them. `CodeInfo.Rules`, published in `docs/diagnostic-codes.json` as `rules`, lists for each code the core rules whose violations it reports, alone or with the other codes that list the same rule. The table below repeats it by rule, and a test holds the two together.
+
+A rule is decided when `rule-lint` (through `LintRealm`) and `realm-lint` ran over the whole Realm tree, so did the module of every other code that lists it, and none of them reported an Error. The files checked then comply with it, so a caller may leave it out of AI evaluation.
+
+- The two lints always count. The other checks rely on what they report: a manifest that doesn't load or a `sub_realms` entry that isn't a directory name hides files from `rule-lint`, a Realm's kind and standards come from its manifests, and an ID used twice hides a rule from `rule-diff` and an entity from `realm-resolve`.
+- `realm-resolve` decides over the Realm tree it resolved.
+- `rule-diff` decides through `CompareDir`, which compares the entity files as well as the Realms. Its codes decide the change it compared, not the state the files were in before it.
+
+No code decides a rule alone: the codes that list it decide it together, such as RD023, which checks that a new `added_by` names a listed contributor, with RD011 for an empty one and RL032 and RM030 for one that isn't an identifier. Only Error codes list rules, each only for a part of its check that needs no fetcher: a Warning, or a check skipped for want of a fetcher, would leave the rule unenforced. A rule whose violations the checks find only in part lists no code, so the evaluator still judges it. RUL-007 is one, since `rule-diff` doesn't compare `added_at`, and so is STDRLM-017, since a Draft rule that supersedes a missing rule gets only a Warning.
+
+| Rule | Codes |
+|------|-------|
+| CTRB-001 | RL032, RM019, RM030 |
+| CTRB-002 | RL032, RM019, RM030 |
+| CTRB-005 | RD011, RD023, RL032, RM030 |
+| CTRB-010 | RM020 |
+| ENT-007 | RR013 |
+| ENT-008 | RL018, RR014 |
+| ENT-015 | RR024 |
+| ENT-016 | RR022 |
+| ENT-018 | RL024, RR026 |
+| ENT-019 | RR023 |
+| ENTUQID-001 | RL003 |
+| ENTUQID-002 | RL003 |
+| ENTUQID-003 | RM006 |
+| ENTUQID-004 | RL003 |
+| NTE-008 | RD013, RD015 |
+| NTE-009 | RD012, RD014 |
+| NTE-011 | RL015 |
+| NTE-014 | RL029, RL031 |
+| NTE-015 | RL030 |
+| NTE-016 | RL031 |
+| NTE-018 | RD021 |
+| NTE-019 | RD014, RD022 |
+| NTE-032 | RL010 |
+| NTE-034 | RM023 |
+| NTE-035 | RD014, RD029 |
+| NTE-037 | RL042 |
+| NTE-040 | RL043 |
+| NTE-041 | RD025 |
+| NTE-043 | RL044 |
+| NTE-044 | RD012, RD033 |
+| NTE-047 | RL052 |
+| NTE-048 | RD014, RD036 |
+| NTE-049 | RL010 |
+| NTE-050 | RD038 |
+| RLM-003 | RM003, RM004 |
+| RLM-006 | RR005, RR011 |
+| RLM-022 | RM017 |
+| RLM-026 | RM013 |
+| RLM-027 | RM032 |
+| RLM-031 | RM034 |
+| RSTHSH-007 | RL011, RL049 |
+| RSTHSH-008 | RL050, RM033 |
+| RSTVRS-001 | RL013 |
+| RSTVRS-005 | RD007 |
+| RSTVRS-006 | RL053 |
+| RSTVRS-007 | RD009, RL053 |
+| RUL-003 | RD010, RL005 |
+| RUL-017 | RL034 |
+| RUL-026 | RR029 |
+| RUL-027 | RD001, RD004, RD021 |
+| RUL-028 | RR028 |
+| RUL-031 | RD001, RD024, RD026, RD027 |
+| RUL-033 | RL054 |
+| RUL-034 | RL055 |
+| RUL-037 | RR015 |
+| RUL-038 | RD005 |
+| RUL-039 | RD005 |
+| RUL-043 | RR031 |
+| RULST-002 | RD003, RD004 |
+| RULST-003 | RD004 |
+| RULST-014 | RL056 |
+| RULST-015 | RL051 |
+| RULST-016 | RD003, RD004 |
+| RULST-017 | RD003, RD004 |
+| RULST-018 | RD003, RD004 |
+| RULST-019 | RD003, RD004 |
+| RULST-020 | RD003, RD004 |
+| STDREF-002 | RL028, RM018 |
+| STDREF-003 | RL028, RM018 |
+| STDREF-004 | RL028, RM018 |
+| STDREF-008 | RL028, RM018 |
+| STDREF-019 | RL028, RM018 |
+| STDREF-032 | RL028, RM018, RM027 |
+| STDRLM-002 | RM021 |
+| STDRLM-003 | RM021 |
+| STDRLM-008 | RL035 |
+| STDRLM-015 | RM021 |
+| STDRLM-016 | RL039 |
+| STDRLM-022 | RL047 |
+
 ### 6.4 Remote Sources (`github://`)
 
 Rule sources in a Configuration and dependency `source` fields in a Realm Manifest MAY point at a directory inside a GitHub repository:

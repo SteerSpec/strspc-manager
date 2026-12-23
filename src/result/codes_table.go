@@ -38,6 +38,7 @@ var codeTable = []CodeInfo{
 		Title:    "Malformed EUID",
 		Summary:  "The EUID is not 3–18 upper-case letters A to Z and digits (ENTUQID-001, ENTUQID-004).",
 		Fix:      "Use an entity ID of 3 to 18 upper-case letters and digits, with no separators, and change the rule IDs to match.",
+		Rules:    []string{"ENTUQID-001", "ENTUQID-002", "ENTUQID-004"},
 	},
 	{
 		Code:     "RL004",
@@ -54,6 +55,7 @@ var codeTable = []CodeInfo{
 		Title:    "Rule numbers out of sequence",
 		Summary:  "Rule numbers are duplicated or not sequential from 001.",
 		Fix:      "Number the rules from 001 with no gaps or repeats. Restore a deleted rule rather than renumbering the others.",
+		Rules:    []string{"RUL-003"},
 	},
 	{
 		Code:     "RL006",
@@ -94,6 +96,7 @@ var codeTable = []CodeInfo{
 		Title:    "Unknown note type",
 		Summary:  "A note type is outside the closed enum.",
 		Fix:      "Use one of `rationale`, `example`, `counter_example`, `reference`, `applies_to`, `changelog`, `clarification`, `deprecation_notice`, `supersedes`, `extends`, `related`, `standard`, `structured` or `override_ack`.",
+		Rules:    []string{"NTE-032", "NTE-049"},
 	},
 	{
 		Code:     "RL011",
@@ -102,6 +105,7 @@ var codeTable = []CodeInfo{
 		Title:    "Invalid rule set hash",
 		Summary:  "A `rule_set.hash`, of the file's Entity or of a contained Entity at any depth, is malformed, cannot be computed, or differs from the Blake3 hash of that Entity's JSON.",
 		Fix:      "Run `strspc entity rehash <EUID>`. Make later changes through `strspc rule` and `strspc note`, which keep the hash valid.",
+		Rules:    []string{"RSTHSH-007"},
 	},
 	{
 		Code:     "RL012",
@@ -118,6 +122,7 @@ var codeTable = []CodeInfo{
 		Title:    "Invalid rule set version",
 		Summary:  "`rule_set.version` is not valid semver.",
 		Fix:      "Set `rule_set.version` to a semantic version such as `1.2.0`.",
+		Rules:    []string{"RSTVRS-001"},
 	},
 	{
 		Code:     "RL014",
@@ -134,6 +139,7 @@ var codeTable = []CodeInfo{
 		Title:    "Note numbers out of sequence",
 		Summary:  "Note numbers under a rule are duplicated or not sequential from 01.",
 		Fix:      "Number the notes under each rule from 01 with no gaps or repeats.",
+		Rules:    []string{"NTE-011"},
 	},
 	{
 		Code:     "RL016",
@@ -158,6 +164,7 @@ var codeTable = []CodeInfo{
 		Title:    "Inheritance chain invalid",
 		Summary:  "An `inherits` chain followed through the scanned files (or, for a single file, through its own entities), reading a target qualified with a Realm of those files as its bare EUID, is cyclic or longer than three hops.",
 		Fix:      "Change `inherits` so the chain visits no entity twice and ends within three hops.",
+		Rules:    []string{"ENT-008"},
 	},
 	{
 		Code:     "RL019",
@@ -206,6 +213,7 @@ var codeTable = []CodeInfo{
 		Title:    "Sub-entity wider than its container",
 		Summary:  "A sub-entity declares a `visibility` wider than the effective visibility of the entity containing it (ENT-018).",
 		Fix:      "Narrow the sub-entity, or remove the field to take the container's visibility.",
+		Rules:    []string{"ENT-018"},
 	},
 	{
 		Code:     "RL025",
@@ -238,6 +246,7 @@ var codeTable = []CodeInfo{
 		Title:    "Invalid standards entry",
 		Summary:  "An entry of `entity.standards` has a bad `id`, an unknown `relation`, a `url` that is not http or https, a `profile` without a `realm`, or the relation `implements` with neither a `version` nor a `realm`, or repeats an `id` (STDREF-002 to STDREF-004, STDREF-008, STDREF-019, STDREF-032). An `implements` reference with a `realm` and no `version` is left to RM027 (STDREF-018).",
 		Fix:      "Use a dot-separated lowercase `id`, a `relation` of `implements` or `derived_from`, and an absolute http or https `url`. Give an `implements` reference the `version` of the edition it claims. Give a `profile` only with the `realm` it is a profile of.",
+		Rules:    []string{"STDREF-002", "STDREF-003", "STDREF-004", "STDREF-008", "STDREF-019", "STDREF-032"},
 	},
 	{
 		Code:     "RL029",
@@ -246,6 +255,7 @@ var codeTable = []CodeInfo{
 		Title:    "Malformed standard note",
 		Summary:  "The content of a `standard` note is not `<id>:<clause>`, where the clause is printable with no space around it (NTE-014).",
 		Fix:      "Write the standard's `id`, a colon and a clause that is not blank.",
+		Rules:    []string{"NTE-014"},
 	},
 	{
 		Code:     "RL030",
@@ -254,6 +264,7 @@ var codeTable = []CodeInfo{
 		Title:    "Duplicate standard note",
 		Summary:  "A rule holds two `standard` notes with the same content (NTE-015).",
 		Fix:      "Keep one note. To withdraw the other, retype it to `reference`.",
+		Rules:    []string{"NTE-015"},
 	},
 	{
 		Code:     "RL031",
@@ -262,6 +273,7 @@ var codeTable = []CodeInfo{
 		Title:    "Undeclared standard",
 		Summary:  "The `<id>` of a `standard` note matches no reference declared by the entity, an entity containing it, its Realm or that Realm's parent (NTE-016).",
 		Fix:      "Declare the standard in a `standards` array, or fix the `id`. An `inherits` declaration passes on no references.",
+		Rules:    []string{"NTE-014", "NTE-016"},
 	},
 	{
 		Code:     "RL032",
@@ -270,6 +282,7 @@ var codeTable = []CodeInfo{
 		Title:    "added_by not a contributor identifier",
 		Summary:  "The `added_by` of a rule or note is not a contributor identifier `<idp>:<subject>` with an identity provider that core lists (CTRB-003, CTRB-001, CTRB-002). An `@handle` or an email address is an Error.",
 		Fix:      "Rewrite `added_by` as a contributor identifier such as `github:<login>`; `@login` becomes `github:login`. The CLI's migration command rewrites a whole Realm and keeps the hashes valid.",
+		Rules:    []string{"CTRB-001", "CTRB-002", "CTRB-005"},
 	},
 	{
 		Code:     "RL033",
@@ -286,6 +299,7 @@ var codeTable = []CodeInfo{
 		Title:    "Clause outside a Standard Realm",
 		Summary:  "A rule of a Realm that is not a Standard Realm has a `clause` or `profiles` and is not Abandoned, Retired or Terminated (RUL-017).",
 		Fix:      "Remove `clause` and `profiles` from a Draft rule. A Published or Implemented rule can't be edited (RUL-007): supersede it with a rule that has neither, then terminate a Published rule once its successor is Published, or retire an Implemented one. If the Realm transcribes a standard, declare `kind` `standard` in its manifest instead. To map a rule to a clause, add a `standard` note.",
+		Rules:    []string{"RUL-017"},
 	},
 	{
 		Code:     "RL035",
@@ -294,6 +308,7 @@ var codeTable = []CodeInfo{
 		Title:    "Undeclared rule profile",
 		Summary:  "An entry of a rule's `profiles` is not in the `profiles` of its Standard Realm's manifest (STDRLM-008).",
 		Fix:      "Declare the profile in `realm.profiles`, or fix the name on the rule.",
+		Rules:    []string{"STDRLM-008"},
 	},
 	{
 		Code:     "RL036",
@@ -326,6 +341,7 @@ var codeTable = []CodeInfo{
 		Title:    "Rule superseded twice",
 		Summary:  "More than one rule that is not Abandoned supersedes the same rule of a Standard Realm (STDRLM-016).",
 		Fix:      "Abandon the competing fixes until one is left.",
+		Rules:    []string{"STDRLM-016"},
 	},
 	{
 		Code:     "RL040",
@@ -350,6 +366,7 @@ var codeTable = []CodeInfo{
 		Title:    "Malformed structured note",
 		Summary:  "The content of a `structured` note is not `<format>:<payload>` with neither part blank (NTE-037).",
 		Fix:      "Write the format, a colon and a payload that is not blank.",
+		Rules:    []string{"NTE-037"},
 	},
 	{
 		Code:     "RL043",
@@ -358,6 +375,7 @@ var codeTable = []CodeInfo{
 		Title:    "Second structured note",
 		Summary:  "A rule holds more than one `structured` note (NTE-040).",
 		Fix:      "Keep one note. To withdraw the other, retype it to `reference`.",
+		Rules:    []string{"NTE-040"},
 	},
 	{
 		Code:     "RL044",
@@ -366,6 +384,7 @@ var codeTable = []CodeInfo{
 		Title:    "Acknowledgement on a rule that overrides nothing",
 		Summary:  "An `override_ack` note is on a rule that declares no `overrides` (NTE-043).",
 		Fix:      "Put the acknowledgement on the overriding rule, or retype the note to `reference` if it was added by mistake.",
+		Rules:    []string{"NTE-043"},
 	},
 	{
 		Code:     "RL045",
@@ -390,6 +409,7 @@ var codeTable = []CodeInfo{
 		Title:    "Standard Realm rule declares overrides",
 		Summary:  "A rule of a Standard Realm that is not Abandoned, Retired or Terminated declares `overrides` (STDRLM-022), whatever Rule it names, a Rule of another Standard Realm included. A Draft fix that supersedes a live rule is not exempt.",
 		Fix:      "Remove `overrides` from a Draft rule. A Published rule can't be edited (RUL-007): supersede it with a rule that declares no `overrides`; it is Terminated once that rule is Published (STDRLM-013).",
+		Rules:    []string{"STDRLM-022"},
 	},
 	{
 		Code:     "RL048",
@@ -406,6 +426,7 @@ var codeTable = []CodeInfo{
 		Title:    "Rule Set hash is missing or null",
 		Summary:  "The `rule_set.hash` of the file's Entity, or of a contained Entity at any depth, is missing or null; it must be the Rule Set Hash of its Entity (RSTHSH-007).",
 		Fix:      "Write the hashes with `strspc entity rehash --all`.",
+		Rules:    []string{"RSTHSH-007"},
 	},
 	{
 		Code:     "RL050",
@@ -414,6 +435,7 @@ var codeTable = []CodeInfo{
 		Title:    "Number not written as digits only",
 		Summary:  "A number in the Entity file is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RL001).",
 		Fix:      "Write the number as decimal digits only, such as `0` for `-0`, then rehash the file with `strspc entity rehash`.",
+		Rules:    []string{"RSTHSH-008"},
 	},
 	{
 		Code:     "RL051",
@@ -422,6 +444,7 @@ var codeTable = []CodeInfo{
 		Title:    "Superseded rule still Implemented",
 		Summary:  "An Implemented rule is superseded, named in `supersedes` by a Published, Implemented, Retired or Terminated rule (RUL-032), but none of its successors, the rules that name it in `supersedes` directly or through other rules that are not Abandoned, is Draft or Published (RULST-015).",
 		Fix:      "Retire the superseded rule, now that a successor has taken over, or give it a Draft or Published successor.",
+		Rules:    []string{"RULST-015"},
 	},
 	{
 		Code:     "RL052",
@@ -430,6 +453,7 @@ var codeTable = []CodeInfo{
 		Title:    "Rule holds more than one applies_to note",
 		Summary:  "A rule holds two or more notes of type `applies_to`; a rule holds at most one (NTE-047).",
 		Fix:      "While the rule is Draft, keep one `applies_to` note that states the whole scope. Past Draft its `applies_to` notes can't change (NTE-048): supersede it with a rule that gets one `applies_to` note while it is Draft.",
+		Rules:    []string{"NTE-047"},
 	},
 	{
 		Code:     "RL053",
@@ -438,6 +462,7 @@ var codeTable = []CodeInfo{
 		Title:    "Rule set timestamp not written as YYYY-MM-DDThh:mm:ssZ",
 		Summary:  "The `rule_set.timestamp` of the file's Entity, or of a contained Entity at any depth, is not a valid UTC time written as `YYYY-MM-DDThh:mm:ssZ` (RSTVRS-006), such as one with an offset, a fraction of a second or text after the seconds.",
 		Fix:      "Write the timestamp in UTC as `YYYY-MM-DDThh:mm:ssZ`, such as `2026-01-01T09:30:00Z`, then rehash the file with `strspc entity rehash`.",
+		Rules:    []string{"RSTVRS-006", "RSTVRS-007"},
 	},
 	{
 		Code:     "RL054",
@@ -446,6 +471,7 @@ var codeTable = []CodeInfo{
 		Title:    "Supersedes names a Draft or Abandoned rule",
 		Summary:  "A rule's `supersedes`, whatever the rule's state, names a Draft or Abandoned rule of its entity (RUL-033). A rule naming itself is RL055.",
 		Fix:      "While the rule is Draft, point `supersedes` at a rule that is Published or later, or clear it. Past Draft it can't change (RUL-007): publish the Draft rule it names. An Abandoned rule named by a rule that has left Draft can't be cleared.",
+		Rules:    []string{"RUL-033"},
 	},
 	{
 		Code:     "RL055",
@@ -454,6 +480,7 @@ var codeTable = []CodeInfo{
 		Title:    "Rule supersedes itself",
 		Summary:  "A rule, whatever its state, supersedes itself: following `supersedes` from it, directly or through other rules of its entity, leads back to it (RUL-034). A rule that only leads into such a loop is not reported.",
 		Fix:      "Clear or retarget the `supersedes` of a Draft rule on the loop. Past Draft `supersedes` can't change (RUL-007), so a loop of rules that have all left Draft can't be repaired in place.",
+		Rules:    []string{"RUL-034"},
 	},
 	{
 		Code:     "RL056",
@@ -462,6 +489,7 @@ var codeTable = []CodeInfo{
 		Title:    "Superseded rule still Published",
 		Summary:  "A Published rule is superseded (RULST-014): a Published, Implemented, Retired or Terminated rule names it in `supersedes` (RUL-032). A Published rule named only by a Draft or Abandoned rule is not superseded.",
 		Fix:      "Move the superseded rule to Terminated (RULST-012), in the change that publishes the rule that supersedes it, or to Implemented. `entityops.PromoteRuleWith` with `TerminateSuperseded` promotes the successor, Draft to Published or Published to Implemented, and terminates the superseded rule in the same change.",
+		Rules:    []string{"RULST-014"},
 	},
 	{
 		Code:     "RL057",
@@ -486,6 +514,7 @@ var codeTable = []CodeInfo{
 		Title:    "Invalid Draft rule edit",
 		Summary:  "A Draft rule's body, `overrides`, `supersedes`, `clause` or `profiles` was edited without incrementing the revision by exactly 1, however many of them changed (RUL-027), or its body or `overrides` changed in the change in which it leaves Draft (RUL-031). An `override_ack` note names the revision it acknowledges (RUL-022), so the target can't change under it.",
 		Fix:      "Edit the rule in its own change, apart from any state change, and raise the revision by exactly 1, once for the change. `strspc rule update` does this for the body; the CLI sets `overrides` only on a new rule.",
+		Rules:    []string{"RUL-027", "RUL-031"},
 	},
 	{
 		Code:     "RD002",
@@ -502,6 +531,7 @@ var codeTable = []CodeInfo{
 		Title:    "Illegal state transition",
 		Summary:  "A state transition is not allowed by the state machine (§3.2), or a Published rule went to `T` while no rule that supersedes it is Published or later (RULST-012), outside a Standard Realm (§3.2).",
 		Fix:      "Use only D→P, D→A, P→I, I→R and R→T, plus P→T for a Published rule that a Published or later rule supersedes; `A` and `T` are final. `strspc rule promote`, `retire`, `terminate` and `abandon` apply these.",
+		Rules:    []string{"RULST-002", "RULST-016", "RULST-017", "RULST-018", "RULST-019", "RULST-020"},
 	},
 	{
 		Code:     "RD004",
@@ -510,6 +540,7 @@ var codeTable = []CodeInfo{
 		Title:    "Invalid new rule",
 		Summary:  "A new rule has revision ≠ 0 or state ≠ `D`, or new rule numbers are not consecutive.",
 		Fix:      "Add rules with `strspc rule add`, which starts them at revision 0 in state `D` with the next number.",
+		Rules:    []string{"RUL-027", "RULST-002", "RULST-003", "RULST-016", "RULST-017", "RULST-018", "RULST-019", "RULST-020"},
 	},
 	{
 		Code:     "RD005",
@@ -518,6 +549,7 @@ var codeTable = []CodeInfo{
 		Title:    "Deleted content",
 		Summary:  "A rule, sub-entity or entity file present in the base version was deleted. A file with a top-level `realm` key and no entity content holds no rules, so deleting it is not RD005.",
 		Fix:      "Restore what was deleted. To end a rule, abandon it from Draft with `strspc rule abandon` or take it to `T` with `strspc rule retire`.",
+		Rules:    []string{"RUL-038", "RUL-039"},
 	},
 	{
 		Code:     "RD006",
@@ -534,6 +566,7 @@ var codeTable = []CodeInfo{
 		Title:    "Rule set version not raised",
 		Summary:  "`rule_set.version` is not valid semver or not strictly higher than the base version (RSTVRS-005). Checked for the file's Entity whenever the file changed, and for each contained Entity, matched by its path of IDs, whose Rule Set Hash changed, with RD009 for its timestamp: the hash covers the Entities it contains, so an edit raises each Entity above it too.",
 		Fix:      "Set `rule_set.version` to a valid semantic version above the base version.",
+		Rules:    []string{"RSTVRS-005"},
 	},
 	{
 		Code:     "RD008",
@@ -550,6 +583,7 @@ var codeTable = []CodeInfo{
 		Title:    "Rule set timestamp unchanged",
 		Summary:  "`rule_set.timestamp` is unchanged from the base version, or `rule_set.version` rises and the timestamp is not a later time than the base's, compared as instants (RSTVRS-007). When either timestamp is not an RFC 3339 time, only the change is checked.",
 		Fix:      "Set `rule_set.timestamp` to the time of the change, later than the base's. `strspc rule` and `strspc note` commands do this.",
+		Rules:    []string{"RSTVRS-007"},
 	},
 	{
 		Code:     "RD010",
@@ -558,6 +592,7 @@ var codeTable = []CodeInfo{
 		Title:    "Rule number reused",
 		Summary:  "A new rule reuses a rule number present in the base version.",
 		Fix:      "Give the new rule the next unused number. `strspc rule add` picks it.",
+		Rules:    []string{"RUL-003"},
 	},
 	{
 		Code:     "RD011",
@@ -566,6 +601,7 @@ var codeTable = []CodeInfo{
 		Title:    "Missing added_by",
 		Summary:  "A new rule or new note has an empty `added_by`.",
 		Fix:      "Set `added_by` to the contributor's identifier, such as `github:<login>`.",
+		Rules:    []string{"CTRB-005"},
 	},
 	{
 		Code:     "RD012",
@@ -574,6 +610,7 @@ var codeTable = []CodeInfo{
 		Title:    "Append-only note removed or retyped",
 		Summary:  "An append-only note (`changelog`, `supersedes`, `extends`, `related`, `override_ack`) was removed or retyped.",
 		Fix:      "Restore the note as it was, and add a new note for any correction.",
+		Rules:    []string{"NTE-009", "NTE-044"},
 	},
 	{
 		Code:     "RD013",
@@ -582,6 +619,7 @@ var codeTable = []CodeInfo{
 		Title:    "Note revision out of step",
 		Summary:  "A note's content or type changed without its revision incrementing by exactly 1, or its revision changed without a content or type change.",
 		Fix:      "Raise the note's revision by exactly 1 with each content or type change, and leave it alone otherwise. `strspc note update` does this.",
+		Rules:    []string{"NTE-008"},
 	},
 	{
 		Code:     "RD014",
@@ -590,6 +628,7 @@ var codeTable = []CodeInfo{
 		Title:    "Note removed",
 		Summary:  "A note that is not append-only and is present in the base version was removed.",
 		Fix:      "Restore the note. Revise it with `strspc note update` instead of removing it.",
+		Rules:    []string{"NTE-009", "NTE-019", "NTE-035", "NTE-048"},
 	},
 	{
 		Code:     "RD015",
@@ -598,6 +637,7 @@ var codeTable = []CodeInfo{
 		Title:    "Invalid new note revision",
 		Summary:  "A new note has revision ≠ 0.",
 		Fix:      "Set the new note's revision to 0, or add it with `strspc note add`.",
+		Rules:    []string{"NTE-008"},
 	},
 	{
 		Code:     "RD016",
@@ -647,6 +687,7 @@ var codeTable = []CodeInfo{
 		Title:    "Revision moved without a body change",
 		Summary:  "A rule's `revision` changed with no edit to it: an edit is a change to the body, or one to the `overrides`, `supersedes`, `clause` or `profiles` of a Draft rule, by one revision (RUL-027). A note never moves it (NTE-018).",
 		Fix:      "Restore the revision. It counts edits to the rule, and a note never moves it.",
+		Rules:    []string{"NTE-018", "RUL-027"},
 	},
 	{
 		Code:     "RD022",
@@ -655,6 +696,7 @@ var codeTable = []CodeInfo{
 		Title:    "Standard note retyped",
 		Summary:  "A note changed to or from type `standard` other than through `reference`, or a withdrawal to `reference` changed its content (NTE-017, NTE-019).",
 		Fix:      "Retype a `standard` note only to `reference`, with its content unchanged, and only `reference` back to `standard`.",
+		Rules:    []string{"NTE-019"},
 	},
 	{
 		Code:     "RD023",
@@ -663,6 +705,7 @@ var codeTable = []CodeInfo{
 		Title:    "added_by not a listed contributor",
 		Summary:  "The Realm declares `contributors` and the `added_by` of a new rule, new note or new Realm Note names none of them (CTRB-005). A sub-realm uses its parent's list (CTRB-006). A value that is not a contributor identifier is left to RL032 or RM030. For Realm Notes, `CompareRealms` takes the lists from base only, and `CompareDir` does the same for entity files, by realm ID: the ID base declares at the manifest's path, or head's for a new manifest; a sub-realm is one its parent lists in base, or a Realm base doesn't hold, which takes the list of its nearest ancestor base holds, however many new Realms lie between; a Realm that declares none, or whose base manifest doesn't parse, uses the `WithContributors` list; when the change sets another ID, the author must be listed for both Realms.",
 		Fix:      "Set `added_by` to a contributor the Realm lists, or add the contributor to `realm.contributors` of the top-level Realm.",
+		Rules:    []string{"CTRB-005"},
 	},
 	{
 		Code:     "RD024",
@@ -671,6 +714,7 @@ var codeTable = []CodeInfo{
 		Title:    "Supersedes changed on or after leaving Draft",
 		Summary:  "`supersedes` was added, removed or retargeted on a rule that has left Draft (RUL-007) or in the change in which it leaves Draft (RUL-031).",
 		Fix:      "Restore `supersedes`. On a Draft rule, change it in its own change before the state change. To replace a different rule once it has left Draft, add a new rule with `strspc rule supersede`.",
+		Rules:    []string{"RUL-031"},
 	},
 	{
 		Code:     "RD025",
@@ -679,6 +723,7 @@ var codeTable = []CodeInfo{
 		Title:    "Structured note changed after Draft",
 		Summary:  "A `structured` note was added, changed or retyped on a rule that has left Draft (NTE-041).",
 		Fix:      "Restore the note. To change the structured form, supersede the rule with a new one.",
+		Rules:    []string{"NTE-041"},
 	},
 	{
 		Code:     "RD026",
@@ -687,6 +732,7 @@ var codeTable = []CodeInfo{
 		Title:    "Clause changed on or after leaving Draft",
 		Summary:  "`clause` was added, removed or changed on a rule that has left Draft (RUL-007) or in the change in which it leaves Draft (RUL-031), whatever the kind of its Realm.",
 		Fix:      "Restore `clause`. On a Draft, change it and the state in separate changes. After Draft, add a new rule; in a Standard Realm a fix keeps the clause of the rule it supersedes (STDRLM-012).",
+		Rules:    []string{"RUL-031"},
 	},
 	{
 		Code:     "RD027",
@@ -695,6 +741,7 @@ var codeTable = []CodeInfo{
 		Title:    "Profiles changed on or after leaving Draft",
 		Summary:  "`profiles` was added, removed, reordered or changed on a rule that has left Draft (RUL-007) or in the change in which it leaves Draft (RUL-031), whatever the kind of its Realm.",
 		Fix:      "Restore `profiles`. On a Draft, change them and the state in separate changes. After Draft, supersede the rule with a new one.",
+		Rules:    []string{"RUL-031"},
 	},
 	{
 		Code:     "RD028",
@@ -711,6 +758,7 @@ var codeTable = []CodeInfo{
 		Title:    "Realm Note retyped or retargeted",
 		Summary:  "A Realm Note's `ref` changed, its type changed other than by withdrawing an exclusion to `reference` with its content unchanged, or a new `reference` has a `ref` (NTE-035).",
 		Fix:      "Restore the note. Withdraw an exclusion by changing only its type to `reference`, with a revision bump; to exclude another clause, add a new exclusion.",
+		Rules:    []string{"NTE-035"},
 	},
 	{
 		Code:     "RD030",
@@ -743,6 +791,7 @@ var codeTable = []CodeInfo{
 		Title:    "Override acknowledgement changed",
 		Summary:  "An `override_ack` note present in the base changed in a field other than its type: `content`, `rule_ref`, `added_by`, `added_at` or `revision` (NTE-044). Removing or retyping one is RD012.",
 		Fix:      "Restore the note as it was, and add a new `override_ack` note to acknowledge another revision. A rewrite of contributor identifiers leaves `override_ack` notes alone.",
+		Rules:    []string{"NTE-044"},
 	},
 	{
 		Code:     "RD034",
@@ -767,6 +816,7 @@ var codeTable = []CodeInfo{
 		Title:    "Scope note changed after Draft",
 		Summary:  "An `applies_to` note was added, changed or retyped to or from that type, or moved onto or off a rule, in or after the change in which the rule leaves Draft (NTE-048). Removing one is RD014.",
 		Fix:      "Restore the note as it was. To change where a rule applies, add a rule that supersedes it, with its own `applies_to` note added while it is in Draft.",
+		Rules:    []string{"NTE-048"},
 	},
 	{
 		Code:     "RD037",
@@ -783,6 +833,7 @@ var codeTable = []CodeInfo{
 		Title:    "Note too long",
 		Summary:  "A note or Realm Note of a type other than `structured` holds more than 800 Unicode code points after a change that added it or changed its content or type (NTE-050). A long note the change leaves as it is, or only moves to another rule or reattributes, is not reported; one retyped with its content as it was is, a `standard` note withdrawn to `reference` included.",
 		Fix:      "Shorten the note to 800 code points or fewer, or split what it says across several notes.",
+		Rules:    []string{"NTE-050"},
 	},
 	{
 		Code:     "RM001",
@@ -807,6 +858,7 @@ var codeTable = []CodeInfo{
 		Title:    "Missing _schema/ directory",
 		Summary:  "`_schema/` is missing, inaccessible, or not a directory.",
 		Fix:      "Create `_schema/` as a directory in the Realm, holding the schemas of the core version it pins.",
+		Rules:    []string{"RLM-003"},
 	},
 	{
 		Code:     "RM004",
@@ -815,6 +867,7 @@ var codeTable = []CodeInfo{
 		Title:    "Missing entity schema",
 		Summary:  "`_schema/entity.v1.schema.json` is missing or inaccessible.",
 		Fix:      "Add `_schema/entity.v1.schema.json`, copied from the `dev.steerspec.core` release the Realm pins.",
+		Rules:    []string{"RLM-003"},
 	},
 	{
 		Code:     "RM005",
@@ -831,6 +884,7 @@ var codeTable = []CodeInfo{
 		Title:    "Duplicate EUID in the Realm",
 		Summary:  "The same EUID appears in more than one entity or sub-entity of the realm.",
 		Fix:      "Rename one of the entities so that each EUID appears once in the Realm.",
+		Rules:    []string{"ENTUQID-003"},
 	},
 	{
 		Code:     "RM007",
@@ -887,6 +941,7 @@ var codeTable = []CodeInfo{
 		Title:    "Sub-realm sets a rule identifier format",
 		Summary:  "A sub-realm `realm.json` sets `rule_identifier_format`; a sub-realm inherits its parent's format (RLM-015, RLM-026).",
 		Fix:      "Remove `rule_identifier_format` from the sub-realm's `realm.json`, and set it on the parent if you need it.",
+		Rules:    []string{"RLM-026"},
 	},
 	{
 		Code:     "RM014",
@@ -919,6 +974,7 @@ var codeTable = []CodeInfo{
 		Title:    "Sub-realm sets a language",
 		Summary:  "A sub-realm `realm.json` sets `realm.language` (RLM-022); a sub-realm inherits its parent's language (RLM-018).",
 		Fix:      "Remove `language` from the sub-realm's `realm.json`, and set it on the parent if you need it.",
+		Rules:    []string{"RLM-022"},
 	},
 	{
 		Code:     "RM018",
@@ -927,6 +983,7 @@ var codeTable = []CodeInfo{
 		Title:    "Invalid realm standards entry",
 		Summary:  "An entry of `realm.standards` has a bad `id`, an unknown `relation`, a `url` that is not http or https, a `profile` without a `realm`, or the relation `implements` with neither a `version` nor a `realm`, or repeats an `id` (STDREF-002 to STDREF-004, STDREF-008, STDREF-019, STDREF-032). An `implements` reference with a `realm` and no `version` is left to RM027 (STDREF-018).",
 		Fix:      "Use a dot-separated lowercase `id`, a `relation` of `implements` or `derived_from`, and an absolute http or https `url`. Give an `implements` reference the `version` of the edition it claims. Give a `profile` only with the `realm` it is a profile of.",
+		Rules:    []string{"STDREF-002", "STDREF-003", "STDREF-004", "STDREF-008", "STDREF-019", "STDREF-032"},
 	},
 	{
 		Code:     "RM019",
@@ -935,6 +992,7 @@ var codeTable = []CodeInfo{
 		Title:    "Invalid realm contributor",
 		Summary:  "An entry of `realm.contributors` has an `id` that is not a contributor identifier `<idp>:<subject>` with an identity provider that core lists, or repeats an `id` (CTRB-001, CTRB-002).",
 		Fix:      "Write each `id` as `github:<login>`, and list each contributor once.",
+		Rules:    []string{"CTRB-001", "CTRB-002"},
 	},
 	{
 		Code:     "RM020",
@@ -943,6 +1001,7 @@ var codeTable = []CodeInfo{
 		Title:    "Sub-realm declares contributors",
 		Summary:  "A sub-realm `realm.json` declares `realm.contributors`, even empty or null; a sub-realm uses its parent's contributors (CTRB-006, CTRB-010).",
 		Fix:      "Remove `contributors` from the sub-realm's `realm.json`, and list the contributors on the parent.",
+		Rules:    []string{"CTRB-010"},
 	},
 	{
 		Code:     "RM021",
@@ -951,6 +1010,7 @@ var codeTable = []CodeInfo{
 		Title:    "Standard Realm field missing",
 		Summary:  "A `realm.json` that declares `kind` `standard` has no `edition`, `license` or `attribution` (STDRLM-002, STDRLM-003, STDRLM-015).",
 		Fix:      "Declare the `edition` of the standard, the SPDX `license` of its text and an `attribution` with `text` and `url` in `realm`.",
+		Rules:    []string{"STDRLM-002", "STDRLM-003", "STDRLM-015"},
 	},
 	{
 		Code:     "RM022",
@@ -967,6 +1027,7 @@ var codeTable = []CodeInfo{
 		Title:    "Invalid exclusion ref",
 		Summary:  "A Realm Note of type `exclusion` has no `ref`, a `ref` not of the form `<id>:<clause>`, or one whose `<id>` names no entry of `realm.standards` with a `realm` (NTE-034).",
 		Fix:      "Write the `ref` as `<id>:<clause>`, where `<id>` is a `realm.standards` entry that links its Standard Realm with `realm`.",
+		Rules:    []string{"NTE-034"},
 	},
 	{
 		Code:     "RM024",
@@ -999,6 +1060,7 @@ var codeTable = []CodeInfo{
 		Title:    "Standard version is not the linked edition",
 		Summary:  "A Standard Reference with a `realm` has no `version`, or, with a dependency fetcher, a `version` other than the `edition` of that Realm (STDREF-018).",
 		Fix:      "Set `version` to the `edition` the linked Standard Realm declares. The dependency's own `version` pins the transcription release, not the edition.",
+		Rules:    []string{"STDREF-032"},
 	},
 	{
 		Code:     "RM028",
@@ -1023,6 +1085,7 @@ var codeTable = []CodeInfo{
 		Title:    "Realm Note attribution",
 		Summary:  "The `added_by` of a Realm Note is not a contributor identifier `<idp>:<subject>` (CTRB-003).",
 		Fix:      "Write the contributor identifier, such as `github:<login>`.",
+		Rules:    []string{"CTRB-001", "CTRB-002", "CTRB-005"},
 	},
 	{
 		Code:     "RM031",
@@ -1039,6 +1102,7 @@ var codeTable = []CodeInfo{
 		Title:    "Sub-realm repeats a parent dependency",
 		Summary:  "A sub-realm `realm.json` declares a dependency whose `realm_id` its parent also declares, at the same version or another; a sub-realm inherits its parent's dependencies (RLM-014, RLM-027). The parent's entry wins when the tree is resolved or linted from the parent; RM014–RM016 still check the repeated entry itself, and a sub-realm handled on its own is judged as written.",
 		Fix:      "Remove the dependency from the sub-realm's `realm.json`. To move the whole tree to another version, change the parent's pin.",
+		Rules:    []string{"RLM-027"},
 	},
 	{
 		Code:     "RM033",
@@ -1047,6 +1111,7 @@ var codeTable = []CodeInfo{
 		Title:    "Number not written as digits only",
 		Summary:  "A number in a `realm.json`, the Realm's or a sub-realm's, is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RM001, or RM009 for a sub-realm).",
 		Fix:      "Write the number as decimal digits only, such as `0` for `-0`, then update the manifest's `hash` if it declares one.",
+		Rules:    []string{"RSTHSH-008"},
 	},
 	{
 		Code:     "RM034",
@@ -1055,6 +1120,7 @@ var codeTable = []CodeInfo{
 		Title:    "No core dependency",
 		Summary:  "A Realm that is neither `dev.steerspec.core` nor a sub-realm declares no dependency on `dev.steerspec.core` in its `realm.json` (RLM-031). A sub-realm inherits its parent's dependencies (RLM-014), so it is not reported, whether linted from its parent or on its own with its parent's manifest listing it.",
 		Fix:      "Add a `dependencies` entry for `dev.steerspec.core`, with the core release the Realm's files are validated against as `version` and a `source` naming the same release, such as `github://SteerSpec/strspc-rules@v<version>/rules/core`.",
+		Rules:    []string{"RLM-031"},
 	},
 	{
 		Code:     "RM035",
@@ -1127,6 +1193,7 @@ var codeTable = []CodeInfo{
 		Title:    "EUID collision between Realms",
 		Summary:  "An EUID collides between the parent realm and a dependency, or between two dependencies.",
 		Fix:      "Rename the entity in a Realm you own if the base doesn't hold it yet; rule-diff refuses removing one the base holds (RD005). Otherwise keep the earlier version of the dependency that brought the collision, or drop that dependency. For a collision with `dev.steerspec.core` only the earlier version remains, since a top-level Realm must depend on it (RLM-031).",
+		Rules:    []string{"RLM-006"},
 	},
 	{
 		Code:     "RR006",
@@ -1175,6 +1242,7 @@ var codeTable = []CodeInfo{
 		Title:    "EUID collision with a sub-realm",
 		Summary:  "An EUID in a sub-realm collides with the parent, a sibling sub-realm, or an effective dependency.",
 		Fix:      "Rename the entity in the sub-realm, or in another Realm you own, if the base doesn't hold it yet; rule-diff refuses removing one the base holds (RD005). Otherwise keep the earlier version of the dependency that brought the collision, or drop that dependency. For a collision with `dev.steerspec.core` only the earlier version remains, since a top-level Realm must depend on it (RLM-031).",
+		Rules:    []string{"RLM-006"},
 	},
 	{
 		Code:     "RR012",
@@ -1191,6 +1259,7 @@ var codeTable = []CodeInfo{
 		Title:    "Unresolved inherits target",
 		Summary:  "An `inherits` target cannot be resolved: no such entity, a qualifier that is not a dependency of the hop's Realm, a dependency that failed to resolve, or a short EUID that only exists in a dependency.",
 		Fix:      "Correct the target, qualify it with a Realm that is a dependency of this one, and fix any dependency that failed to resolve.",
+		Rules:    []string{"ENT-007"},
 	},
 	{
 		Code:     "RR014",
@@ -1199,6 +1268,7 @@ var codeTable = []CodeInfo{
 		Title:    "Inheritance chain invalid across Realms",
 		Summary:  "An inheritance chain, followed across Realms, is cyclic or longer than three hops.",
 		Fix:      "Change `inherits` so the chain visits no entity twice and ends within three hops.",
+		Rules:    []string{"ENT-008"},
 	},
 	{
 		Code:     "RR015",
@@ -1207,6 +1277,7 @@ var codeTable = []CodeInfo{
 		Title:    "Invalid overrides target",
 		Summary:  "The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, is not a rule of an entity that the entity inherits: the entity inherits nothing, or no inherited entity holds the target (RUL-037). A bare target that names no rule of the Realm tree but a rule of an inherited entity outside it is RR031 instead.",
 		Fix:      "Point `overrides` at a rule of an entity this entity inherits, and check that `inherits` is set.",
+		Rules:    []string{"RUL-037"},
 	},
 	{
 		Code:     "RR016",
@@ -1263,6 +1334,7 @@ var codeTable = []CodeInfo{
 		Title:    "Inheritance not permitted",
 		Summary:  "An entity inherits an entity whose visibility does not permit inheritance from its Realm (ENT-014, ENT-016).",
 		Fix:      "Inherit a different entity, or ask its owner to widen it. An `inherits` that has shipped can be removed once no rule is Published or Implemented (RD017).",
+		Rules:    []string{"ENT-016"},
 	},
 	{
 		Code:     "RR023",
@@ -1271,6 +1343,7 @@ var codeTable = []CodeInfo{
 		Title:    "Override not permitted",
 		Summary:  "A rule that is not Abandoned, Retired or Terminated overrides a rule, and the visibility of an entity from the inherited entity up to the rule's owner does not permit it from the declaring Realm, whatever the state of the target (ENT-013, ENT-014, ENT-019).",
 		Fix:      "Supersede the rule without restating `overrides`, then retire it.",
+		Rules:    []string{"ENT-019"},
 	},
 	{
 		Code:     "RR024",
@@ -1279,6 +1352,7 @@ var codeTable = []CodeInfo{
 		Title:    "Wider than the inherited entity",
 		Summary:  "An entity declares a `visibility` wider than that of the entity it inherits (ENT-015). An entity that declares none is never wider (ENT-011).",
 		Fix:      "Declare a `visibility` no wider than the inherited entity's.",
+		Rules:    []string{"ENT-015"},
 	},
 	{
 		Code:     "RR025",
@@ -1295,6 +1369,7 @@ var codeTable = []CodeInfo{
 		Title:    "Wider than the containing entity, through inheritance",
 		Summary:  "A sub-entity declares a `visibility` wider than the effective visibility of the entity containing it, which that entity, or one containing it, takes from the entity it inherits (ENT-011, ENT-018). Without inheritance rule-lint reports it (RL024).",
 		Fix:      "Declare a `visibility` no wider than the containing entity's.",
+		Rules:    []string{"ENT-018"},
 	},
 	{
 		Code:     "RR027",
@@ -1311,6 +1386,7 @@ var codeTable = []CodeInfo{
 		Title:    "Override of a Draft rule",
 		Summary:  "A Published or Implemented rule, a superseded one included, overrides a rule that is Draft in an inherited entity (RUL-028). A Draft rule is not inherited and its text may still change. A Draft override of a Draft rule is RR016.",
 		Fix:      "Keep the override in Draft until its target is Published; inside one Realm tree both may be Published in the same change. Once the override is past Draft, publish the target or pin a dependency version where it is Published; failing that, retire an Implemented override, or supersede a Published one and terminate it once the successor is Published, which takes two changes.",
+		Rules:    []string{"RUL-028"},
 	},
 	{
 		Code:     "RR029",
@@ -1319,6 +1395,7 @@ var codeTable = []CodeInfo{
 		Title:    "Override of an override",
 		Summary:  "A rule that is not Abandoned, Retired or Terminated, a Draft or superseded one included, overrides a rule of an inherited entity that itself declares `overrides`, whatever its state (RUL-026). It is reported on top of RR016, RR027 or RR028 when the target also fails one of them. `rule-lint` reports the same for a target in the scanned files (RL057), so a plain lint sees it too.",
 		Fix:      "Keep the requirement in a rule that declares no `overrides`: a Draft override can drop it; past Draft, supersede the override with such a rule, then retire an Implemented override or terminate a Published one once the successor is Published. Only the target's own entity can change the target, by superseding it (RUL-026).",
+		Rules:    []string{"RUL-026"},
 	},
 	{
 		Code:     "RR030",
@@ -1335,6 +1412,7 @@ var codeTable = []CodeInfo{
 		Title:    "Unqualified override of a rule outside the Realm tree",
 		Summary:  "The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, is a bare `<EUID>-NNN` that names no rule of the Realm tree, but an inherited entity outside the tree holds a rule of that ID: a target outside the declaring entity's Realm tree must be qualified, `<realm-id>:<EUID>-NNN` (RUL-043). It is reported instead of RR015.",
 		Fix:      "Write the target with the realm id the message names, as in `<realm-id>:<EUID>-NNN`. A Draft rule can be edited; past Draft, supersede the rule with one that declares the qualified target.",
+		Rules:    []string{"RUL-043"},
 	},
 	{
 		Code:     "RSV000",
