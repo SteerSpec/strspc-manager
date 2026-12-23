@@ -246,7 +246,7 @@ var codeTable = []CodeInfo{
 		Title:    "Invalid standards entry",
 		Summary:  "An entry of `entity.standards` has a bad `id`, an unknown `relation`, a `url` that is not http or https, a `profile` without a `realm`, or the relation `implements` with neither a `version` nor a `realm`, or repeats an `id` (STDREF-002 to STDREF-004, STDREF-008, STDREF-019, STDREF-032). An `implements` reference with a `realm` and no `version` is left to RM027 (STDREF-018).",
 		Fix:      "Use a dot-separated lowercase `id`, a `relation` of `implements` or `derived_from`, and an absolute http or https `url`. Give an `implements` reference the `version` of the edition it claims. Give a `profile` only with the `realm` it is a profile of.",
-		Rules:    []string{"STDREF-002", "STDREF-003", "STDREF-004", "STDREF-019"},
+		Rules:    []string{"STDREF-002", "STDREF-003", "STDREF-004", "STDREF-008", "STDREF-019", "STDREF-032"},
 	},
 	{
 		Code:     "RL029",
@@ -282,7 +282,7 @@ var codeTable = []CodeInfo{
 		Title:    "added_by not a contributor identifier",
 		Summary:  "The `added_by` of a rule or note is not a contributor identifier `<idp>:<subject>` with an identity provider that core lists (CTRB-003, CTRB-001, CTRB-002). An `@handle` or an email address is an Error.",
 		Fix:      "Rewrite `added_by` as a contributor identifier such as `github:<login>`; `@login` becomes `github:login`. The CLI's migration command rewrites a whole Realm and keeps the hashes valid.",
-		Rules:    []string{"CTRB-002", "CTRB-005"},
+		Rules:    []string{"CTRB-001", "CTRB-002", "CTRB-005"},
 	},
 	{
 		Code:     "RL033",
@@ -983,7 +983,7 @@ var codeTable = []CodeInfo{
 		Title:    "Invalid realm standards entry",
 		Summary:  "An entry of `realm.standards` has a bad `id`, an unknown `relation`, a `url` that is not http or https, a `profile` without a `realm`, or the relation `implements` with neither a `version` nor a `realm`, or repeats an `id` (STDREF-002 to STDREF-004, STDREF-008, STDREF-019, STDREF-032). An `implements` reference with a `realm` and no `version` is left to RM027 (STDREF-018).",
 		Fix:      "Use a dot-separated lowercase `id`, a `relation` of `implements` or `derived_from`, and an absolute http or https `url`. Give an `implements` reference the `version` of the edition it claims. Give a `profile` only with the `realm` it is a profile of.",
-		Rules:    []string{"STDREF-002", "STDREF-003", "STDREF-004", "STDREF-019"},
+		Rules:    []string{"STDREF-002", "STDREF-003", "STDREF-004", "STDREF-008", "STDREF-019", "STDREF-032"},
 	},
 	{
 		Code:     "RM019",
@@ -992,7 +992,7 @@ var codeTable = []CodeInfo{
 		Title:    "Invalid realm contributor",
 		Summary:  "An entry of `realm.contributors` has an `id` that is not a contributor identifier `<idp>:<subject>` with an identity provider that core lists, or repeats an `id` (CTRB-001, CTRB-002).",
 		Fix:      "Write each `id` as `github:<login>`, and list each contributor once.",
-		Rules:    []string{"CTRB-002"},
+		Rules:    []string{"CTRB-001", "CTRB-002"},
 	},
 	{
 		Code:     "RM020",
@@ -1060,6 +1060,7 @@ var codeTable = []CodeInfo{
 		Title:    "Standard version is not the linked edition",
 		Summary:  "A Standard Reference with a `realm` has no `version`, or, with a dependency fetcher, a `version` other than the `edition` of that Realm (STDREF-018).",
 		Fix:      "Set `version` to the `edition` the linked Standard Realm declares. The dependency's own `version` pins the transcription release, not the edition.",
+		Rules:    []string{"STDREF-032"},
 	},
 	{
 		Code:     "RM028",
@@ -1084,7 +1085,7 @@ var codeTable = []CodeInfo{
 		Title:    "Realm Note attribution",
 		Summary:  "The `added_by` of a Realm Note is not a contributor identifier `<idp>:<subject>` (CTRB-003).",
 		Fix:      "Write the contributor identifier, such as `github:<login>`.",
-		Rules:    []string{"CTRB-002", "CTRB-005"},
+		Rules:    []string{"CTRB-001", "CTRB-002", "CTRB-005"},
 	},
 	{
 		Code:     "RM031",

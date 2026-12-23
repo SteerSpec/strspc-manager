@@ -807,10 +807,11 @@ A rule is decided when `rule-lint` (through `LintRealm`) and `realm-lint` ran ov
 - `realm-resolve` decides over the Realm tree it resolved.
 - `rule-diff` decides through `CompareDir`, which compares the entity files as well as the Realms. Its codes decide the change it compared, not the state the files were in before it.
 
-Only Error codes that need no fetcher list rules: a Warning, or a check skipped for want of a fetcher, would leave the rule unenforced. A rule whose violations the checks find only in part lists no code, so the evaluator still judges it. RUL-007 is one, since `rule-diff` doesn't compare `added_at`, and so is STDRLM-017, since a Draft rule that supersedes a missing rule gets only a Warning.
+No code decides a rule alone: the codes that list it decide it together, such as RD023, which checks that a new `added_by` names a listed contributor, with RD011 for an empty one and RL032 and RM030 for one that isn't an identifier. Only Error codes list rules, each only for a part of its check that needs no fetcher: a Warning, or a check skipped for want of a fetcher, would leave the rule unenforced. A rule whose violations the checks find only in part lists no code, so the evaluator still judges it. RUL-007 is one, since `rule-diff` doesn't compare `added_at`, and so is STDRLM-017, since a Draft rule that supersedes a missing rule gets only a Warning.
 
 | Rule | Codes |
 |------|-------|
+| CTRB-001 | RL032, RM019, RM030 |
 | CTRB-002 | RL032, RM019, RM030 |
 | CTRB-005 | RD011, RD023, RL032, RM030 |
 | CTRB-010 | RM020 |
@@ -880,7 +881,9 @@ Only Error codes that need no fetcher list rules: a Warning, or a check skipped 
 | STDREF-002 | RL028, RM018 |
 | STDREF-003 | RL028, RM018 |
 | STDREF-004 | RL028, RM018 |
+| STDREF-008 | RL028, RM018 |
 | STDREF-019 | RL028, RM018 |
+| STDREF-032 | RL028, RM018, RM027 |
 | STDRLM-002 | RM021 |
 | STDRLM-003 | RM021 |
 | STDRLM-008 | RL035 |

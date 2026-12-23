@@ -24,8 +24,9 @@ type CodeInfo struct {
 	Summary string `json:"summary"`
 	// Fix tells the reader how to resolve the finding.
 	Fix string `json:"fix"`
-	// Rules lists, sorted, the core rules whose violations this code reports,
-	// alone or with the other codes that list the same rule. A rule is decided
+	// Rules lists, sorted, the core rules whose violations this code reports.
+	// No code decides a rule alone: the codes that list it decide it together,
+	// each reporting part of its violations. A rule is decided
 	// when rule-lint (LintRealm) and realm-lint ran over the whole Realm tree,
 	// so did the module of every other code that lists it (realm-resolve over
 	// the tree it resolved, rule-diff through CompareDir), and none of them
@@ -34,8 +35,9 @@ type CodeInfo struct {
 	// the other checks rely on what they report, such as a manifest that
 	// doesn't load or an ID used twice. rule-diff's codes decide the change it
 	// compared, not the state the files were in before it. Only Error codes
-	// that need no fetcher list rules: a Warning, or a check skipped for want
-	// of a fetcher, would leave the rule unenforced. docs/SPEC.md repeats the
+	// list rules, each only for a part of its check that needs no fetcher: a
+	// Warning, or a check skipped for want of a fetcher, would leave the rule
+	// unenforced. docs/SPEC.md repeats the
 	// mapping under "Rules the static checks decide".
 	Rules []string `json:"rules,omitempty"`
 	// Retired reports that the check was removed and the code stays reserved.
