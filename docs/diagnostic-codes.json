@@ -24,6 +24,10 @@
     "title": "Invalid Draft rule edit",
     "summary": "A Draft rule's body, `overrides`, `supersedes`, `clause` or `profiles` was edited without incrementing the revision by exactly 1, however many of them changed (RUL-027), or its body or `overrides` changed in the change in which it leaves Draft (RUL-031). An `override_ack` note names the revision it acknowledges (RUL-022), so the target can't change under it.",
     "fix": "Edit the rule in its own change, apart from any state change, and raise the revision by exactly 1, once for the change. `strspc rule update` does this for the body; the CLI sets `overrides` only on a new rule.",
+    "rules": [
+      "RUL-027",
+      "RUL-031"
+    ],
     "retired": false
   },
   {
@@ -42,6 +46,14 @@
     "title": "Illegal state transition",
     "summary": "A state transition is not allowed by the state machine (§3.2), or a Published rule went to `T` while no rule that supersedes it is Published or later (RULST-012), outside a Standard Realm (§3.2).",
     "fix": "Use only D→P, D→A, P→I, I→R and R→T, plus P→T for a Published rule that a Published or later rule supersedes; `A` and `T` are final. `strspc rule promote`, `retire`, `terminate` and `abandon` apply these.",
+    "rules": [
+      "RULST-002",
+      "RULST-016",
+      "RULST-017",
+      "RULST-018",
+      "RULST-019",
+      "RULST-020"
+    ],
     "retired": false
   },
   {
@@ -51,6 +63,16 @@
     "title": "Invalid new rule",
     "summary": "A new rule has revision ≠ 0 or state ≠ `D`, or new rule numbers are not consecutive.",
     "fix": "Add rules with `strspc rule add`, which starts them at revision 0 in state `D` with the next number.",
+    "rules": [
+      "RUL-027",
+      "RULST-002",
+      "RULST-003",
+      "RULST-016",
+      "RULST-017",
+      "RULST-018",
+      "RULST-019",
+      "RULST-020"
+    ],
     "retired": false
   },
   {
@@ -60,6 +82,10 @@
     "title": "Deleted content",
     "summary": "A rule, sub-entity or entity file present in the base version was deleted. A file with a top-level `realm` key and no entity content holds no rules, so deleting it is not RD005.",
     "fix": "Restore what was deleted. To end a rule, abandon it from Draft with `strspc rule abandon` or take it to `T` with `strspc rule retire`.",
+    "rules": [
+      "RUL-038",
+      "RUL-039"
+    ],
     "retired": false
   },
   {
@@ -78,6 +104,9 @@
     "title": "Rule set version not raised",
     "summary": "`rule_set.version` is not valid semver or not strictly higher than the base version (RSTVRS-005). Checked for the file's Entity whenever the file changed, and for each contained Entity, matched by its path of IDs, whose Rule Set Hash changed, with RD009 for its timestamp: the hash covers the Entities it contains, so an edit raises each Entity above it too.",
     "fix": "Set `rule_set.version` to a valid semantic version above the base version.",
+    "rules": [
+      "RSTVRS-005"
+    ],
     "retired": false
   },
   {
@@ -96,6 +125,9 @@
     "title": "Rule set timestamp unchanged",
     "summary": "`rule_set.timestamp` is unchanged from the base version, or `rule_set.version` rises and the timestamp is not a later time than the base's, compared as instants (RSTVRS-007). When either timestamp is not an RFC 3339 time, only the change is checked.",
     "fix": "Set `rule_set.timestamp` to the time of the change, later than the base's. `strspc rule` and `strspc note` commands do this.",
+    "rules": [
+      "RSTVRS-007"
+    ],
     "retired": false
   },
   {
@@ -105,6 +137,9 @@
     "title": "Rule number reused",
     "summary": "A new rule reuses a rule number present in the base version.",
     "fix": "Give the new rule the next unused number. `strspc rule add` picks it.",
+    "rules": [
+      "RUL-003"
+    ],
     "retired": false
   },
   {
@@ -114,6 +149,9 @@
     "title": "Missing added_by",
     "summary": "A new rule or new note has an empty `added_by`.",
     "fix": "Set `added_by` to the contributor's identifier, such as `github:<login>`.",
+    "rules": [
+      "CTRB-005"
+    ],
     "retired": false
   },
   {
@@ -123,6 +161,10 @@
     "title": "Append-only note removed or retyped",
     "summary": "An append-only note (`changelog`, `supersedes`, `extends`, `related`, `override_ack`) was removed or retyped.",
     "fix": "Restore the note as it was, and add a new note for any correction.",
+    "rules": [
+      "NTE-009",
+      "NTE-044"
+    ],
     "retired": false
   },
   {
@@ -132,6 +174,9 @@
     "title": "Note revision out of step",
     "summary": "A note's content or type changed without its revision incrementing by exactly 1, or its revision changed without a content or type change.",
     "fix": "Raise the note's revision by exactly 1 with each content or type change, and leave it alone otherwise. `strspc note update` does this.",
+    "rules": [
+      "NTE-008"
+    ],
     "retired": false
   },
   {
@@ -141,6 +186,12 @@
     "title": "Note removed",
     "summary": "A note that is not append-only and is present in the base version was removed.",
     "fix": "Restore the note. Revise it with `strspc note update` instead of removing it.",
+    "rules": [
+      "NTE-009",
+      "NTE-019",
+      "NTE-035",
+      "NTE-048"
+    ],
     "retired": false
   },
   {
@@ -150,6 +201,9 @@
     "title": "Invalid new note revision",
     "summary": "A new note has revision ≠ 0.",
     "fix": "Set the new note's revision to 0, or add it with `strspc note add`.",
+    "rules": [
+      "NTE-008"
+    ],
     "retired": false
   },
   {
@@ -204,6 +258,10 @@
     "title": "Revision moved without a body change",
     "summary": "A rule's `revision` changed with no edit to it: an edit is a change to the body, or one to the `overrides`, `supersedes`, `clause` or `profiles` of a Draft rule, by one revision (RUL-027). A note never moves it (NTE-018).",
     "fix": "Restore the revision. It counts edits to the rule, and a note never moves it.",
+    "rules": [
+      "NTE-018",
+      "RUL-027"
+    ],
     "retired": false
   },
   {
@@ -213,6 +271,9 @@
     "title": "Standard note retyped",
     "summary": "A note changed to or from type `standard` other than through `reference`, or a withdrawal to `reference` changed its content (NTE-017, NTE-019).",
     "fix": "Retype a `standard` note only to `reference`, with its content unchanged, and only `reference` back to `standard`.",
+    "rules": [
+      "NTE-019"
+    ],
     "retired": false
   },
   {
@@ -222,6 +283,9 @@
     "title": "added_by not a listed contributor",
     "summary": "The Realm declares `contributors` and the `added_by` of a new rule, new note or new Realm Note names none of them (CTRB-005). A sub-realm uses its parent's list (CTRB-006). A value that is not a contributor identifier is left to RL032 or RM030. For Realm Notes, `CompareRealms` takes the lists from base only, and `CompareDir` does the same for entity files, by realm ID: the ID base declares at the manifest's path, or head's for a new manifest; a sub-realm is one its parent lists in base, or a Realm base doesn't hold, which takes the list of its nearest ancestor base holds, however many new Realms lie between; a Realm that declares none, or whose base manifest doesn't parse, uses the `WithContributors` list; when the change sets another ID, the author must be listed for both Realms.",
     "fix": "Set `added_by` to a contributor the Realm lists, or add the contributor to `realm.contributors` of the top-level Realm.",
+    "rules": [
+      "CTRB-005"
+    ],
     "retired": false
   },
   {
@@ -231,6 +295,9 @@
     "title": "Supersedes changed on or after leaving Draft",
     "summary": "`supersedes` was added, removed or retargeted on a rule that has left Draft (RUL-007) or in the change in which it leaves Draft (RUL-031).",
     "fix": "Restore `supersedes`. On a Draft rule, change it in its own change before the state change. To replace a different rule once it has left Draft, add a new rule with `strspc rule supersede`.",
+    "rules": [
+      "RUL-031"
+    ],
     "retired": false
   },
   {
@@ -240,6 +307,9 @@
     "title": "Structured note changed after Draft",
     "summary": "A `structured` note was added, changed or retyped on a rule that has left Draft (NTE-041).",
     "fix": "Restore the note. To change the structured form, supersede the rule with a new one.",
+    "rules": [
+      "NTE-041"
+    ],
     "retired": false
   },
   {
@@ -249,6 +319,9 @@
     "title": "Clause changed on or after leaving Draft",
     "summary": "`clause` was added, removed or changed on a rule that has left Draft (RUL-007) or in the change in which it leaves Draft (RUL-031), whatever the kind of its Realm.",
     "fix": "Restore `clause`. On a Draft, change it and the state in separate changes. After Draft, add a new rule; in a Standard Realm a fix keeps the clause of the rule it supersedes (STDRLM-012).",
+    "rules": [
+      "RUL-031"
+    ],
     "retired": false
   },
   {
@@ -258,6 +331,9 @@
     "title": "Profiles changed on or after leaving Draft",
     "summary": "`profiles` was added, removed, reordered or changed on a rule that has left Draft (RUL-007) or in the change in which it leaves Draft (RUL-031), whatever the kind of its Realm.",
     "fix": "Restore `profiles`. On a Draft, change them and the state in separate changes. After Draft, supersede the rule with a new one.",
+    "rules": [
+      "RUL-031"
+    ],
     "retired": false
   },
   {
@@ -276,6 +352,9 @@
     "title": "Realm Note retyped or retargeted",
     "summary": "A Realm Note's `ref` changed, its type changed other than by withdrawing an exclusion to `reference` with its content unchanged, or a new `reference` has a `ref` (NTE-035).",
     "fix": "Restore the note. Withdraw an exclusion by changing only its type to `reference`, with a revision bump; to exclude another clause, add a new exclusion.",
+    "rules": [
+      "NTE-035"
+    ],
     "retired": false
   },
   {
@@ -312,6 +391,9 @@
     "title": "Override acknowledgement changed",
     "summary": "An `override_ack` note present in the base changed in a field other than its type: `content`, `rule_ref`, `added_by`, `added_at` or `revision` (NTE-044). Removing or retyping one is RD012.",
     "fix": "Restore the note as it was, and add a new `override_ack` note to acknowledge another revision. A rewrite of contributor identifiers leaves `override_ack` notes alone.",
+    "rules": [
+      "NTE-044"
+    ],
     "retired": false
   },
   {
@@ -339,6 +421,9 @@
     "title": "Scope note changed after Draft",
     "summary": "An `applies_to` note was added, changed or retyped to or from that type, or moved onto or off a rule, in or after the change in which the rule leaves Draft (NTE-048). Removing one is RD014.",
     "fix": "Restore the note as it was. To change where a rule applies, add a rule that supersedes it, with its own `applies_to` note added while it is in Draft.",
+    "rules": [
+      "NTE-048"
+    ],
     "retired": false
   },
   {
@@ -357,6 +442,9 @@
     "title": "Note too long",
     "summary": "A note or Realm Note of a type other than `structured` holds more than 800 Unicode code points after a change that added it or changed its content or type (NTE-050). A long note the change leaves as it is, or only moves to another rule or reattributes, is not reported; one retyped with its content as it was is, a `standard` note withdrawn to `reference` included.",
     "fix": "Shorten the note to 800 code points or fewer, or split what it says across several notes.",
+    "rules": [
+      "NTE-050"
+    ],
     "retired": false
   },
   {
@@ -537,6 +625,11 @@
     "title": "Malformed EUID",
     "summary": "The EUID is not 3–18 upper-case letters A to Z and digits (ENTUQID-001, ENTUQID-004).",
     "fix": "Use an entity ID of 3 to 18 upper-case letters and digits, with no separators, and change the rule IDs to match.",
+    "rules": [
+      "ENTUQID-001",
+      "ENTUQID-002",
+      "ENTUQID-004"
+    ],
     "retired": false
   },
   {
@@ -555,6 +648,9 @@
     "title": "Rule numbers out of sequence",
     "summary": "Rule numbers are duplicated or not sequential from 001.",
     "fix": "Number the rules from 001 with no gaps or repeats. Restore a deleted rule rather than renumbering the others.",
+    "rules": [
+      "RUL-003"
+    ],
     "retired": false
   },
   {
@@ -600,6 +696,10 @@
     "title": "Unknown note type",
     "summary": "A note type is outside the closed enum.",
     "fix": "Use one of `rationale`, `example`, `counter_example`, `reference`, `applies_to`, `changelog`, `clarification`, `deprecation_notice`, `supersedes`, `extends`, `related`, `standard`, `structured` or `override_ack`.",
+    "rules": [
+      "NTE-032",
+      "NTE-049"
+    ],
     "retired": false
   },
   {
@@ -609,6 +709,9 @@
     "title": "Invalid rule set hash",
     "summary": "A `rule_set.hash`, of the file's Entity or of a contained Entity at any depth, is malformed, cannot be computed, or differs from the Blake3 hash of that Entity's JSON.",
     "fix": "Run `strspc entity rehash <EUID>`. Make later changes through `strspc rule` and `strspc note`, which keep the hash valid.",
+    "rules": [
+      "RSTHSH-007"
+    ],
     "retired": false
   },
   {
@@ -627,6 +730,9 @@
     "title": "Invalid rule set version",
     "summary": "`rule_set.version` is not valid semver.",
     "fix": "Set `rule_set.version` to a semantic version such as `1.2.0`.",
+    "rules": [
+      "RSTVRS-001"
+    ],
     "retired": false
   },
   {
@@ -645,6 +751,9 @@
     "title": "Note numbers out of sequence",
     "summary": "Note numbers under a rule are duplicated or not sequential from 01.",
     "fix": "Number the notes under each rule from 01 with no gaps or repeats.",
+    "rules": [
+      "NTE-011"
+    ],
     "retired": false
   },
   {
@@ -672,6 +781,9 @@
     "title": "Inheritance chain invalid",
     "summary": "An `inherits` chain followed through the scanned files (or, for a single file, through its own entities), reading a target qualified with a Realm of those files as its bare EUID, is cyclic or longer than three hops.",
     "fix": "Change `inherits` so the chain visits no entity twice and ends within three hops.",
+    "rules": [
+      "ENT-008"
+    ],
     "retired": false
   },
   {
@@ -726,6 +838,9 @@
     "title": "Sub-entity wider than its container",
     "summary": "A sub-entity declares a `visibility` wider than the effective visibility of the entity containing it (ENT-018).",
     "fix": "Narrow the sub-entity, or remove the field to take the container's visibility.",
+    "rules": [
+      "ENT-018"
+    ],
     "retired": false
   },
   {
@@ -762,6 +877,12 @@
     "title": "Invalid standards entry",
     "summary": "An entry of `entity.standards` has a bad `id`, an unknown `relation`, a `url` that is not http or https, a `profile` without a `realm`, or the relation `implements` with neither a `version` nor a `realm`, or repeats an `id` (STDREF-002 to STDREF-004, STDREF-008, STDREF-019, STDREF-032). An `implements` reference with a `realm` and no `version` is left to RM027 (STDREF-018).",
     "fix": "Use a dot-separated lowercase `id`, a `relation` of `implements` or `derived_from`, and an absolute http or https `url`. Give an `implements` reference the `version` of the edition it claims. Give a `profile` only with the `realm` it is a profile of.",
+    "rules": [
+      "STDREF-002",
+      "STDREF-003",
+      "STDREF-004",
+      "STDREF-019"
+    ],
     "retired": false
   },
   {
@@ -771,6 +892,9 @@
     "title": "Malformed standard note",
     "summary": "The content of a `standard` note is not `<id>:<clause>`, where the clause is printable with no space around it (NTE-014).",
     "fix": "Write the standard's `id`, a colon and a clause that is not blank.",
+    "rules": [
+      "NTE-014"
+    ],
     "retired": false
   },
   {
@@ -780,6 +904,9 @@
     "title": "Duplicate standard note",
     "summary": "A rule holds two `standard` notes with the same content (NTE-015).",
     "fix": "Keep one note. To withdraw the other, retype it to `reference`.",
+    "rules": [
+      "NTE-015"
+    ],
     "retired": false
   },
   {
@@ -789,6 +916,10 @@
     "title": "Undeclared standard",
     "summary": "The `<id>` of a `standard` note matches no reference declared by the entity, an entity containing it, its Realm or that Realm's parent (NTE-016).",
     "fix": "Declare the standard in a `standards` array, or fix the `id`. An `inherits` declaration passes on no references.",
+    "rules": [
+      "NTE-014",
+      "NTE-016"
+    ],
     "retired": false
   },
   {
@@ -798,6 +929,10 @@
     "title": "added_by not a contributor identifier",
     "summary": "The `added_by` of a rule or note is not a contributor identifier `<idp>:<subject>` with an identity provider that core lists (CTRB-003, CTRB-001, CTRB-002). An `@handle` or an email address is an Error.",
     "fix": "Rewrite `added_by` as a contributor identifier such as `github:<login>`; `@login` becomes `github:login`. The CLI's migration command rewrites a whole Realm and keeps the hashes valid.",
+    "rules": [
+      "CTRB-002",
+      "CTRB-005"
+    ],
     "retired": false
   },
   {
@@ -816,6 +951,9 @@
     "title": "Clause outside a Standard Realm",
     "summary": "A rule of a Realm that is not a Standard Realm has a `clause` or `profiles` and is not Abandoned, Retired or Terminated (RUL-017).",
     "fix": "Remove `clause` and `profiles` from a Draft rule. A Published or Implemented rule can't be edited (RUL-007): supersede it with a rule that has neither, then terminate a Published rule once its successor is Published, or retire an Implemented one. If the Realm transcribes a standard, declare `kind` `standard` in its manifest instead. To map a rule to a clause, add a `standard` note.",
+    "rules": [
+      "RUL-017"
+    ],
     "retired": false
   },
   {
@@ -825,6 +963,9 @@
     "title": "Undeclared rule profile",
     "summary": "An entry of a rule's `profiles` is not in the `profiles` of its Standard Realm's manifest (STDRLM-008).",
     "fix": "Declare the profile in `realm.profiles`, or fix the name on the rule.",
+    "rules": [
+      "STDRLM-008"
+    ],
     "retired": false
   },
   {
@@ -861,6 +1002,9 @@
     "title": "Rule superseded twice",
     "summary": "More than one rule that is not Abandoned supersedes the same rule of a Standard Realm (STDRLM-016).",
     "fix": "Abandon the competing fixes until one is left.",
+    "rules": [
+      "STDRLM-016"
+    ],
     "retired": false
   },
   {
@@ -888,6 +1032,9 @@
     "title": "Malformed structured note",
     "summary": "The content of a `structured` note is not `<format>:<payload>` with neither part blank (NTE-037).",
     "fix": "Write the format, a colon and a payload that is not blank.",
+    "rules": [
+      "NTE-037"
+    ],
     "retired": false
   },
   {
@@ -897,6 +1044,9 @@
     "title": "Second structured note",
     "summary": "A rule holds more than one `structured` note (NTE-040).",
     "fix": "Keep one note. To withdraw the other, retype it to `reference`.",
+    "rules": [
+      "NTE-040"
+    ],
     "retired": false
   },
   {
@@ -906,6 +1056,9 @@
     "title": "Acknowledgement on a rule that overrides nothing",
     "summary": "An `override_ack` note is on a rule that declares no `overrides` (NTE-043).",
     "fix": "Put the acknowledgement on the overriding rule, or retype the note to `reference` if it was added by mistake.",
+    "rules": [
+      "NTE-043"
+    ],
     "retired": false
   },
   {
@@ -933,6 +1086,9 @@
     "title": "Standard Realm rule declares overrides",
     "summary": "A rule of a Standard Realm that is not Abandoned, Retired or Terminated declares `overrides` (STDRLM-022), whatever Rule it names, a Rule of another Standard Realm included. A Draft fix that supersedes a live rule is not exempt.",
     "fix": "Remove `overrides` from a Draft rule. A Published rule can't be edited (RUL-007): supersede it with a rule that declares no `overrides`; it is Terminated once that rule is Published (STDRLM-013).",
+    "rules": [
+      "STDRLM-022"
+    ],
     "retired": false
   },
   {
@@ -951,6 +1107,9 @@
     "title": "Rule Set hash is missing or null",
     "summary": "The `rule_set.hash` of the file's Entity, or of a contained Entity at any depth, is missing or null; it must be the Rule Set Hash of its Entity (RSTHSH-007).",
     "fix": "Write the hashes with `strspc entity rehash --all`.",
+    "rules": [
+      "RSTHSH-007"
+    ],
     "retired": false
   },
   {
@@ -960,6 +1119,9 @@
     "title": "Number not written as digits only",
     "summary": "A number in the Entity file is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RL001).",
     "fix": "Write the number as decimal digits only, such as `0` for `-0`, then rehash the file with `strspc entity rehash`.",
+    "rules": [
+      "RSTHSH-008"
+    ],
     "retired": false
   },
   {
@@ -969,6 +1131,9 @@
     "title": "Superseded rule still Implemented",
     "summary": "An Implemented rule is superseded, named in `supersedes` by a Published, Implemented, Retired or Terminated rule (RUL-032), but none of its successors, the rules that name it in `supersedes` directly or through other rules that are not Abandoned, is Draft or Published (RULST-015).",
     "fix": "Retire the superseded rule, now that a successor has taken over, or give it a Draft or Published successor.",
+    "rules": [
+      "RULST-015"
+    ],
     "retired": false
   },
   {
@@ -978,6 +1143,9 @@
     "title": "Rule holds more than one applies_to note",
     "summary": "A rule holds two or more notes of type `applies_to`; a rule holds at most one (NTE-047).",
     "fix": "While the rule is Draft, keep one `applies_to` note that states the whole scope. Past Draft its `applies_to` notes can't change (NTE-048): supersede it with a rule that gets one `applies_to` note while it is Draft.",
+    "rules": [
+      "NTE-047"
+    ],
     "retired": false
   },
   {
@@ -987,6 +1155,10 @@
     "title": "Rule set timestamp not written as YYYY-MM-DDThh:mm:ssZ",
     "summary": "The `rule_set.timestamp` of the file's Entity, or of a contained Entity at any depth, is not a valid UTC time written as `YYYY-MM-DDThh:mm:ssZ` (RSTVRS-006), such as one with an offset, a fraction of a second or text after the seconds.",
     "fix": "Write the timestamp in UTC as `YYYY-MM-DDThh:mm:ssZ`, such as `2026-01-01T09:30:00Z`, then rehash the file with `strspc entity rehash`.",
+    "rules": [
+      "RSTVRS-006",
+      "RSTVRS-007"
+    ],
     "retired": false
   },
   {
@@ -996,6 +1168,9 @@
     "title": "Supersedes names a Draft or Abandoned rule",
     "summary": "A rule's `supersedes`, whatever the rule's state, names a Draft or Abandoned rule of its entity (RUL-033). A rule naming itself is RL055.",
     "fix": "While the rule is Draft, point `supersedes` at a rule that is Published or later, or clear it. Past Draft it can't change (RUL-007): publish the Draft rule it names. An Abandoned rule named by a rule that has left Draft can't be cleared.",
+    "rules": [
+      "RUL-033"
+    ],
     "retired": false
   },
   {
@@ -1005,6 +1180,9 @@
     "title": "Rule supersedes itself",
     "summary": "A rule, whatever its state, supersedes itself: following `supersedes` from it, directly or through other rules of its entity, leads back to it (RUL-034). A rule that only leads into such a loop is not reported.",
     "fix": "Clear or retarget the `supersedes` of a Draft rule on the loop. Past Draft `supersedes` can't change (RUL-007), so a loop of rules that have all left Draft can't be repaired in place.",
+    "rules": [
+      "RUL-034"
+    ],
     "retired": false
   },
   {
@@ -1014,6 +1192,9 @@
     "title": "Superseded rule still Published",
     "summary": "A Published rule is superseded (RULST-014): a Published, Implemented, Retired or Terminated rule names it in `supersedes` (RUL-032). A Published rule named only by a Draft or Abandoned rule is not superseded.",
     "fix": "Move the superseded rule to Terminated (RULST-012), in the change that publishes the rule that supersedes it, or to Implemented. `entityops.PromoteRuleWith` with `TerminateSuperseded` promotes the successor, Draft to Published or Published to Implemented, and terminates the superseded rule in the same change.",
+    "rules": [
+      "RULST-014"
+    ],
     "retired": false
   },
   {
@@ -1050,6 +1231,9 @@
     "title": "Missing _schema/ directory",
     "summary": "`_schema/` is missing, inaccessible, or not a directory.",
     "fix": "Create `_schema/` as a directory in the Realm, holding the schemas of the core version it pins.",
+    "rules": [
+      "RLM-003"
+    ],
     "retired": false
   },
   {
@@ -1059,6 +1243,9 @@
     "title": "Missing entity schema",
     "summary": "`_schema/entity.v1.schema.json` is missing or inaccessible.",
     "fix": "Add `_schema/entity.v1.schema.json`, copied from the `dev.steerspec.core` release the Realm pins.",
+    "rules": [
+      "RLM-003"
+    ],
     "retired": false
   },
   {
@@ -1077,6 +1264,9 @@
     "title": "Duplicate EUID in the Realm",
     "summary": "The same EUID appears in more than one entity or sub-entity of the realm.",
     "fix": "Rename one of the entities so that each EUID appears once in the Realm.",
+    "rules": [
+      "ENTUQID-003"
+    ],
     "retired": false
   },
   {
@@ -1140,6 +1330,9 @@
     "title": "Sub-realm sets a rule identifier format",
     "summary": "A sub-realm `realm.json` sets `rule_identifier_format`; a sub-realm inherits its parent's format (RLM-015, RLM-026).",
     "fix": "Remove `rule_identifier_format` from the sub-realm's `realm.json`, and set it on the parent if you need it.",
+    "rules": [
+      "RLM-026"
+    ],
     "retired": false
   },
   {
@@ -1176,6 +1369,9 @@
     "title": "Sub-realm sets a language",
     "summary": "A sub-realm `realm.json` sets `realm.language` (RLM-022); a sub-realm inherits its parent's language (RLM-018).",
     "fix": "Remove `language` from the sub-realm's `realm.json`, and set it on the parent if you need it.",
+    "rules": [
+      "RLM-022"
+    ],
     "retired": false
   },
   {
@@ -1185,6 +1381,12 @@
     "title": "Invalid realm standards entry",
     "summary": "An entry of `realm.standards` has a bad `id`, an unknown `relation`, a `url` that is not http or https, a `profile` without a `realm`, or the relation `implements` with neither a `version` nor a `realm`, or repeats an `id` (STDREF-002 to STDREF-004, STDREF-008, STDREF-019, STDREF-032). An `implements` reference with a `realm` and no `version` is left to RM027 (STDREF-018).",
     "fix": "Use a dot-separated lowercase `id`, a `relation` of `implements` or `derived_from`, and an absolute http or https `url`. Give an `implements` reference the `version` of the edition it claims. Give a `profile` only with the `realm` it is a profile of.",
+    "rules": [
+      "STDREF-002",
+      "STDREF-003",
+      "STDREF-004",
+      "STDREF-019"
+    ],
     "retired": false
   },
   {
@@ -1194,6 +1396,9 @@
     "title": "Invalid realm contributor",
     "summary": "An entry of `realm.contributors` has an `id` that is not a contributor identifier `<idp>:<subject>` with an identity provider that core lists, or repeats an `id` (CTRB-001, CTRB-002).",
     "fix": "Write each `id` as `github:<login>`, and list each contributor once.",
+    "rules": [
+      "CTRB-002"
+    ],
     "retired": false
   },
   {
@@ -1203,6 +1408,9 @@
     "title": "Sub-realm declares contributors",
     "summary": "A sub-realm `realm.json` declares `realm.contributors`, even empty or null; a sub-realm uses its parent's contributors (CTRB-006, CTRB-010).",
     "fix": "Remove `contributors` from the sub-realm's `realm.json`, and list the contributors on the parent.",
+    "rules": [
+      "CTRB-010"
+    ],
     "retired": false
   },
   {
@@ -1212,6 +1420,11 @@
     "title": "Standard Realm field missing",
     "summary": "A `realm.json` that declares `kind` `standard` has no `edition`, `license` or `attribution` (STDRLM-002, STDRLM-003, STDRLM-015).",
     "fix": "Declare the `edition` of the standard, the SPDX `license` of its text and an `attribution` with `text` and `url` in `realm`.",
+    "rules": [
+      "STDRLM-002",
+      "STDRLM-003",
+      "STDRLM-015"
+    ],
     "retired": false
   },
   {
@@ -1230,6 +1443,9 @@
     "title": "Invalid exclusion ref",
     "summary": "A Realm Note of type `exclusion` has no `ref`, a `ref` not of the form `<id>:<clause>`, or one whose `<id>` names no entry of `realm.standards` with a `realm` (NTE-034).",
     "fix": "Write the `ref` as `<id>:<clause>`, where `<id>` is a `realm.standards` entry that links its Standard Realm with `realm`.",
+    "rules": [
+      "NTE-034"
+    ],
     "retired": false
   },
   {
@@ -1293,6 +1509,10 @@
     "title": "Realm Note attribution",
     "summary": "The `added_by` of a Realm Note is not a contributor identifier `<idp>:<subject>` (CTRB-003).",
     "fix": "Write the contributor identifier, such as `github:<login>`.",
+    "rules": [
+      "CTRB-002",
+      "CTRB-005"
+    ],
     "retired": false
   },
   {
@@ -1311,6 +1531,9 @@
     "title": "Sub-realm repeats a parent dependency",
     "summary": "A sub-realm `realm.json` declares a dependency whose `realm_id` its parent also declares, at the same version or another; a sub-realm inherits its parent's dependencies (RLM-014, RLM-027). The parent's entry wins when the tree is resolved or linted from the parent; RM014–RM016 still check the repeated entry itself, and a sub-realm handled on its own is judged as written.",
     "fix": "Remove the dependency from the sub-realm's `realm.json`. To move the whole tree to another version, change the parent's pin.",
+    "rules": [
+      "RLM-027"
+    ],
     "retired": false
   },
   {
@@ -1320,6 +1543,9 @@
     "title": "Number not written as digits only",
     "summary": "A number in a `realm.json`, the Realm's or a sub-realm's, is written with a sign, a fraction or an exponent, such as `-0` or `-1`; a number must be decimal digits only (RSTHSH-008). In a field typed as an integer, a fraction or an exponent (`10.0`, `1e1`) fails the parse instead (RM001, or RM009 for a sub-realm).",
     "fix": "Write the number as decimal digits only, such as `0` for `-0`, then update the manifest's `hash` if it declares one.",
+    "rules": [
+      "RSTHSH-008"
+    ],
     "retired": false
   },
   {
@@ -1329,6 +1555,9 @@
     "title": "No core dependency",
     "summary": "A Realm that is neither `dev.steerspec.core` nor a sub-realm declares no dependency on `dev.steerspec.core` in its `realm.json` (RLM-031). A sub-realm inherits its parent's dependencies (RLM-014), so it is not reported, whether linted from its parent or on its own with its parent's manifest listing it.",
     "fix": "Add a `dependencies` entry for `dev.steerspec.core`, with the core release the Realm's files are validated against as `version` and a `source` naming the same release, such as `github://SteerSpec/strspc-rules@v<version>/rules/core`.",
+    "rules": [
+      "RLM-031"
+    ],
     "retired": false
   },
   {
@@ -1410,6 +1639,9 @@
     "title": "EUID collision between Realms",
     "summary": "An EUID collides between the parent realm and a dependency, or between two dependencies.",
     "fix": "Rename the entity in a Realm you own if the base doesn't hold it yet; rule-diff refuses removing one the base holds (RD005). Otherwise keep the earlier version of the dependency that brought the collision, or drop that dependency. For a collision with `dev.steerspec.core` only the earlier version remains, since a top-level Realm must depend on it (RLM-031).",
+    "rules": [
+      "RLM-006"
+    ],
     "retired": false
   },
   {
@@ -1464,6 +1696,9 @@
     "title": "EUID collision with a sub-realm",
     "summary": "An EUID in a sub-realm collides with the parent, a sibling sub-realm, or an effective dependency.",
     "fix": "Rename the entity in the sub-realm, or in another Realm you own, if the base doesn't hold it yet; rule-diff refuses removing one the base holds (RD005). Otherwise keep the earlier version of the dependency that brought the collision, or drop that dependency. For a collision with `dev.steerspec.core` only the earlier version remains, since a top-level Realm must depend on it (RLM-031).",
+    "rules": [
+      "RLM-006"
+    ],
     "retired": false
   },
   {
@@ -1482,6 +1717,9 @@
     "title": "Unresolved inherits target",
     "summary": "An `inherits` target cannot be resolved: no such entity, a qualifier that is not a dependency of the hop's Realm, a dependency that failed to resolve, or a short EUID that only exists in a dependency.",
     "fix": "Correct the target, qualify it with a Realm that is a dependency of this one, and fix any dependency that failed to resolve.",
+    "rules": [
+      "ENT-007"
+    ],
     "retired": false
   },
   {
@@ -1491,6 +1729,9 @@
     "title": "Inheritance chain invalid across Realms",
     "summary": "An inheritance chain, followed across Realms, is cyclic or longer than three hops.",
     "fix": "Change `inherits` so the chain visits no entity twice and ends within three hops.",
+    "rules": [
+      "ENT-008"
+    ],
     "retired": false
   },
   {
@@ -1500,6 +1741,9 @@
     "title": "Invalid overrides target",
     "summary": "The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, is not a rule of an entity that the entity inherits: the entity inherits nothing, or no inherited entity holds the target (RUL-037). A bare target that names no rule of the Realm tree but a rule of an inherited entity outside it is RR031 instead.",
     "fix": "Point `overrides` at a rule of an entity this entity inherits, and check that `inherits` is set.",
+    "rules": [
+      "RUL-037"
+    ],
     "retired": false
   },
   {
@@ -1563,6 +1807,9 @@
     "title": "Inheritance not permitted",
     "summary": "An entity inherits an entity whose visibility does not permit inheritance from its Realm (ENT-014, ENT-016).",
     "fix": "Inherit a different entity, or ask its owner to widen it. An `inherits` that has shipped can be removed once no rule is Published or Implemented (RD017).",
+    "rules": [
+      "ENT-016"
+    ],
     "retired": false
   },
   {
@@ -1572,6 +1819,9 @@
     "title": "Override not permitted",
     "summary": "A rule that is not Abandoned, Retired or Terminated overrides a rule, and the visibility of an entity from the inherited entity up to the rule's owner does not permit it from the declaring Realm, whatever the state of the target (ENT-013, ENT-014, ENT-019).",
     "fix": "Supersede the rule without restating `overrides`, then retire it.",
+    "rules": [
+      "ENT-019"
+    ],
     "retired": false
   },
   {
@@ -1581,6 +1831,9 @@
     "title": "Wider than the inherited entity",
     "summary": "An entity declares a `visibility` wider than that of the entity it inherits (ENT-015). An entity that declares none is never wider (ENT-011).",
     "fix": "Declare a `visibility` no wider than the inherited entity's.",
+    "rules": [
+      "ENT-015"
+    ],
     "retired": false
   },
   {
@@ -1599,6 +1852,9 @@
     "title": "Wider than the containing entity, through inheritance",
     "summary": "A sub-entity declares a `visibility` wider than the effective visibility of the entity containing it, which that entity, or one containing it, takes from the entity it inherits (ENT-011, ENT-018). Without inheritance rule-lint reports it (RL024).",
     "fix": "Declare a `visibility` no wider than the containing entity's.",
+    "rules": [
+      "ENT-018"
+    ],
     "retired": false
   },
   {
@@ -1617,6 +1873,9 @@
     "title": "Override of a Draft rule",
     "summary": "A Published or Implemented rule, a superseded one included, overrides a rule that is Draft in an inherited entity (RUL-028). A Draft rule is not inherited and its text may still change. A Draft override of a Draft rule is RR016.",
     "fix": "Keep the override in Draft until its target is Published; inside one Realm tree both may be Published in the same change. Once the override is past Draft, publish the target or pin a dependency version where it is Published; failing that, retire an Implemented override, or supersede a Published one and terminate it once the successor is Published, which takes two changes.",
+    "rules": [
+      "RUL-028"
+    ],
     "retired": false
   },
   {
@@ -1626,6 +1885,9 @@
     "title": "Override of an override",
     "summary": "A rule that is not Abandoned, Retired or Terminated, a Draft or superseded one included, overrides a rule of an inherited entity that itself declares `overrides`, whatever its state (RUL-026). It is reported on top of RR016, RR027 or RR028 when the target also fails one of them. `rule-lint` reports the same for a target in the scanned files (RL057), so a plain lint sees it too.",
     "fix": "Keep the requirement in a rule that declares no `overrides`: a Draft override can drop it; past Draft, supersede the override with such a rule, then retire an Implemented override or terminate a Published one once the successor is Published. Only the target's own entity can change the target, by superseding it (RUL-026).",
+    "rules": [
+      "RUL-026"
+    ],
     "retired": false
   },
   {
@@ -1644,6 +1906,9 @@
     "title": "Unqualified override of a rule outside the Realm tree",
     "summary": "The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, is a bare `<EUID>-NNN` that names no rule of the Realm tree, but an inherited entity outside the tree holds a rule of that ID: a target outside the declaring entity's Realm tree must be qualified, `<realm-id>:<EUID>-NNN` (RUL-043). It is reported instead of RR015.",
     "fix": "Write the target with the realm id the message names, as in `<realm-id>:<EUID>-NNN`. A Draft rule can be edited; past Draft, supersede the rule with one that declares the qualified target.",
+    "rules": [
+      "RUL-043"
+    ],
     "retired": false
   },
   {
