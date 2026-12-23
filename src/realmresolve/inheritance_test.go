@@ -73,6 +73,10 @@ func TestResolveInheritance_Errors(t *testing.T) {
 		{"RR016", `rule OVR-001 overrides "dev.lib:LIBENT-002"`, result.Warning},
 		{"RR015", `rule OVR-002 overrides "dev.lib:LIBENT-009": dev.lib:LIBENT-009 is not a rule of any inherited entity`, result.Error},
 		{"RR015", "rule NOINH-001", result.Error},
+		// A bare target names a rule of the Realm tree; LIBENT-001 is in the
+		// dependency dev.lib, so it must be qualified (RUL-043). OVR-005,
+		// Retired, is not checked.
+		{"RR031", `rule OVR-004 overrides "LIBENT-001": dev.lib:LIBENT-001 is outside the Realm tree of dev.root, so the target must be written "dev.lib:LIBENT-001" (RUL-043)`, result.Error},
 		// LIBKID, in the dependency, already overrides the target (RUL-040).
 		{"RR027", `rule REPL-002 overrides "dev.lib:LIBENT-001": dev.lib:LIBENT-001 is already replaced by dev.lib:LIBKID-001 in LIBKID`, result.Warning},
 		// LIBKID-001, in the dependency, is itself an override (RUL-026).
@@ -100,19 +104,19 @@ func TestResolveInheritance_Errors(t *testing.T) {
 	// SUPER-001 is Retired, so its dangling override is not checked; REPL-001
 	// is Draft, so its target, already replaced by LIBKID-001, is not
 	// reported (RUL-040).
-	for _, ok := range []string{"rule OVR-003", "entity LONGB:", "rule SUPER-001", "rule REPL-001"} {
+	for _, ok := range []string{"rule OVR-003", "rule OVR-005", "entity LONGB:", "rule SUPER-001", "rule REPL-001"} {
 		for _, d := range res.Diagnostics {
 			if strings.HasPrefix(d.Message, ok) {
 				t.Errorf("unexpected diagnostic for %s: %s", ok, d)
 			}
 		}
 	}
-	// Exactly the expected set: 3 RR014, 6 RR013, 2 RR015, 1 RR016, 1 RR027, 1 RR029, 1 RR002.
+	// Exactly the expected set: 3 RR014, 6 RR013, 2 RR015, 1 RR016, 1 RR027, 1 RR029, 1 RR031, 1 RR002.
 	counts := map[string]int{}
 	for _, d := range res.Diagnostics {
 		counts[d.Code]++
 	}
-	if counts["RR013"] != 6 || counts["RR014"] != 3 || counts["RR015"] != 2 || counts["RR016"] != 1 || counts["RR027"] != 1 || counts["RR029"] != 1 || counts["RR002"] != 1 || len(res.Diagnostics) != 15 {
+	if counts["RR013"] != 6 || counts["RR014"] != 3 || counts["RR015"] != 2 || counts["RR016"] != 1 || counts["RR027"] != 1 || counts["RR029"] != 1 || counts["RR031"] != 1 || counts["RR002"] != 1 || len(res.Diagnostics) != 16 {
 		t.Errorf("diagnostic counts = %v", counts)
 	}
 }
