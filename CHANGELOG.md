@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.78.0](https://github.com/SteerSpec/strspc-manager/compare/v1.77.0...v1.78.0) (2027-01-02)
+
+
+### Features
+
+* **realmresolve:** report a bare overrides target outside the Realm tree (RR031) ([#599](https://github.com/SteerSpec/strspc-manager/issues/599)) ([dedb0e2](https://github.com/SteerSpec/strspc-manager/commit/dedb0e21b6eea920f923e72eeee6481a80619e7d))
+* **result:** list the core rules each diagnostic code decides ([#600](https://github.com/SteerSpec/strspc-manager/issues/600)) ([ff1107d](https://github.com/SteerSpec/strspc-manager/commit/ff1107d378c85c1077972979a0763a74849f91aa))
+
 ## [1.77.0](https://github.com/SteerSpec/strspc-manager/compare/v1.76.0...v1.77.0) (2026-12-17)
 
 
