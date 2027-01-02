@@ -123,7 +123,7 @@ func TestDecidedRulesAreWellFormed(t *testing.T) {
 // added, then promoted, read from a folded diff.
 func TestDecidedRulesLifecycle(t *testing.T) {
 	for code, want := range map[string][]string{
-		"RD003": {"RULST-002", "RULST-016", "RULST-017", "RULST-018", "RULST-019", "RULST-020"},
+		"RD003": {"RULST-002", "RULST-012", "RULST-016", "RULST-017", "RULST-018", "RULST-019", "RULST-020"},
 		"RD004": {"RULST-003", "RULST-016"},
 	} {
 		info, ok := result.LookupCode(code)

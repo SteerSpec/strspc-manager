@@ -835,7 +835,7 @@ No code decides a rule alone: the codes that list it decide it together, such as
 | NTE-019 | RD014, RD022 |
 | NTE-032 | RL010 |
 | NTE-034 | RM023 |
-| NTE-035 | RD014, RD029 |
+| NTE-035 | RD014, RD029, RM024 |
 | NTE-037 | RL042 |
 | NTE-040 | RL043 |
 | NTE-041 | RD025 |
@@ -859,7 +859,7 @@ No code decides a rule alone: the codes that list it decide it together, such as
 | RSTVRS-007 | RD009, RL053 |
 | RUL-003 | RD010, RL005 |
 | RUL-017 | RL034 |
-| RUL-026 | RR029 |
+| RUL-026 | RL057, RR029 |
 | RUL-027 | RD001, RD004, RD021 |
 | RUL-028 | RR028 |
 | RUL-031 | RD001, RD024, RD026, RD027 |
@@ -871,6 +871,7 @@ No code decides a rule alone: the codes that list it decide it together, such as
 | RUL-043 | RR031 |
 | RULST-002 | RD003, RD004 |
 | RULST-003 | RD004 |
+| RULST-012 | RD003 |
 | RULST-014 | RL056 |
 | RULST-015 | RL051 |
 | RULST-016 | RD003, RD004 |

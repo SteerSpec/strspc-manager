@@ -48,6 +48,7 @@
     "fix": "Use only D→P, D→A, P→I, I→R and R→T, plus P→T for a Published rule that a Published or later rule supersedes; `A` and `T` are final. `strspc rule promote`, `retire`, `terminate` and `abandon` apply these.",
     "rules": [
       "RULST-002",
+      "RULST-012",
       "RULST-016",
       "RULST-017",
       "RULST-018",
@@ -1207,6 +1208,9 @@
     "title": "Override names a rule that declares overrides",
     "summary": "A rule that is not `A`, `R` or `T` overrides a rule of the scanned files that itself declares `overrides`, whatever its state (RUL-026). The target is looked up bare or qualified with a Realm of the scanned files, as RL016 does; one in a dependency is left to `realm-resolve` (RR029).",
     "fix": "Keep the requirement in a rule that declares no `overrides`: a Draft override can drop it; past Draft, supersede the override with such a rule, then retire an Implemented override or terminate a Published one once the successor is Published. Only the target's own entity can change the target, by superseding it (RUL-026).",
+    "rules": [
+      "RUL-026"
+    ],
     "retired": false
   },
   {
@@ -1461,6 +1465,9 @@
     "title": "Ref on a Realm Note that can't have one",
     "summary": "A Realm Note of type `rationale` or `clarification` has a `ref`; only an `exclusion`, or a `reference` withdrawn from one, has a `ref` (NTE-035).",
     "fix": "Remove the `ref`, or retype the note: an exclusion is withdrawn only by retyping it to `reference`.",
+    "rules": [
+      "NTE-035"
+    ],
     "retired": false
   },
   {

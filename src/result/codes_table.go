@@ -498,6 +498,7 @@ var codeTable = []CodeInfo{
 		Title:    "Override names a rule that declares overrides",
 		Summary:  "A rule that is not `A`, `R` or `T` overrides a rule of the scanned files that itself declares `overrides`, whatever its state (RUL-026). The target is looked up bare or qualified with a Realm of the scanned files, as RL016 does; one in a dependency is left to `realm-resolve` (RR029).",
 		Fix:      "Keep the requirement in a rule that declares no `overrides`: a Draft override can drop it; past Draft, supersede the override with such a rule, then retire an Implemented override or terminate a Published one once the successor is Published. Only the target's own entity can change the target, by superseding it (RUL-026).",
+		Rules:    []string{"RUL-026"},
 	},
 	{
 		Code:     "RD000",
@@ -531,7 +532,7 @@ var codeTable = []CodeInfo{
 		Title:    "Illegal state transition",
 		Summary:  "A state transition is not allowed by the state machine (§3.2), or a Published rule went to `T` while no rule that supersedes it is Published or later (RULST-012), outside a Standard Realm (§3.2).",
 		Fix:      "Use only D→P, D→A, P→I, I→R and R→T, plus P→T for a Published rule that a Published or later rule supersedes; `A` and `T` are final. `strspc rule promote`, `retire`, `terminate` and `abandon` apply these.",
-		Rules:    []string{"RULST-002", "RULST-016", "RULST-017", "RULST-018", "RULST-019", "RULST-020"},
+		Rules:    []string{"RULST-002", "RULST-012", "RULST-016", "RULST-017", "RULST-018", "RULST-019", "RULST-020"},
 	},
 	{
 		Code:     "RD004",
@@ -1036,6 +1037,7 @@ var codeTable = []CodeInfo{
 		Title:    "Ref on a Realm Note that can't have one",
 		Summary:  "A Realm Note of type `rationale` or `clarification` has a `ref`; only an `exclusion`, or a `reference` withdrawn from one, has a `ref` (NTE-035).",
 		Fix:      "Remove the `ref`, or retype the note: an exclusion is withdrawn only by retyping it to `reference`.",
+		Rules:    []string{"NTE-035"},
 	},
 	{
 		Code:     "RM025",
