@@ -66,6 +66,12 @@
     "path": "realm/VIADEP.json"
   },
   {
+    "module": "realm-resolve",
+    "code": "RR031",
+    "severity": "error",
+    "path": "realm/SHORTOVR.json"
+  },
+  {
     "module": "rule-lint",
     "code": "RL016",
     "severity": "warning",
@@ -76,5 +82,11 @@
     "code": "RL016",
     "severity": "warning",
     "path": "realm/SHORTDEP.json"
+  },
+  {
+    "module": "rule-lint",
+    "code": "RL016",
+    "severity": "warning",
+    "path": "realm/SHORTOVR.json"
   }
 ]

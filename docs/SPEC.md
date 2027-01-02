@@ -245,7 +245,7 @@ The core 1.21.0 fields are modeled and kept on every rewrite. The checks their D
 - a blank `clause` or profile, a `clause` with leading or trailing spaces, which would be another clause, a profile listed twice (RUL-015, RUL-016), or one the Realm doesn't declare (STDRLM-008);
 - in a Standard Realm, a rule without a `clause` (STDRLM-005), or without `profiles` when the Realm declares some (STDRLM-018, RL045), as a new Draft rule is live (STDRLM-014);
 - a `clause` that a live rule of the same entity carries with another set of profiles (STDRLM-009). Rules of the clause in its sub-entities and in other files are left to RL036;
-- an `overrides` that is not a rule ID the entity schema accepts (`<EUID>-NNN` or `<realm-id>:<EUID>-NNN`), or any `overrides` in a Standard Realm (STDRLM-022, RL047), whatever it names. Whether the target is inherited, and whether it declares `overrides` itself, is left to `realm-resolve` (RR015, RR016, RR027 to RR029) and, for a target in the scanned files, to `rule-lint` (RL057).
+- an `overrides` that is not a rule ID the entity schema accepts (`<EUID>-NNN` or `<realm-id>:<EUID>-NNN`), or any `overrides` in a Standard Realm (STDRLM-022, RL047), whatever it names. Whether the target is inherited, and whether it declares `overrides` itself, is left to `realm-resolve` (RR015, RR016, RR027 to RR029), as is whether a bare target is a rule of the Realm tree (RUL-043, RR031), and, for a target in the scanned files, to `rule-lint` (RL057).
 
 `entityops.SupersedeRule` gives the new rule the `clause` and `profiles` of the rule it supersedes (STDRLM-012, STDRLM-009). `entityops.SupersedeRuleWith` takes the Realm's manifest (`SupersedeOptions`) and copies them only in a Standard Realm, where it supersedes only a Published rule (STDRLM-017) and refuses any other. Outside one, a rule that has them breaks RUL-017 and is repaired by superseding it: the new rule has neither, and the old one keeps them, as RUL-017 allows once it is Retired or Terminated. A new rule enters as Draft (RD004), so a Published rule takes two changes, and RL034 reports it until the second: add the successor, then publish it and terminate the old rule (RULST-012), which `PromoteRuleWith` with `PromoteOptions.TerminateSuperseded` does in one call. An Implemented rule is retired in the change that adds its successor. `SupersedeOptions.Overrides` gives the new rule an `overrides`, checked as by `AddRuleWith`; the new rule never inherits the old one's. A Standard Realm refuses it (STDRLM-022), so a rule there that declares `overrides` is cured by a successor without one, and enters Terminated when that successor enters Published (STDRLM-013).
 
@@ -361,7 +361,7 @@ D (Draft) ──────→ P (Published) ──→ I (Implemented) ──�
    └─────────────→ A (Abandoned)
 ```
 
-Transitions are forward-only. No backward transitions. Each state is applied at most once to a given rule. No state may be skipped, with one exception: a Published rule MAY go to Terminated in or after the change in which a rule that supersedes it enters Published (RULST-012). The superseding rule must be of the same entity (RUL-012) and Published or later; a Draft successor may still change or be abandoned, so it does not count. A Published rule was never in force, so it skips Retired, which follows Implemented. A Retired rule is due to be removed (RULST-010, and RULST-021, which supersedes it). A Retired override replaces nothing (RUL-025), and RL017, RL057, RR015, RR016 and RR027 to RR029 leave it out (RUL-026, RUL-035, RUL-037). What a run evaluates or fails on stays with the consumer configuration (SPCFG-008), so `fail_on: [R]` still fails a run on a violated Retired rule that `evaluate_on` sends. `rule-diff` checks the condition (RD003) and `entityops.TerminateRule` applies the move, or `entityops.PromoteRuleWith` with `TerminateSuperseded` in the change that promotes the successor (§2.8). In a Standard Realm, whose rules never become Implemented (STDRLM-010), a Published rule MAY go to Terminated with no successor, as it could not end otherwise: `entityops.TerminateRuleWith` takes the Realm's manifest (`TerminateOptions`) and allows it there, and `rule-diff` allows it under `WithStandardRealm`, which `CompareDir` sets for a file that is a Standard Realm's for every source root, in head and, when it existed, in base. A file that is one for some roots only keeps the condition.
+Transitions are forward-only. No backward transitions. Each state is applied at most once to a given rule. No state may be skipped, with one exception: a Published rule MAY go to Terminated in or after the change in which a rule that supersedes it enters Published (RULST-012). The superseding rule must be of the same entity (RUL-012) and Published or later; a Draft successor may still change or be abandoned, so it does not count. A Published rule was never in force, so it skips Retired, which follows Implemented. A Retired rule is due to be removed (RULST-010, and RULST-021, which supersedes it). A Retired override replaces nothing (RUL-025), and RL017, RL057, RR015, RR016, RR027 to RR029 and RR031 leave it out (RUL-026, RUL-035, RUL-037). What a run evaluates or fails on stays with the consumer configuration (SPCFG-008), so `fail_on: [R]` still fails a run on a violated Retired rule that `evaluate_on` sends. `rule-diff` checks the condition (RD003) and `entityops.TerminateRule` applies the move, or `entityops.PromoteRuleWith` with `TerminateSuperseded` in the change that promotes the successor (§2.8). In a Standard Realm, whose rules never become Implemented (STDRLM-010), a Published rule MAY go to Terminated with no successor, as it could not end otherwise: `entityops.TerminateRuleWith` takes the Realm's manifest (`TerminateOptions`) and allows it there, and `rule-diff` allows it under `WithStandardRealm`, which `CompareDir` sets for a file that is a Standard Realm's for every source root, in head and, when it existed, in base. A file that is one for some roots only keeps the condition.
 
 ### 3.3 Supersession
 
@@ -719,7 +719,7 @@ RM999 is not emitted by `realm-lint`; it appears only as a placeholder in its st
 | RR012 | Error | A `github://` dependency cannot be fetched (bad reference, no fetcher or cache dir, download error). |
 | RR013 | Error | An `inherits` target cannot be resolved: no such entity, a qualifier that is not a dependency of the hop's Realm, a dependency that failed to resolve, or a short EUID that only exists in a dependency. |
 | RR014 | Error | An inheritance chain, followed across Realms, is cyclic or longer than three hops. |
-| RR015 | Error | The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, is not a rule of an entity that the entity inherits: the entity inherits nothing, or no inherited entity holds the target (RUL-037). |
+| RR015 | Error | The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, is not a rule of an entity that the entity inherits: the entity inherits nothing, or no inherited entity holds the target (RUL-037). A bare target that names no rule of the Realm tree but a rule of an inherited entity outside it is RR031 instead. |
 | RR016 | Warning | The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, exists in the chain but is not Published or Implemented, so it is not inherited and the override has no effect. A Draft target named by a Published or Implemented override is RR028. For a Published or Implemented override of a Retired, Terminated or Abandoned target, this is the report RUL-040 asks for. |
 | RR017 | Error | A `supersedes`/`extends`/`related` note of a live rule qualifies a reference with a Realm outside the tree that is neither a dependency of the note's Realm nor a declared sub-realm of one (NTE-007). |
 | RR018 | Error | A `supersedes`/`extends`/`related` note of a live rule qualifies a reference with a known Realm that holds no such rule at the pinned version. |
@@ -735,6 +735,7 @@ RM999 is not emitted by `realm-lint`; it appears only as a placeholder in its st
 | RR028 | Error | A Published or Implemented rule, a superseded one included, overrides a rule that is Draft in an inherited entity (RUL-028). A Draft rule is not inherited and its text may still change. A Draft override of a Draft rule is RR016. |
 | RR029 | Error | A rule that is not Abandoned, Retired or Terminated, a Draft or superseded one included, overrides a rule of an inherited entity that itself declares `overrides`, whatever its state (RUL-026). It is reported on top of RR016, RR027 or RR028 when the target also fails one of them. `rule-lint` reports the same for a target in the scanned files (RL057), so a plain lint sees it too. |
 | RR030 | Error | A local dependency `source` names a directory that is not inside its root: the innermost git repository holding the realm that declares it, searched below the home directory only, or the root the caller names (`WithSourceRoot`); with no repository, the realm's own directory. A sub-realm, or a dependency for its own sources, is held to the innermost repository holding it inside that root, or to that root: a root only narrows. A named root that does not hold the realm is reported too, and then nothing is resolved. |
+| RR031 | Error | The `overrides` target of a rule that is not Abandoned, Retired or Terminated, a superseded one included, is a bare `<EUID>-NNN` that names no rule of the Realm tree, but an inherited entity outside the tree holds a rule of that ID: a target outside the declaring entity's Realm tree must be qualified, `<realm-id>:<EUID>-NNN` (RUL-043). It is reported instead of RR015. |
 
 #### `rule-resolve` (RSV)
 
@@ -796,6 +797,101 @@ RF008 is a coverage check that runs after the texts are checked: `Checker.Covera
 |------|----------|---------------|
 | EC001 | Info | The evaluation cache file was corrupt and has been discarded and recreated. |
 
+#### Rules the static checks decide
+
+Some core rules are about the rule files themselves, and a static check finds every violation of them. `CodeInfo.Rules`, published in `docs/diagnostic-codes.json` as `rules`, lists for each code the core rules whose violations it reports, alone or with the other codes that list the same rule. The table below repeats it by rule, and a test holds the two together.
+
+A rule is decided when `rule-lint` (through `LintRealm`) and `realm-lint` ran over the whole Realm tree, so did the module of every other code that lists it, and none of them reported an Error. The files checked then comply with it, so a caller may leave it out of AI evaluation.
+
+- The two lints always count. The other checks rely on what they report: a manifest that doesn't load or a `sub_realms` entry that isn't a directory name hides files from `rule-lint`, a Realm's kind and standards come from its manifests, and an ID used twice hides a rule from `rule-diff` and an entity from `realm-resolve`.
+- `realm-resolve` decides over the Realm tree it resolved.
+- `rule-diff` decides through `CompareDir`, which compares the entity files as well as the Realms. Its codes decide the change it compared, not the state the files were in before it.
+
+No code decides a rule alone: the codes that list it decide it together, such as RD023, which checks that a new `added_by` names a listed contributor, with RD011 for an empty one and RL032 and RM030 for one that isn't an identifier. Only Error codes list rules, each only for a part of its check that needs no fetcher: a Warning, or a check skipped for want of a fetcher, would leave the rule unenforced. A rule whose violations the checks find only in part lists no code, so the evaluator still judges it. RUL-007 is one, since `rule-diff` doesn't compare `added_at`, and so is STDRLM-017, since a Draft rule that supersedes a missing rule gets only a Warning.
+
+| Rule | Codes |
+|------|-------|
+| CTRB-001 | RL032, RM019, RM030 |
+| CTRB-002 | RL032, RM019, RM030 |
+| CTRB-005 | RD011, RD023, RL032, RM030 |
+| CTRB-010 | RM020 |
+| ENT-007 | RR013 |
+| ENT-008 | RL018, RR014 |
+| ENT-015 | RR024 |
+| ENT-016 | RR022 |
+| ENT-018 | RL024, RR026 |
+| ENT-019 | RR023 |
+| ENTUQID-001 | RL003 |
+| ENTUQID-002 | RL003 |
+| ENTUQID-003 | RM006 |
+| ENTUQID-004 | RL003 |
+| NTE-008 | RD013, RD015 |
+| NTE-009 | RD012, RD014 |
+| NTE-011 | RL015 |
+| NTE-014 | RL029, RL031 |
+| NTE-015 | RL030 |
+| NTE-016 | RL031 |
+| NTE-018 | RD021 |
+| NTE-019 | RD014, RD022 |
+| NTE-032 | RL010 |
+| NTE-034 | RM023 |
+| NTE-035 | RD014, RD029, RM024 |
+| NTE-037 | RL042 |
+| NTE-040 | RL043 |
+| NTE-041 | RD025 |
+| NTE-043 | RL044 |
+| NTE-044 | RD012, RD033 |
+| NTE-047 | RL052 |
+| NTE-048 | RD014, RD036 |
+| NTE-049 | RL010 |
+| NTE-050 | RD038 |
+| RLM-003 | RM003, RM004 |
+| RLM-006 | RR005, RR011 |
+| RLM-022 | RM017 |
+| RLM-026 | RM013 |
+| RLM-027 | RM032 |
+| RLM-031 | RM034 |
+| RSTHSH-007 | RL011, RL049 |
+| RSTHSH-008 | RL050, RM033 |
+| RSTVRS-001 | RL013 |
+| RSTVRS-005 | RD007 |
+| RSTVRS-006 | RL053 |
+| RSTVRS-007 | RD009, RL053 |
+| RUL-003 | RD010, RL005 |
+| RUL-017 | RL034 |
+| RUL-026 | RL057, RR029 |
+| RUL-027 | RD001, RD004, RD021 |
+| RUL-028 | RR028 |
+| RUL-031 | RD001, RD024, RD026, RD027 |
+| RUL-033 | RL054 |
+| RUL-034 | RL055 |
+| RUL-037 | RR015 |
+| RUL-038 | RD005 |
+| RUL-039 | RD005 |
+| RUL-043 | RR031 |
+| RULST-002 | RD003, RD004 |
+| RULST-003 | RD004 |
+| RULST-012 | RD003 |
+| RULST-014 | RL056 |
+| RULST-015 | RL051 |
+| RULST-016 | RD003, RD004 |
+| RULST-017 | RD003, RD004 |
+| RULST-018 | RD003, RD004 |
+| RULST-019 | RD003, RD004 |
+| RULST-020 | RD003, RD004 |
+| STDREF-002 | RL028, RM018 |
+| STDREF-003 | RL028, RM018 |
+| STDREF-004 | RL028, RM018 |
+| STDREF-008 | RL028, RM018 |
+| STDREF-019 | RL028, RM018 |
+| STDREF-032 | RL028, RM018, RM027 |
+| STDRLM-002 | RM021 |
+| STDRLM-003 | RM021 |
+| STDRLM-008 | RL035 |
+| STDRLM-015 | RM021 |
+| STDRLM-016 | RL039 |
+| STDRLM-022 | RL047 |
+
 ### 6.4 Remote Sources (`github://`)
 
 Rule sources in a Configuration and dependency `source` fields in a Realm Manifest MAY point at a directory inside a GitHub repository:
@@ -854,8 +950,8 @@ github://<owner>/<repo>@<ref>[/<path>]
 13. `rule_set.version` is valid semver.
 14. Relation notes (`supersedes`, `extends`, `related`): every unqualified `<EUID>-<NNN>` reference in the note content points to an existing rule ID within the scanned realm. Qualified `<realm-id>:<EUID>-<NNN>` references target another realm and are checked by `realm-resolve` (RR017 to RR019).
 15. Note numbers under each rule are sequential from `01` — no gaps, no duplicates.
-16. Inheritance references: an `inherits` target is an entity, and an `overrides` target a rule, within the scanned realm, where the target is bare or qualified with a Realm of the scanned files. Other qualified targets are resolved by `realm-resolve`. An override that names a rule declaring `overrides` itself (RUL-026) is RL057 when the target is in the scanned files, and RR029 in `realm-resolve` wherever it is.
-17. Within an entity, two rules that are not `A`, `R` or `T` override the same target only when one supersedes the other, directly or through other rules (RUL-035, RL017). A superseded rule still counts. A target qualified with a Realm of the tree names the same rule as the bare ID, as `realm-resolve` reads it: no core rule states the form of an `overrides` target, so this follows RLM-025, which lets an Entity reference within a Realm use the short form, and ENT-007 and NTE-007, which require the qualified form only outside the Realm tree; the tree is the manifest's for `LintDir` (its own Realm) and `LintRealm`, and `WithRealmIDs` for `LintFile`, `LintBytes` and `LintFiles`.
+16. Inheritance references: an `inherits` target is an entity, and an `overrides` target a rule, within the scanned realm, where the target is bare or qualified with a Realm of the scanned files. Other qualified targets are resolved by `realm-resolve`. A bare target names a rule of the Realm tree (RUL-043): one outside it is not in the scanned realm here, and is RR031 in `realm-resolve`. An override that names a rule declaring `overrides` itself (RUL-026) is RL057 when the target is in the scanned files, and RR029 in `realm-resolve` wherever it is.
+17. Within an entity, two rules that are not `A`, `R` or `T` override the same target only when one supersedes the other, directly or through other rules (RUL-035, RL017). A superseded rule still counts. A target qualified with a Realm of the tree names the same rule as the bare ID, as `realm-resolve` reads it: RUL-043 lets an `overrides` target inside the Realm tree use the bare form and requires the qualified form only outside it; the tree is the manifest's for `LintDir` (its own Realm) and `LintRealm`, and `WithRealmIDs` for `LintFile`, `LintBytes` and `LintFiles`.
 18. Inheritance chains within the scanned realm do not cycle and do not exceed three hops.
 19. Bodies of `D`, `P` and `I` rules: every unqualified `<EUID>-<NNN>` reference outside backticks points to an existing rule ID within the scanned realm. Qualified references are checked by `realm-resolve` (RR019 to RR021).
 20. Bodies of `D`, `P` and `I` rules, and their `extends` and `related` notes, do not reference a rule in state `A`.

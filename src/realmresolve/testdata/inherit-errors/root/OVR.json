@@ -40,6 +40,26 @@
       "added_at": "2026-10-29",
       "supersedes": null,
       "overrides": "dev.lib:LIBENT-001"
+    },
+    {
+      "id": "OVR-004",
+      "revision": 0,
+      "state": "D",
+      "body": "Rule 4 of OVR.",
+      "added_by": "t",
+      "added_at": "2026-10-29",
+      "supersedes": null,
+      "overrides": "LIBENT-001"
+    },
+    {
+      "id": "OVR-005",
+      "revision": 0,
+      "state": "R",
+      "body": "Rule 5 of OVR.",
+      "added_by": "t",
+      "added_at": "2026-10-29",
+      "supersedes": null,
+      "overrides": "LIBENT-002"
     }
   ],
   "notes": []

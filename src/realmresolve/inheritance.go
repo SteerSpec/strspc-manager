@@ -199,7 +199,7 @@ type chainState struct {
 
 // resolveInheritance resolves the inheritance chain of every entity of the
 // root Realm and its sub-realms (RR013, RR014) and checks their overrides
-// against the inherited rule sets (RR015, RR016, RR027 to RR029) and both against the
+// against the inherited rule sets (RR015, RR016, RR027 to RR029, RR031) and both against the
 // visibility of the entities in the chain (RR022 to RR024), and each declared
 // visibility against that of the containing entity where inheritance narrows
 // it (RR026). Nothing is loaded
@@ -645,7 +645,9 @@ func depVersion(deps []entity.RealmDep, realmID string) string {
 // Published or Implemented otherwise, so the override has no effect, and RR027,
 // for a Published or Implemented override only, when an ancestor's override
 // already replaces the target, so it is not in the set the entity inherits
-// (RUL-040).
+// (RUL-040). A bare target that is not a rule of the entity's Realm tree but
+// names one of an ancestor outside it is RR031 instead of RR015: it must be
+// qualified (RUL-043).
 func checkOverrides(child inherit.Hop, ancestors []inherit.Hop, path string, res *result.Result) {
 	var inherited []inherit.Rule
 	var byID map[string]bool
@@ -705,9 +707,43 @@ func checkOverrides(child inherit.Hop, ancestors []inherit.Hop, path string, res
 				res.Add(result.Diagnostic{Module: module, Code: "RR027", Severity: result.Warning, Message: msg, Path: path})
 			}
 		default:
+			if q := outsideTree(*r.Overrides, ancestors); q != "" {
+				// A bare target names a rule of the declaring entity's Realm
+				// tree; one outside it must be qualified (RUL-043).
+				res.Add(result.Diagnostic{
+					Module:   module,
+					Code:     "RR031",
+					Severity: result.Error,
+					Message: fmt.Sprintf("rule %s overrides %q: %s is outside the Realm tree of %s, so the target must be written %q (RUL-043)",
+						r.ID, *r.Overrides, q, child.RealmID, q),
+					Path: path,
+				})
+				continue
+			}
 			res.Add(result.Diagnostic{Module: module, Code: "RR015", Severity: result.Error, Message: msg, Path: path})
 		}
 	}
+}
+
+// outsideTree returns the qualified ID of a rule named ref in an ancestor,
+// the nearest first, when ref is the bare `overrides` target of a rule and
+// "" when ref is qualified or no ancestor holds it. It is called only when
+// explainMissing found no rule of the inherited entities at ref as the
+// declaring entity's tree reads it, a rule of an ancestor in that tree
+// included (its hops carry the tree's namespace), so an ancestor holding ref
+// is outside the tree, and the target must be qualified (RUL-043).
+func outsideTree(ref string, ancestors []inherit.Hop) string {
+	if strings.Contains(ref, ":") {
+		return ""
+	}
+	for _, h := range ancestors {
+		for _, r := range h.Entity.Rules {
+			if r.ID == ref {
+				return h.RealmID + ":" + ref
+			}
+		}
+	}
+	return ""
 }
 
 // ancestorRule returns the rule of ancestors whose qualified ID is target and the
